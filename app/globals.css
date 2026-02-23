@@ -1,0 +1,20 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@theme {
+  --color-primary: #13ec5b;
+  --color-primary-dark: #0ea640;
+  --color-background-light: #f6f8f6;
+  --color-background-dark: #112217;
+  --color-accent-red: #ce1126;
+  --color-accent-yellow: #fcd116;
+  --color-card-dark: #193322;
+  --color-surface-dark: #1a2f23;
+  --color-surface-light: #ffffff;
+  --color-text-muted: #92c9a4;
+}
+
+body {
+  background-color: var(--color-background-dark);
+  color: #f1f5f9;
+}
