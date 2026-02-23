@@ -59,7 +59,7 @@ export default function InteractiveMapComponent() {
           setUserLocation([position.coords.latitude, position.coords.longitude]);
         },
         (error) => {
-          console.error("Error getting user location:", error);
+          console.warn("User location unavailable:", error.message || "Permission denied or blocked");
         }
       );
     }

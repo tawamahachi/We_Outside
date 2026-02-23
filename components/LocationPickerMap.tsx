@@ -44,7 +44,7 @@ export default function LocationPickerMap({ onLocationSelect }: LocationPickerMa
           setCenter([pos.coords.latitude, pos.coords.longitude]);
         },
         (error) => {
-          console.error("Error getting user location:", error);
+          console.warn("User location unavailable:", error.message || "Permission denied or blocked");
         }
       );
     }
@@ -63,8 +63,8 @@ export default function LocationPickerMap({ onLocationSelect }: LocationPickerMa
       } else {
         onLocationSelect(lat, lng, `${lat.toFixed(4)}, ${lng.toFixed(4)}`);
       }
-    } catch (error) {
-      console.error("Error reverse geocoding:", error);
+    } catch (error: any) {
+      console.error("Error reverse geocoding:", error.message || error);
       onLocationSelect(lat, lng, `${lat.toFixed(4)}, ${lng.toFixed(4)}`);
     }
   };

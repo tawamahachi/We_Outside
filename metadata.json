@@ -1,5 +1,5 @@
 {
   "name": "Prezha",
   "description": "",
-  "requestFramePermissions": ["geolocation"]
+  "requestFramePermissions": ["geolocation", "camera", "microphone"]
 }

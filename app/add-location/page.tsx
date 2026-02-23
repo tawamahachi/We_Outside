@@ -10,8 +10,39 @@ const LocationPickerMap = dynamic(() => import('@/components/LocationPickerMap')
 export default function AddLocationPage() {
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
+  const [suggestions, setSuggestions] = useState<any[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
   const [coordinates, setCoordinates] = useState<{lat: number, lng: number} | null>(null);
   const [showMap, setShowMap] = useState(false);
+
+  const handleAddressChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value;
+    setAddress(value);
+
+    if (value.length > 2) {
+      setIsSearching(true);
+      try {
+        const response = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(value)}&limit=5`);
+        const data = await response.json();
+        setSuggestions(data);
+      } catch (error: any) {
+        console.error("Error fetching suggestions:", error.message || error);
+      } finally {
+        setIsSearching(false);
+      }
+    } else {
+      setSuggestions([]);
+    }
+  };
+
+  const selectSuggestion = (suggestion: any) => {
+    setAddress(suggestion.display_name);
+    setCoordinates({
+      lat: parseFloat(suggestion.lat),
+      lng: parseFloat(suggestion.lon)
+    });
+    setSuggestions([]);
+  };
   const [vibes, setVibes] = useState<string[]>([]);
   const [environment, setEnvironment] = useState<string[]>([]);
   const [menuImage, setMenuImage] = useState<string | null>(null);
@@ -141,11 +172,33 @@ export default function AddLocationPage() {
                     type="text" 
                     required
                     value={address}
-                    onChange={(e) => setAddress(e.target.value)}
+                    onChange={handleAddressChange}
                     placeholder="Search for address or drop pin"
                     className="w-full bg-surface-dark border border-white/10 rounded-xl p-3 pl-10 text-white placeholder:text-slate-500 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all"
                   />
                   <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 size-5 text-slate-400" />
+                  
+                  {/* Suggestions Dropdown */}
+                  {suggestions.length > 0 && (
+                    <div className="absolute z-[100] top-full left-0 right-0 mt-2 bg-surface-dark border border-white/10 rounded-xl overflow-hidden shadow-2xl">
+                      {suggestions.map((suggestion, index) => (
+                        <button
+                          key={index}
+                          type="button"
+                          onClick={() => selectSuggestion(suggestion)}
+                          className="w-full text-left p-3 text-sm text-slate-300 hover:bg-white/5 border-b border-white/5 last:border-0 transition-colors"
+                        >
+                          {suggestion.display_name}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  
+                  {isSearching && (
+                    <div className="absolute right-3 top-1/2 -translate-y-1/2">
+                      <div className="size-4 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
+                    </div>
+                  )}
                 </div>
                 {coordinates && (
                   <p className="text-xs text-slate-500 mt-1">

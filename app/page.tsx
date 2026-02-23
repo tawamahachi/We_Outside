@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { ScanLine, Flame, Star, Car, ArrowRight, Heart, Tent, Wine, Coffee } from 'lucide-react';
+import { ScanLine, Flame, Star, Car, ArrowRight, Heart, Tent, Wine, Coffee, Music, Utensils, Users } from 'lucide-react';
 
 interface Restaurant {
   id: string;
@@ -15,11 +15,20 @@ interface Restaurant {
   image: string;
   trending: boolean;
   estimatedTaxi: number;
+  costPerPerson: number;
+  vibes: string[];
 }
 
 export default function Home() {
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [budget, setBudget] = useState(25);
+  const [includeTaxi, setIncludeTaxi] = useState(true);
+  const [selectedVibe, setSelectedVibe] = useState<string | null>(null);
+
+  const toggleVibe = (vibe: string) => {
+    setSelectedVibe(prev => prev === vibe ? null : vibe);
+  };
 
   useEffect(() => {
     async function fetchRestaurants() {
@@ -29,8 +38,8 @@ export default function Home() {
           const data = await response.json();
           setRestaurants(data);
         }
-      } catch (error) {
-        console.error("Failed to fetch restaurants:", error);
+      } catch (error: any) {
+        console.error("Failed to fetch restaurants:", error.message || error);
       } finally {
         setIsLoading(false);
       }
@@ -38,6 +47,13 @@ export default function Home() {
 
     fetchRestaurants();
   }, []);
+
+  const filteredRestaurants = restaurants.filter(spot => {
+    const totalCost = spot.costPerPerson + (includeTaxi ? spot.estimatedTaxi : 0);
+    const matchesBudget = totalCost <= budget;
+    const matchesVibe = selectedVibe ? spot.vibes.includes(selectedVibe) : true;
+    return matchesBudget && matchesVibe;
+  });
 
   return (
     <main className="flex-1 w-full max-w-md mx-auto pb-24">
@@ -71,25 +87,36 @@ export default function Home() {
             <div>
               <p className="text-sm font-medium text-slate-400 mb-1">My Budget</p>
               <div className="flex items-baseline gap-1">
-                <span className="text-4xl font-extrabold text-primary">$25</span>
+                <span className="text-4xl font-extrabold text-primary">${budget}</span>
                 <span className="text-sm text-slate-400 font-medium">/ person</span>
               </div>
             </div>
-            <div className="bg-primary/20 text-primary px-3 py-1 rounded-full text-xs font-bold border border-primary/30 flex items-center gap-1">
+            <button 
+              onClick={() => setIncludeTaxi(!includeTaxi)}
+              className={`px-3 py-1 rounded-full text-xs font-bold border flex items-center gap-1 transition-colors ${includeTaxi ? 'bg-primary/20 text-primary border-primary/30' : 'bg-slate-800 text-slate-400 border-slate-700'}`}
+            >
               <Car className="size-3" />
-              +$5 Taxi
-            </div>
+              {includeTaxi ? '+$5 Taxi' : 'No Taxi'}
+            </button>
           </div>
           
           {/* Custom Range Slider */}
           <div className="relative w-full h-12 flex items-center touch-none">
-            <div className="w-full h-2 bg-slate-700/50 rounded-full overflow-hidden relative">
-              <div className="absolute top-0 left-0 h-full bg-gradient-to-r from-primary/60 to-primary w-[35%] rounded-full"></div>
+            <input 
+              type="range" 
+              min="5" 
+              max="100" 
+              value={budget} 
+              onChange={(e) => setBudget(parseInt(e.target.value))}
+              className="absolute w-full z-20 opacity-0 cursor-pointer h-full"
+            />
+            <div className="w-full h-2 bg-slate-700/50 rounded-full overflow-hidden relative z-0">
+              <div className="absolute top-0 left-0 h-full bg-gradient-to-r from-primary/60 to-primary rounded-full" style={{ width: `${(budget - 5) / 95 * 100}%` }}></div>
             </div>
-            <div className="absolute left-[35%] top-1/2 -translate-y-1/2 -translate-x-1/2 size-7 bg-white rounded-full shadow-[0_0_15px_rgba(19,236,91,0.5)] flex items-center justify-center cursor-grab active:cursor-grabbing hover:scale-110 transition-transform">
+            <div className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 size-7 bg-white rounded-full shadow-[0_0_15px_rgba(19,236,91,0.5)] flex items-center justify-center pointer-events-none z-10 transition-transform" style={{ left: `${(budget - 5) / 95 * 100}%` }}>
               <div className="size-2 bg-primary rounded-full"></div>
             </div>
-            <div className="absolute -bottom-1 w-full flex justify-between text-[10px] text-slate-500 font-medium uppercase tracking-wider">
+            <div className="absolute -bottom-1 w-full flex justify-between text-[10px] text-slate-500 font-medium uppercase tracking-wider pointer-events-none">
               <span>$5</span>
               <span>$50</span>
               <span>$100+</span>
@@ -102,53 +129,244 @@ export default function Home() {
       <div className="px-4 mb-8">
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-base font-semibold text-slate-200">Pick a Vibe</h3>
-          <button className="text-xs text-primary font-medium hover:underline">Reset</button>
+          <button 
+            onClick={() => setSelectedVibe(null)}
+            className={`text-xs font-medium hover:underline transition-colors ${selectedVibe ? 'text-primary' : 'text-slate-500'}`}
+          >
+            Reset
+          </button>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <button className="flex items-center gap-3 p-3 rounded-xl bg-card-dark border border-[#23482f] hover:border-primary/50 transition-all group active:scale-95">
-            <div className="size-10 rounded-lg bg-[#2a4d36] text-primary flex items-center justify-center group-hover:bg-primary group-hover:text-background-dark transition-colors">
+          <button 
+            onClick={() => toggleVibe('Cozy')}
+            className={`flex items-center gap-3 p-3 rounded-xl border transition-all group active:scale-95 ${
+              selectedVibe === 'Cozy' 
+                ? 'bg-primary/20 border-primary shadow-[0_0_15px_rgba(19,236,91,0.1)] relative overflow-hidden' 
+                : 'bg-card-dark border-[#23482f] hover:border-primary/50'
+            }`}
+          >
+            {selectedVibe === 'Cozy' && <div className="absolute inset-0 bg-gradient-to-br from-primary/10 to-transparent"></div>}
+            <div className={`size-10 rounded-lg flex items-center justify-center transition-colors relative z-10 ${
+              selectedVibe === 'Cozy'
+                ? 'bg-primary text-background-dark'
+                : 'bg-[#2a4d36] text-primary group-hover:bg-primary group-hover:text-background-dark'
+            }`}>
               <Coffee className="size-5" />
             </div>
-            <div className="text-left">
-              <p className="text-sm font-bold text-slate-200">Cozy</p>
-              <p className="text-[10px] text-slate-400">Chill & Relax</p>
+            <div className="text-left relative z-10">
+              <p className={`text-sm font-bold ${selectedVibe === 'Cozy' ? 'text-white' : 'text-slate-200'}`}>Cozy</p>
+              <p className={`text-[10px] ${selectedVibe === 'Cozy' ? 'text-primary/80' : 'text-slate-400'}`}>Chill & Relax</p>
             </div>
+            {selectedVibe === 'Cozy' && (
+              <div className="absolute top-2 right-2 text-primary">
+                <div className="size-4 rounded-full bg-primary flex items-center justify-center">
+                  <div className="size-2 rounded-full bg-background-dark"></div>
+                </div>
+              </div>
+            )}
           </button>
           
-          <button className="flex items-center gap-3 p-3 rounded-xl bg-primary/20 border border-primary text-white shadow-[0_0_15px_rgba(19,236,91,0.1)] relative overflow-hidden active:scale-95">
-            <div className="absolute inset-0 bg-gradient-to-br from-primary/10 to-transparent"></div>
-            <div className="size-10 rounded-lg bg-primary text-background-dark flex items-center justify-center relative z-10">
+          <button 
+            onClick={() => toggleVibe('Lively')}
+            className={`flex items-center gap-3 p-3 rounded-xl border transition-all group active:scale-95 ${
+              selectedVibe === 'Lively' 
+                ? 'bg-primary/20 border-primary shadow-[0_0_15px_rgba(19,236,91,0.1)] relative overflow-hidden' 
+                : 'bg-card-dark border-[#23482f] hover:border-primary/50'
+            }`}
+          >
+            {selectedVibe === 'Lively' && <div className="absolute inset-0 bg-gradient-to-br from-primary/10 to-transparent"></div>}
+            <div className={`size-10 rounded-lg flex items-center justify-center transition-colors relative z-10 ${
+              selectedVibe === 'Lively'
+                ? 'bg-primary text-background-dark'
+                : 'bg-[#2a4d36] text-primary group-hover:bg-primary group-hover:text-background-dark'
+            }`}>
               <Wine className="size-5" />
             </div>
             <div className="text-left relative z-10">
-              <p className="text-sm font-bold text-white">Lively</p>
-              <p className="text-[10px] text-primary/80">Music & Buzz</p>
+              <p className={`text-sm font-bold ${selectedVibe === 'Lively' ? 'text-white' : 'text-slate-200'}`}>Lively</p>
+              <p className={`text-[10px] ${selectedVibe === 'Lively' ? 'text-primary/80' : 'text-slate-400'}`}>Music & Buzz</p>
             </div>
-            <div className="absolute top-2 right-2 text-primary">
-              <div className="size-4 rounded-full bg-primary flex items-center justify-center">
-                <div className="size-2 rounded-full bg-background-dark"></div>
+            {selectedVibe === 'Lively' && (
+              <div className="absolute top-2 right-2 text-primary">
+                <div className="size-4 rounded-full bg-primary flex items-center justify-center">
+                  <div className="size-2 rounded-full bg-background-dark"></div>
+                </div>
               </div>
-            </div>
+            )}
           </button>
           
-          <button className="flex items-center gap-3 p-3 rounded-xl bg-card-dark border border-[#23482f] hover:border-primary/50 transition-all group active:scale-95">
-            <div className="size-10 rounded-lg bg-[#2a4d36] text-primary flex items-center justify-center group-hover:bg-primary group-hover:text-background-dark transition-colors">
+          <button 
+            onClick={() => toggleVibe('Date Night')}
+            className={`flex items-center gap-3 p-3 rounded-xl border transition-all group active:scale-95 ${
+              selectedVibe === 'Date Night' 
+                ? 'bg-primary/20 border-primary shadow-[0_0_15px_rgba(19,236,91,0.1)] relative overflow-hidden' 
+                : 'bg-card-dark border-[#23482f] hover:border-primary/50'
+            }`}
+          >
+            {selectedVibe === 'Date Night' && <div className="absolute inset-0 bg-gradient-to-br from-primary/10 to-transparent"></div>}
+            <div className={`size-10 rounded-lg flex items-center justify-center transition-colors relative z-10 ${
+              selectedVibe === 'Date Night'
+                ? 'bg-primary text-background-dark'
+                : 'bg-[#2a4d36] text-primary group-hover:bg-primary group-hover:text-background-dark'
+            }`}>
               <Heart className="size-5" />
             </div>
-            <div className="text-left">
-              <p className="text-sm font-bold text-slate-200">Date Night</p>
-              <p className="text-[10px] text-slate-400">Romantic Spots</p>
+            <div className="text-left relative z-10">
+              <p className={`text-sm font-bold ${selectedVibe === 'Date Night' ? 'text-white' : 'text-slate-200'}`}>Date Night</p>
+              <p className={`text-[10px] ${selectedVibe === 'Date Night' ? 'text-primary/80' : 'text-slate-400'}`}>Romantic Spots</p>
             </div>
+            {selectedVibe === 'Date Night' && (
+              <div className="absolute top-2 right-2 text-primary">
+                <div className="size-4 rounded-full bg-primary flex items-center justify-center">
+                  <div className="size-2 rounded-full bg-background-dark"></div>
+                </div>
+              </div>
+            )}
           </button>
           
-          <button className="flex items-center gap-3 p-3 rounded-xl bg-card-dark border border-[#23482f] hover:border-primary/50 transition-all group active:scale-95">
-            <div className="size-10 rounded-lg bg-[#2a4d36] text-primary flex items-center justify-center group-hover:bg-primary group-hover:text-background-dark transition-colors">
+          <button 
+            onClick={() => toggleVibe('Outdoor')}
+            className={`flex items-center gap-3 p-3 rounded-xl border transition-all group active:scale-95 ${
+              selectedVibe === 'Outdoor' 
+                ? 'bg-primary/20 border-primary shadow-[0_0_15px_rgba(19,236,91,0.1)] relative overflow-hidden' 
+                : 'bg-card-dark border-[#23482f] hover:border-primary/50'
+            }`}
+          >
+            {selectedVibe === 'Outdoor' && <div className="absolute inset-0 bg-gradient-to-br from-primary/10 to-transparent"></div>}
+            <div className={`size-10 rounded-lg flex items-center justify-center transition-colors relative z-10 ${
+              selectedVibe === 'Outdoor'
+                ? 'bg-primary text-background-dark'
+                : 'bg-[#2a4d36] text-primary group-hover:bg-primary group-hover:text-background-dark'
+            }`}>
               <Tent className="size-5" />
             </div>
-            <div className="text-left">
-              <p className="text-sm font-bold text-slate-200">Outdoor</p>
-              <p className="text-[10px] text-slate-400">Gardens & Sun</p>
+            <div className="text-left relative z-10">
+              <p className={`text-sm font-bold ${selectedVibe === 'Outdoor' ? 'text-white' : 'text-slate-200'}`}>Outdoor</p>
+              <p className={`text-[10px] ${selectedVibe === 'Outdoor' ? 'text-primary/80' : 'text-slate-400'}`}>Gardens & Sun</p>
             </div>
+            {selectedVibe === 'Outdoor' && (
+              <div className="absolute top-2 right-2 text-primary">
+                <div className="size-4 rounded-full bg-primary flex items-center justify-center">
+                  <div className="size-2 rounded-full bg-background-dark"></div>
+                </div>
+              </div>
+            )}
+          </button>
+
+          <button 
+            onClick={() => toggleVibe('Fine Dining')}
+            className={`flex items-center gap-3 p-3 rounded-xl border transition-all group active:scale-95 ${
+              selectedVibe === 'Fine Dining' 
+                ? 'bg-primary/20 border-primary shadow-[0_0_15px_rgba(19,236,91,0.1)] relative overflow-hidden' 
+                : 'bg-card-dark border-[#23482f] hover:border-primary/50'
+            }`}
+          >
+            {selectedVibe === 'Fine Dining' && <div className="absolute inset-0 bg-gradient-to-br from-primary/10 to-transparent"></div>}
+            <div className={`size-10 rounded-lg flex items-center justify-center transition-colors relative z-10 ${
+              selectedVibe === 'Fine Dining'
+                ? 'bg-primary text-background-dark'
+                : 'bg-[#2a4d36] text-primary group-hover:bg-primary group-hover:text-background-dark'
+            }`}>
+              <Utensils className="size-5" />
+            </div>
+            <div className="text-left relative z-10">
+              <p className={`text-sm font-bold ${selectedVibe === 'Fine Dining' ? 'text-white' : 'text-slate-200'}`}>Fine Dining</p>
+              <p className={`text-[10px] ${selectedVibe === 'Fine Dining' ? 'text-primary/80' : 'text-slate-400'}`}>Upscale Eats</p>
+            </div>
+            {selectedVibe === 'Fine Dining' && (
+              <div className="absolute top-2 right-2 text-primary">
+                <div className="size-4 rounded-full bg-primary flex items-center justify-center">
+                  <div className="size-2 rounded-full bg-background-dark"></div>
+                </div>
+              </div>
+            )}
+          </button>
+
+          <button 
+            onClick={() => toggleVibe('Casual')}
+            className={`flex items-center gap-3 p-3 rounded-xl border transition-all group active:scale-95 ${
+              selectedVibe === 'Casual' 
+                ? 'bg-primary/20 border-primary shadow-[0_0_15px_rgba(19,236,91,0.1)] relative overflow-hidden' 
+                : 'bg-card-dark border-[#23482f] hover:border-primary/50'
+            }`}
+          >
+            {selectedVibe === 'Casual' && <div className="absolute inset-0 bg-gradient-to-br from-primary/10 to-transparent"></div>}
+            <div className={`size-10 rounded-lg flex items-center justify-center transition-colors relative z-10 ${
+              selectedVibe === 'Casual'
+                ? 'bg-primary text-background-dark'
+                : 'bg-[#2a4d36] text-primary group-hover:bg-primary group-hover:text-background-dark'
+            }`}>
+              <Users className="size-5" />
+            </div>
+            <div className="text-left relative z-10">
+              <p className={`text-sm font-bold ${selectedVibe === 'Casual' ? 'text-white' : 'text-slate-200'}`}>Casual</p>
+              <p className={`text-[10px] ${selectedVibe === 'Casual' ? 'text-primary/80' : 'text-slate-400'}`}>Friends & Family</p>
+            </div>
+            {selectedVibe === 'Casual' && (
+              <div className="absolute top-2 right-2 text-primary">
+                <div className="size-4 rounded-full bg-primary flex items-center justify-center">
+                  <div className="size-2 rounded-full bg-background-dark"></div>
+                </div>
+              </div>
+            )}
+          </button>
+
+          <button 
+            onClick={() => toggleVibe('Trendy')}
+            className={`flex items-center gap-3 p-3 rounded-xl border transition-all group active:scale-95 ${
+              selectedVibe === 'Trendy' 
+                ? 'bg-primary/20 border-primary shadow-[0_0_15px_rgba(19,236,91,0.1)] relative overflow-hidden' 
+                : 'bg-card-dark border-[#23482f] hover:border-primary/50'
+            }`}
+          >
+            {selectedVibe === 'Trendy' && <div className="absolute inset-0 bg-gradient-to-br from-primary/10 to-transparent"></div>}
+            <div className={`size-10 rounded-lg flex items-center justify-center transition-colors relative z-10 ${
+              selectedVibe === 'Trendy'
+                ? 'bg-primary text-background-dark'
+                : 'bg-[#2a4d36] text-primary group-hover:bg-primary group-hover:text-background-dark'
+            }`}>
+              <Flame className="size-5" />
+            </div>
+            <div className="text-left relative z-10">
+              <p className={`text-sm font-bold ${selectedVibe === 'Trendy' ? 'text-white' : 'text-slate-200'}`}>Trendy</p>
+              <p className={`text-[10px] ${selectedVibe === 'Trendy' ? 'text-primary/80' : 'text-slate-400'}`}>Hot Right Now</p>
+            </div>
+            {selectedVibe === 'Trendy' && (
+              <div className="absolute top-2 right-2 text-primary">
+                <div className="size-4 rounded-full bg-primary flex items-center justify-center">
+                  <div className="size-2 rounded-full bg-background-dark"></div>
+                </div>
+              </div>
+            )}
+          </button>
+
+          <button 
+            onClick={() => toggleVibe('Live Music')}
+            className={`flex items-center gap-3 p-3 rounded-xl border transition-all group active:scale-95 ${
+              selectedVibe === 'Live Music' 
+                ? 'bg-primary/20 border-primary shadow-[0_0_15px_rgba(19,236,91,0.1)] relative overflow-hidden' 
+                : 'bg-card-dark border-[#23482f] hover:border-primary/50'
+            }`}
+          >
+            {selectedVibe === 'Live Music' && <div className="absolute inset-0 bg-gradient-to-br from-primary/10 to-transparent"></div>}
+            <div className={`size-10 rounded-lg flex items-center justify-center transition-colors relative z-10 ${
+              selectedVibe === 'Live Music'
+                ? 'bg-primary text-background-dark'
+                : 'bg-[#2a4d36] text-primary group-hover:bg-primary group-hover:text-background-dark'
+            }`}>
+              <Music className="size-5" />
+            </div>
+            <div className="text-left relative z-10">
+              <p className={`text-sm font-bold ${selectedVibe === 'Live Music' ? 'text-white' : 'text-slate-200'}`}>Live Music</p>
+              <p className={`text-[10px] ${selectedVibe === 'Live Music' ? 'text-primary/80' : 'text-slate-400'}`}>Bands & DJs</p>
+            </div>
+            {selectedVibe === 'Live Music' && (
+              <div className="absolute top-2 right-2 text-primary">
+                <div className="size-4 rounded-full bg-primary flex items-center justify-center">
+                  <div className="size-2 rounded-full bg-background-dark"></div>
+                </div>
+              </div>
+            )}
           </button>
         </div>
         
@@ -181,8 +399,13 @@ export default function Home() {
                 </div>
               </div>
             ))
+          ) : filteredRestaurants.length === 0 ? (
+            <div className="w-full py-10 text-center text-slate-400">
+              <p>No spots found matching your vibe and budget.</p>
+              <button onClick={() => {setBudget(100); setSelectedVibe(null);}} className="mt-2 text-primary text-sm font-bold">Clear Filters</button>
+            </div>
           ) : (
-            restaurants.map((spot) => (
+            filteredRestaurants.map((spot) => (
               <Link key={spot.id} href={`/restaurant/${spot.slug}`} className="min-w-[280px] snap-center bg-card-dark rounded-xl overflow-hidden border border-[#23482f] hover:border-[#2f5e3e] transition-colors group block">
                 <div className="h-40 bg-slate-700 relative overflow-hidden">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
