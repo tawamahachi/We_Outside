@@ -1,7 +1,44 @@
+'use client';
+
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { ScanLine, Flame, Star, Car, ArrowRight, Heart, Tent, Wine, Coffee } from 'lucide-react';
 
+interface Restaurant {
+  id: string;
+  name: string;
+  slug: string;
+  location: string;
+  description: string;
+  rating: number;
+  priceLevel: string;
+  image: string;
+  trending: boolean;
+  estimatedTaxi: number;
+}
+
 export default function Home() {
+  const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    async function fetchRestaurants() {
+      try {
+        const response = await fetch('/api/restaurants');
+        if (response.ok) {
+          const data = await response.json();
+          setRestaurants(data);
+        }
+      } catch (error) {
+        console.error("Failed to fetch restaurants:", error);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+
+    fetchRestaurants();
+  }, []);
+
   return (
     <main className="flex-1 w-full max-w-md mx-auto pb-24">
       {/* Header */}
@@ -132,63 +169,54 @@ export default function Home() {
         </div>
         
         <div className="flex overflow-x-auto gap-4 pb-6 snap-x snap-mandatory pr-4 hide-scrollbar" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
-          {/* Card 1 */}
-          <Link href="/restaurant/gavas" className="min-w-[280px] snap-center bg-card-dark rounded-xl overflow-hidden border border-[#23482f] hover:border-[#2f5e3e] transition-colors group block">
-            <div className="h-40 bg-slate-700 relative overflow-hidden">
-              <img alt="Restaurant Interior" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBoYoAdz6WqM8A1sXVxKJYF4i8Mtjwyt6eJkY0MLzy5z5s8N8FfitcdE7kgVDWQC7obTLAcBU0yBneCQYLDGyYHohof6kgFmlARBWgea2cBdOuJIlNIcZ-OynfkQYNsZ6dIo6cEJ3JZzZ-4ZXNGA7mul9ahr6eVTAIh9oIqOkesYe05p1CdABbkJ_NU77an7ZY96YQFJWiSecFBRRxgF5BFZmksy3luGXg0xebbHvidaLTt4JA98Mt9Ai_P3SIgPqRYpIJSxlggbeZY"/>
-              <div className="absolute top-3 left-3 bg-background-dark/80 backdrop-blur-sm px-2 py-1 rounded-md flex items-center gap-1 border border-white/10">
-                <Flame className="text-primary size-3" />
-                <span className="text-[10px] font-bold text-white uppercase tracking-wide">Trending</span>
-              </div>
-              <div className="absolute bottom-3 right-3 bg-background-dark/90 px-2 py-1 rounded-md text-xs font-bold text-primary border border-primary/20">
-                $$
-              </div>
-            </div>
-            <div className="p-3">
-              <div className="flex justify-between items-start mb-1">
-                <h4 className="font-bold text-white text-lg truncate">Gava&apos;s Restaurant</h4>
-                <div className="flex items-center gap-0.5 bg-yellow-500/10 px-1.5 py-0.5 rounded text-accent-yellow">
-                  <span className="text-xs font-bold">4.8</span>
-                  <Star className="size-2.5 fill-current" />
+          {isLoading ? (
+            // Loading Skeletons
+            Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="min-w-[280px] snap-center bg-card-dark rounded-xl overflow-hidden border border-[#23482f] animate-pulse">
+                <div className="h-40 bg-slate-800"></div>
+                <div className="p-3 space-y-3">
+                  <div className="h-6 bg-slate-800 rounded w-3/4"></div>
+                  <div className="h-4 bg-slate-800 rounded w-1/2"></div>
+                  <div className="h-8 bg-slate-800 rounded w-full mt-4"></div>
                 </div>
               </div>
-              <p className="text-xs text-slate-400 mb-3 line-clamp-1">Belgravia Sports Club • Traditional Cuisine</p>
-              <div className="flex items-center justify-between pt-3 border-t border-[#23482f]">
-                <div className="flex items-center gap-1.5 text-xs text-slate-300">
-                  <Car className="size-4 text-slate-500" />
-                  <span>~$5 from here</span>
+            ))
+          ) : (
+            restaurants.map((spot) => (
+              <Link key={spot.id} href={`/restaurant/${spot.slug}`} className="min-w-[280px] snap-center bg-card-dark rounded-xl overflow-hidden border border-[#23482f] hover:border-[#2f5e3e] transition-colors group block">
+                <div className="h-40 bg-slate-700 relative overflow-hidden">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img alt={spot.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" src={spot.image}/>
+                  {spot.trending && (
+                    <div className="absolute top-3 left-3 bg-background-dark/80 backdrop-blur-sm px-2 py-1 rounded-md flex items-center gap-1 border border-white/10">
+                      <Flame className="text-primary size-3" />
+                      <span className="text-[10px] font-bold text-white uppercase tracking-wide">Trending</span>
+                    </div>
+                  )}
+                  <div className="absolute bottom-3 right-3 bg-background-dark/90 px-2 py-1 rounded-md text-xs font-bold text-primary border border-primary/20">
+                    {spot.priceLevel}
+                  </div>
                 </div>
-                <span className="text-xs text-primary font-medium">View Menu</span>
-              </div>
-            </div>
-          </Link>
-          
-          {/* Card 2 */}
-          <Link href="/restaurant/amanzi" className="min-w-[280px] snap-center bg-card-dark rounded-xl overflow-hidden border border-[#23482f] hover:border-[#2f5e3e] transition-colors group block">
-            <div className="h-40 bg-slate-700 relative overflow-hidden">
-              <img alt="Cafe Garden" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCAfn_vMH44Z5zZXUd-raVUQ208J1Qm3aHpolegx_6z9SZFsyB3yKuulox8kfWah7OHCGushFBBW5edwK0rTXiZWm-CKzjoquTZ--QyFYwiicrL1YI01krxJ7OI0Z08BSgPHzNl5KYz_dBGicM1UAwl93m8stcSOvJAbIS2IQZnAR-nRs5mx6G781sCNRoJe4FcQk-RxF9rINM2_qG7L7A38vejxKeuIz5uu6F3t6vgHb5j0-2yrDHi1kmaruIRWlXq5kqUEpnK-CQF"/>
-              <div className="absolute bottom-3 right-3 bg-background-dark/90 px-2 py-1 rounded-md text-xs font-bold text-white border border-white/20">
-                $$$
-              </div>
-            </div>
-            <div className="p-3">
-              <div className="flex justify-between items-start mb-1">
-                <h4 className="font-bold text-white text-lg truncate">Amanzi Restaurant</h4>
-                <div className="flex items-center gap-0.5 bg-yellow-500/10 px-1.5 py-0.5 rounded text-accent-yellow">
-                  <span className="text-xs font-bold">4.6</span>
-                  <Star className="size-2.5 fill-current" />
+                <div className="p-3">
+                  <div className="flex justify-between items-start mb-1">
+                    <h4 className="font-bold text-white text-lg truncate">{spot.name}</h4>
+                    <div className="flex items-center gap-0.5 bg-yellow-500/10 px-1.5 py-0.5 rounded text-accent-yellow">
+                      <span className="text-xs font-bold">{spot.rating}</span>
+                      <Star className="size-2.5 fill-current" />
+                    </div>
+                  </div>
+                  <p className="text-xs text-slate-400 mb-3 line-clamp-1">{spot.location} • {spot.description}</p>
+                  <div className="flex items-center justify-between pt-3 border-t border-[#23482f]">
+                    <div className="flex items-center gap-1.5 text-xs text-slate-300">
+                      <Car className="size-4 text-slate-500" />
+                      <span>~${spot.estimatedTaxi} from here</span>
+                    </div>
+                    <span className="text-xs text-primary font-medium">View Menu</span>
+                  </div>
                 </div>
-              </div>
-              <p className="text-xs text-slate-400 mb-3 line-clamp-1">Highlands • Garden Cafe & Bar</p>
-              <div className="flex items-center justify-between pt-3 border-t border-[#23482f]">
-                <div className="flex items-center gap-1.5 text-xs text-slate-300">
-                  <Car className="size-4 text-slate-500" />
-                  <span>~$8 from here</span>
-                </div>
-                <span className="text-xs text-primary font-medium">View Menu</span>
-              </div>
-            </div>
-          </Link>
+              </Link>
+            ))
+          )}
         </div>
       </div>
     </main>

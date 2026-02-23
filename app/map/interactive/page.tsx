@@ -1,57 +1,17 @@
+'use client';
+
 import Link from 'next/link';
 import { Search, SlidersHorizontal, User, CheckCircle, Layers, Crosshair, Map as MapIcon, Heart, MessageSquare, UserCircle, Navigation, Bookmark, Star, Car } from 'lucide-react';
+import dynamic from 'next/dynamic';
+
+const InteractiveMapComponent = dynamic(() => import('@/components/InteractiveMapComponent'), { ssr: false });
 
 export default function InteractiveMap() {
   return (
     <div className="bg-background-light dark:bg-background-dark font-display h-screen w-full overflow-hidden flex flex-col relative max-w-md mx-auto">
-      {/* Map Background Simulation */}
-      <div className="absolute inset-0 z-0 bg-[#1a1d21] overflow-hidden" style={{
-        backgroundImage: 'linear-gradient(#24282e 2px, transparent 2px), linear-gradient(90deg, #24282e 2px, transparent 2px)',
-        backgroundSize: '100px 100px',
-        backgroundPosition: 'center'
-      }}>
-        {/* Simulated Streets */}
-        <div className="absolute bg-[#2c3138] rounded-full h-4 w-[120%] -rotate-12 top-1/4 -left-10"></div>
-        <div className="absolute bg-[#2c3138] rounded-full h-3 w-[80%] rotate-45 top-1/2 left-1/4"></div>
-        <div className="absolute bg-[#2c3138] rounded-full h-6 w-[100%] -rotate-6 bottom-1/4 -right-20"></div>
-        <div className="absolute bg-[#2c3138] rounded-full h-3 w-[60%] rotate-90 top-10 right-1/3"></div>
-        
-        {/* Parks/Green Areas */}
-        <div className="absolute top-20 right-10 w-64 h-48 bg-[#1e3a24] rounded-[3rem] opacity-40 blur-xl"></div>
-        <div className="absolute bottom-40 left-20 w-80 h-64 bg-[#1e3a24] rounded-[4rem] opacity-30 blur-2xl"></div>
-        
-        {/* Markers */}
-        <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 z-10">
-          <div className="relative flex items-center justify-center w-12 h-12">
-            <div className="absolute w-full h-full bg-primary/30 rounded-full animate-ping"></div>
-            <div className="w-4 h-4 bg-primary border-2 border-white rounded-full shadow-lg z-10"></div>
-          </div>
-        </div>
-        
-        <div className="absolute top-[40%] right-[25%] z-20 flex flex-col items-center cursor-pointer group">
-          <div className="bg-purple-500 text-white p-2.5 rounded-full shadow-[0_0_15px_rgba(168,85,247,0.5)] border-2 border-background-dark transform transition-transform hover:scale-110">
-            <span className="text-sm">🍷</span>
-          </div>
-          <div className="mt-1 px-2 py-0.5 bg-background-dark/80 backdrop-blur-md rounded-md border border-white/10 text-xs text-white font-medium">News Cafe</div>
-        </div>
-        
-        <div className="absolute top-[25%] left-[20%] z-10 flex flex-col items-center cursor-pointer opacity-80 hover:opacity-100 hover:z-20 transition-opacity">
-          <div className="bg-orange-500 text-white p-2 rounded-full shadow-[0_0_15px_rgba(249,115,22,0.4)] border-2 border-background-dark">
-            <span className="text-sm">☕</span>
-          </div>
-        </div>
-        
-        <div className="absolute bottom-[35%] left-[30%] z-10 flex flex-col items-center cursor-pointer opacity-80 hover:opacity-100 hover:z-20 transition-opacity">
-          <div className="bg-primary text-background-dark p-2 rounded-full shadow-[0_0_15px_rgba(17,212,33,0.4)] border-2 border-background-dark">
-            <span className="text-sm font-bold">$</span>
-          </div>
-        </div>
-        
-        <div className="absolute bottom-[20%] right-[35%] z-10 flex flex-col items-center cursor-pointer opacity-80 hover:opacity-100 hover:z-20 transition-opacity">
-          <div className="bg-teal-500 text-white p-2 rounded-full shadow-[0_0_15px_rgba(20,184,166,0.4)] border-2 border-background-dark">
-            <span className="text-sm">🎵</span>
-          </div>
-        </div>
+      {/* Real Map Component */}
+      <div className="absolute inset-0 z-0">
+        <InteractiveMapComponent />
       </div>
 
       {/* UI Overlay Layer */}
