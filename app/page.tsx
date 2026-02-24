@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { ScanLine, Flame, Star, Car, ArrowRight, Heart, Tent, Wine, Coffee, Music, Utensils, Users } from 'lucide-react';
 
 interface Restaurant {
@@ -25,6 +26,8 @@ export default function Home() {
   const [budget, setBudget] = useState(25);
   const [includeTaxi, setIncludeTaxi] = useState(true);
   const [selectedVibe, setSelectedVibe] = useState<string | null>(null);
+
+  const router = useRouter();
 
   const toggleVibe = (vibe: string) => {
     setSelectedVibe(prev => prev === vibe ? null : vibe);
@@ -370,10 +373,17 @@ export default function Home() {
           </button>
         </div>
         
-        <Link href="/map/interactive" className="w-full mt-4 py-4 bg-primary hover:bg-primary-dark text-background-dark font-extrabold text-lg rounded-xl shadow-lg shadow-primary/20 flex items-center justify-center gap-2 transition-all active:scale-[0.98]">
+        <button
+          onClick={() => {
+            const params = new URLSearchParams({ budget: String(budget), includeTaxi: String(includeTaxi) });
+            if (selectedVibe) params.set('vibe', selectedVibe);
+            router.push(`/plan?${params}`);
+          }}
+          className="w-full mt-4 py-4 bg-primary hover:bg-primary-dark text-background-dark font-extrabold text-lg rounded-xl shadow-lg shadow-primary/20 flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer"
+        >
           Find My Spot
           <ArrowRight className="size-5" />
-        </Link>
+        </button>
       </div>
 
       {/* Top Rated Budget Spots */}

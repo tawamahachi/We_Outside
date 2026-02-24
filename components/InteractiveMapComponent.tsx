@@ -24,14 +24,15 @@ const userIcon = L.divIcon({
   iconAnchor: [8, 8]
 });
 
-const locations = [
-  { id: 'amanzi', name: 'Amanzi Restaurant', lat: -17.7850, lng: 31.0965, type: 'restaurant', price: '$$$' },
-  { id: 'gavas', name: "Gava's Restaurant", lat: -17.8023, lng: 31.0387, type: 'restaurant', price: '$$' },
-  { id: 'victoria22', name: 'Victoria 22', lat: -17.8055, lng: 31.0822, type: 'restaurant', price: '$$$$' },
-  { id: 'queenofhearts', name: 'Queen of Hearts', lat: -17.7944, lng: 31.0933, type: 'cafe', price: '$$' },
-  { id: 'coimbra', name: 'Coimbra', lat: -17.8222, lng: 31.0533, type: 'restaurant', price: '$$' },
-  { id: 'mukuvisi', name: 'Mukuvisi Woodlands', lat: -17.8388, lng: 31.0888, type: 'activity', price: '$' },
-];
+interface MapLocationItem {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  type: string;
+  price: string;
+  slug: string;
+}
 
 function MapController({ userPos }: { userPos: [number, number] | null }) {
   const map = useMap();
@@ -48,11 +49,18 @@ function MapController({ userPos }: { userPos: [number, number] | null }) {
 export default function InteractiveMapComponent() {
   const [isMounted, setIsMounted] = useState(false);
   const [userLocation, setUserLocation] = useState<[number, number] | null>(null);
+  const [locations, setLocations] = useState<MapLocationItem[]>([]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setIsMounted(true);
     
+    // Fetch restaurant locations from API
+    fetch('/api/map/locations')
+      .then(res => res.json())
+      .then((data: MapLocationItem[]) => setLocations(data))
+      .catch(err => console.warn('Failed to load map locations:', err));
+
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (position) => {
@@ -96,7 +104,7 @@ export default function InteractiveMapComponent() {
                 <span className="text-xs uppercase text-slate-500">{loc.type}</span>
                 <span className="text-xs font-bold text-primary">{loc.price}</span>
               </div>
-              <Link href={`/restaurant/${loc.id}`} className="block w-full text-center bg-primary text-white text-xs py-1 rounded">
+              <Link href={`/restaurant/${loc.slug}`} className="block w-full text-center bg-primary text-white text-xs py-1 rounded">
                 View Details
               </Link>
             </div>
