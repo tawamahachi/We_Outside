@@ -1,7 +1,61 @@
+'use client';
+
 import Link from 'next/link';
-import { ArrowLeft, Settings, MapPin, Zap, Wallet, TrendingUp, Brain, QrCode, Car } from 'lucide-react';
+import { ArrowLeft, Settings, MapPin, Zap, Wallet, TrendingUp, Brain, QrCode, Car, LogIn } from 'lucide-react';
+import { useState, useEffect } from 'react';
 
 export default function Profile() {
+  const [user, setUser] = useState<any>(null);
+
+  useEffect(() => {
+    // Check local storage for user data
+    const storedUser = localStorage.getItem('vibe_user');
+    if (storedUser) {
+      setUser(JSON.parse(storedUser));
+    }
+
+    const handleMessage = (event: MessageEvent) => {
+      // Validate origin is from AI Studio preview or localhost
+      const origin = event.origin;
+      if (!origin.endsWith('.run.app') && !origin.includes('localhost')) {
+        return;
+      }
+      if (event.data?.type === 'OAUTH_AUTH_SUCCESS') {
+        setUser(event.data.user);
+        localStorage.setItem('vibe_user', JSON.stringify(event.data.user));
+      }
+    };
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, []);
+
+  const handleLogin = async () => {
+    try {
+      const response = await fetch('/api/auth/google/url');
+      if (!response.ok) {
+        throw new Error('Failed to get auth URL');
+      }
+      const { url } = await response.json();
+
+      const authWindow = window.open(
+        url,
+        'oauth_popup',
+        'width=600,height=700'
+      );
+
+      if (!authWindow) {
+        alert('Please allow popups for this site to connect your account.');
+      }
+    } catch (error) {
+      console.error('OAuth error:', error);
+    }
+  };
+
+  const handleLogout = () => {
+    setUser(null);
+    localStorage.removeItem('vibe_user');
+  };
+
   return (
     <div className="relative flex h-full min-h-screen w-full flex-col max-w-md mx-auto bg-background-light dark:bg-background-dark overflow-hidden pb-24">
       {/* Header / Nav */}
@@ -18,26 +72,53 @@ export default function Profile() {
       {/* Scrollable Content */}
       <div className="flex-1 overflow-y-auto px-4 space-y-6">
         {/* Profile Section */}
-        <div className="flex flex-col items-center gap-4">
-          <div className="relative">
-            <div className="size-28 rounded-full bg-cover bg-center border-4 border-surface-dark shadow-xl" style={{backgroundImage: "url('https://lh3.googleusercontent.com/aida-public/AB6AXuBcmDUKL5Pmljj4Llpf6v0N3OG5PMpPsgZRV8KLmoylzJk-2jgJ1UKKRTz7ydHIkDXImSahLumkcThuK4jr9tXOz9kxDugOVv3DHdhCp45LZzTKiI3zUrFvpGDxelsF-ZfA6DQxDVYxn84zQA414iKnPLFqDiw1nUjyAMY4BnrtVylzb3tlm44h9MWXOSfLm3ivO0C4gAeKe0I8w-iUzgJfksJOen8pxVhsC2M1WWmgcKpjeim8BINj5dMKHSan7IGVJ4PK7ZStQ6bc')"}}>
+        {user ? (
+          <div className="flex flex-col items-center gap-4">
+            <div className="relative">
+              <div className="size-28 rounded-full bg-cover bg-center border-4 border-surface-dark shadow-xl" style={{backgroundImage: `url('${user.picture || 'https://lh3.googleusercontent.com/aida-public/AB6AXuBcmDUKL5Pmljj4Llpf6v0N3OG5PMpPsgZRV8KLmoylzJk-2jgJ1UKKRTz7ydHIkDXImSahLumkcThuK4jr9tXOz9kxDugOVv3DHdhCp45LZzTKiI3zUrFvpGDxelsF-ZfA6DQxDVYxn84zQA414iKnPLFqDiw1nUjyAMY4BnrtVylzb3tlm44h9MWXOSfLm3ivO0C4gAeKe0I8w-iUzgJfksJOen8pxVhsC2M1WWmgcKpjeim8BINj5dMKHSan7IGVJ4PK7ZStQ6bc'}')`}}>
+              </div>
+              <div className="absolute bottom-0 right-0 bg-primary text-background-dark p-1.5 rounded-full border-4 border-background-dark flex items-center justify-center">
+                <span className="material-symbols-outlined text-sm font-bold" style={{fontSize: '16px'}}>verified</span>
+              </div>
             </div>
-            <div className="absolute bottom-0 right-0 bg-primary text-background-dark p-1.5 rounded-full border-4 border-background-dark flex items-center justify-center">
-              <span className="material-symbols-outlined text-sm font-bold" style={{fontSize: '16px'}}>verified</span>
+            <div className="flex flex-col items-center text-center">
+              <h1 className="text-2xl font-bold text-slate-900 dark:text-white">{user.name || 'Tinashe M.'}</h1>
+              <div className="flex items-center gap-2 mt-1">
+                <MapPin className="text-primary size-4" />
+                <p className="text-sm font-medium text-slate-500 dark:text-slate-400">Harare, Zimbabwe</p>
+              </div>
+              <div className="mt-3 inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-surface-dark border border-primary/20 shadow-sm">
+                <Zap className="text-primary size-4" />
+                <span className="text-sm font-bold text-primary tracking-wide">LEVEL 5: LOCAL LEGEND</span>
+              </div>
+              <button onClick={handleLogout} className="mt-4 text-xs text-slate-500 hover:text-white transition-colors">Log Out</button>
             </div>
           </div>
-          <div className="flex flex-col items-center text-center">
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Tinashe M.</h1>
-            <div className="flex items-center gap-2 mt-1">
-              <MapPin className="text-primary size-4" />
-              <p className="text-sm font-medium text-slate-500 dark:text-slate-400">Harare, Zimbabwe</p>
+        ) : (
+          <div className="flex flex-col items-center justify-center py-12 gap-6 bg-surface-dark rounded-2xl border border-white/5">
+            <div className="size-20 rounded-full bg-primary/10 flex items-center justify-center">
+              <LogIn className="size-10 text-primary" />
             </div>
-            <div className="mt-3 inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-surface-dark border border-primary/20 shadow-sm">
-              <Zap className="text-primary size-4" />
-              <span className="text-sm font-bold text-primary tracking-wide">LEVEL 5: LOCAL LEGEND</span>
+            <div className="text-center px-6">
+              <h2 className="text-xl font-bold text-white mb-2">Join Harare Vibe</h2>
+              <p className="text-sm text-slate-400 mb-6">Sign in to track your budget, save your favorite spots, and earn rewards.</p>
+              <button 
+                onClick={handleLogin}
+                className="w-full bg-white text-slate-900 font-bold py-3 px-6 rounded-xl flex items-center justify-center gap-3 hover:bg-slate-200 transition-colors"
+              >
+                <svg viewBox="0 0 24 24" width="24" height="24" xmlns="http://www.w3.org/2000/svg">
+                  <g transform="matrix(1, 0, 0, 1, 27.009001, -39.238998)">
+                    <path fill="#4285F4" d="M -3.264 51.509 C -3.264 50.719 -3.334 49.969 -3.454 49.239 L -14.754 49.239 L -14.754 53.749 L -8.284 53.749 C -8.574 55.229 -9.424 56.479 -10.684 57.329 L -10.684 60.329 L -6.824 60.329 C -4.564 58.239 -3.264 55.159 -3.264 51.509 Z"/>
+                    <path fill="#34A853" d="M -14.754 63.239 C -11.514 63.239 -8.804 62.159 -6.824 60.329 L -10.684 57.329 C -11.764 58.049 -13.134 58.489 -14.754 58.489 C -17.884 58.489 -20.534 56.379 -21.484 53.529 L -25.464 53.529 L -25.464 56.619 C -23.494 60.539 -19.444 63.239 -14.754 63.239 Z"/>
+                    <path fill="#FBBC05" d="M -21.484 53.529 C -21.734 52.809 -21.864 52.039 -21.864 51.239 C -21.864 50.439 -21.724 49.669 -21.484 48.949 L -21.484 45.859 L -25.464 45.859 C -26.284 47.479 -26.754 49.299 -26.754 51.239 C -26.754 53.179 -26.284 54.999 -25.464 56.619 L -21.484 53.529 Z"/>
+                    <path fill="#EA4335" d="M -14.754 43.989 C -12.984 43.989 -11.404 44.599 -10.154 45.789 L -6.734 42.369 C -8.804 40.429 -11.514 39.239 -14.754 39.239 C -19.444 39.239 -23.494 41.939 -25.464 45.859 L -21.484 48.949 C -20.534 46.099 -17.884 43.989 -14.754 43.989 Z"/>
+                  </g>
+                </svg>
+                Continue with Google
+              </button>
             </div>
           </div>
-        </div>
+        )}
 
         {/* Financial Health Card */}
         <div className="rounded-2xl bg-surface-dark p-5 shadow-lg border border-white/5 relative overflow-hidden group">
