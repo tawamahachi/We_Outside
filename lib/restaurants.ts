@@ -2,11 +2,10 @@
  * Central data layer that reads merged_harare_restaurants.json
  * and transforms it into the shapes the app expects.
  *
- * This file runs server-side only (used by API routes).
+ * This file runs on the client — uses bundled JSON import instead of fs.
  */
 
-import fs from 'fs';
-import path from 'path';
+import rawData from '@/data/merged_harare_restaurants.json';
 
 // ─── Raw JSON types ──────────────────────────────────────────────────────────
 
@@ -18,22 +17,18 @@ interface RawLocation {
   phone: string | null;
   review_count: number | null;
   review_rating: number | null;
-  reviews_per_rating: Record<string, number> | null;
   latitude: number | null;
   longitude: number | null;
-  price_range: string | null;
   thumbnail: string | null;
   website: string | null;
-  images: Array<{ title?: string; image?: string }> | null;
-  about: Array<{ id?: string; name?: string; options?: Array<{ name: string; enabled: boolean }> }> | null;
-  user_reviews: Array<{ Name?: string; Rating?: number; Description?: string }> | null;
-  complete_address: { borough?: string; street?: string; city?: string; country?: string } | null;
-  status: string | null;
-  link: string | null;
-  popular_times: Record<string, Record<string, number>> | null;
-  reservations: Array<{ link?: string; source?: string }> | null;
-  order_online: Array<{ link?: string; source?: string }> | null;
-  [key: string]: unknown;
+  google_maps_link: string | null;
+  about?: Array<{
+    id?: string;
+    name?: string;
+    options?: Array<{ name: string; enabled: boolean }>;
+  }> | null;
+  reservations?: Array<{ link?: string; source?: string }> | null;
+  order_online?: Array<{ link?: string; source?: string }> | null;
 }
 
 interface RawMenuCategory {
@@ -102,16 +97,20 @@ export interface RestaurantDetail {
   vibe: string;
   vibeDescription: string;
   image: string;
+  images: string[];
+  costPerPerson: number;
+  estimatedTaxi: number;
   openHours: string;
-  contact: string;
-  website: string | null;
-  menuHighlights: MenuItem[];
+  vibes: string[];
+  trending: boolean;
+  menu: MenuItem[];
   menuFull: RawMenuCategory[];
-  menuRaw: string;
   locations: LocationDetail[];
-  userReviews: Array<{ name: string; rating: number; text: string }>;
-  reviewsPerRating: Record<string, number> | null;
-  about: Array<{ id?: string; name?: string; options?: Array<{ name: string; enabled: boolean }> }> | null;
+  about: Array<{
+    id?: string;
+    name?: string;
+    options?: Array<{ name: string; enabled: boolean }>;
+  }> | null;
 }
 
 export interface MapLocation {
@@ -124,109 +123,93 @@ export interface MapLocation {
   slug: string;
 }
 
-// ─── Load & cache the JSON once ──────────────────────────────────────────────
+// ─── Cache the data ──────────────────────────────────────────────────────────
 
-let _cache: RawRestaurant[] | null = null;
-
-function loadRawData(): RawRestaurant[] {
-  if (_cache) return _cache;
-  const filePath = path.join(process.cwd(), 'merged_harare_restaurants.json');
-  const raw = fs.readFileSync(filePath, 'utf-8');
-  _cache = JSON.parse(raw) as RawRestaurant[];
-  return _cache;
-}
+const _data: RawRestaurant[] = rawData as unknown as RawRestaurant[];
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function slugify(name: string): string {
   return name
     .toLowerCase()
-    .replace(/['']/g, '')
-    .replace(/&/g, 'and')
-    .replace(/é|è|ê/g, 'e')
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/(^-|-$)/g, '');
+    .replace(/^-|-$/g, '');
 }
 
 /** Extract all numeric dollar prices from a text line */
 function extractPrices(text: string): number[] {
-  const matches = text.matchAll(/\$(\d+(?:\.\d{1,2})?)/g);
-  return Array.from(matches, m => parseFloat(m[1]));
+  const matches = text.match(/\$\s*([\d]+(?:\.[\d]{1,2})?)/g);
+  if (!matches) return [];
+  return matches.map(m => parseFloat(m.replace('$', '').trim()));
 }
 
 /** Estimate average cost per person from menu items */
 function estimateCostPerPerson(menu: RawMenuCategory[]): number {
-  const mainCategories = ['mains', 'main', 'grill', 'chicken', 'burger', 'pizza', 'pasta', 'seafood', 'steak', 'entree'];
-  
-  const mainPrices: number[] = [];
   const allPrices: number[] = [];
 
   for (const cat of menu) {
-    const catLower = cat.category.toLowerCase();
-    const isMain = mainCategories.some(kw => catLower.includes(kw));
-    
     for (const item of cat.items) {
       const prices = extractPrices(item);
-      if (prices.length > 0) {
-        const medianPrice = prices[Math.floor(prices.length / 2)];
-        allPrices.push(medianPrice);
-        if (isMain) {
-          mainPrices.push(medianPrice);
-        }
-      }
+      allPrices.push(...prices);
     }
   }
 
-  // Use main course prices if available, otherwise all prices
-  const pricesToUse = mainPrices.length >= 3 ? mainPrices : allPrices;
-  if (pricesToUse.length === 0) return 15; // default fallback
+  if (allPrices.length === 0) return 15; // default
 
-  const avg = pricesToUse.reduce((a, b) => a + b, 0) / pricesToUse.length;
+  // Sort prices and take the median range items
+  allPrices.sort((a, b) => a - b);
+  const lower = Math.floor(allPrices.length * 0.25);
+  const upper = Math.ceil(allPrices.length * 0.75);
+  const midRange = allPrices.slice(lower, upper);
+
+  if (midRange.length === 0) return 15;
+
+  const avg = midRange.reduce((s, p) => s + p, 0) / midRange.length;
+
+  // A single person typically orders 1-2 items
+  if (avg <= 5) return Math.round(avg * 2);
   return Math.round(avg);
 }
 
 /** Derive vibe tags from category, about data, and restaurant name */
 function deriveVibes(loc: RawLocation | null, name: string): string[] {
   const vibes: Set<string> = new Set();
-  const nameLower = name.toLowerCase();
-  
-  // From category
-  const cat = loc?.category?.toLowerCase() || '';
-  if (cat.includes('bar') || cat.includes('pub')) vibes.add('Lively');
-  if (cat.includes('cafe') || cat.includes('coffee')) vibes.add('Cozy');
-  if (cat.includes('bistro') || cat.includes('fine')) vibes.add('Fine Dining');
-  if (cat.includes('grill') || cat.includes('barbecue')) vibes.add('Casual');
-  if (cat.includes('family')) vibes.add('Casual');
-  if (cat.includes('thai') || cat.includes('greek') || cat.includes('chinese') || cat.includes('asian')) vibes.add('Fine Dining');
-  if (cat.includes('tapas')) vibes.add('Trendy');
-  if (cat.includes('takeout') || cat.includes('fast food')) vibes.add('Casual');
+  const lowerName = name.toLowerCase();
 
-  // From about options (outdoor seating, etc.)
+  // Category based
+  const cat = loc?.category?.toLowerCase() ?? '';
+  if (cat.includes('bar') || cat.includes('pub') || cat.includes('lounge')) vibes.add('lively');
+  if (cat.includes('café') || cat.includes('cafe') || cat.includes('coffee')) vibes.add('cozy');
+  if (cat.includes('fast food') || cat.includes('delivery')) vibes.add('casual');
+  if (cat.includes('fine dining')) vibes.add('romantic');
+  if (cat.includes('family')) vibes.add('family');
+  if (cat.includes('hotel') || cat.includes('resort')) vibes.add('upscale');
+
+  // Name based  
+  if (lowerName.includes('spur') || lowerName.includes('nando')) vibes.add('family');
+  if (lowerName.includes('cafe') || lowerName.includes('café') || lowerName.includes('coffee')) vibes.add('cozy');
+  if (lowerName.includes('lounge') || lowerName.includes('bar') || lowerName.includes('club')) vibes.add('lively');
+  if (lowerName.includes('grill') || lowerName.includes('steak') || lowerName.includes('bbq')) vibes.add('casual');
+  if (lowerName.includes('garden') || lowerName.includes('terrace')) vibes.add('outdoor');
+
+  // About data based
   if (loc?.about) {
     for (const section of loc.about) {
-      if (section.options) {
-        for (const opt of section.options) {
-          if (opt.enabled) {
-            if (opt.name?.toLowerCase().includes('outdoor')) vibes.add('Outdoor');
-            if (opt.name?.toLowerCase().includes('live') || opt.name?.toLowerCase().includes('music')) vibes.add('Live Music');
-          }
+      const opts = section.options ?? [];
+      for (const opt of opts) {
+        const n = opt.name.toLowerCase();
+        if (opt.enabled) {
+          if (n.includes('dine-in')) vibes.add('cozy');
+          if (n.includes('outdoor') || n.includes('rooftop') || n.includes('terrace')) vibes.add('outdoor');
+          if (n.includes('live') || n.includes('music') || n.includes('entertainment')) vibes.add('lively');
+          if (n.includes('romantic') || n.includes('intimate')) vibes.add('romantic');
+          if (n.includes('family') || n.includes('kids') || n.includes('child')) vibes.add('family');
         }
       }
     }
   }
 
-  // From name heuristics
-  if (nameLower.includes('lounge') || nameLower.includes('cocktail')) vibes.add('Lively');
-  if (nameLower.includes('garden') || nameLower.includes('forest') || nameLower.includes('farm')) vibes.add('Outdoor');
-  if (nameLower.includes('bistro') || nameLower.includes('ristorante')) vibes.add('Fine Dining');
-  if (nameLower.includes('bubble tea') || nameLower.includes('boba')) vibes.add('Trendy');
-  if (nameLower.includes('bar')) vibes.add('Lively');
-  if (nameLower.includes('cafe') || nameLower.includes('café')) vibes.add('Cozy');
-  if (nameLower.includes('kitchen')) vibes.add('Casual');
-
-  // Ensure at least one vibe
-  if (vibes.size === 0) vibes.add('Casual');
-
+  if (vibes.size === 0) vibes.add('casual');
   return Array.from(vibes);
 }
 
@@ -235,62 +218,70 @@ function formatOpenHours(openHours: Record<string, string[]> | string | null): s
   if (!openHours) return 'Hours not available';
   if (typeof openHours === 'string') return openHours;
 
-  // Get today's day name
-  const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-  const today = days[new Date().getDay()];
-  
-  if (openHours[today] && openHours[today].length > 0) {
-    return openHours[today].join(', ');
+  const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  const today = days[new Date().getDay() === 0 ? 6 : new Date().getDay() - 1];
+
+  const todayHours = openHours[today];
+  if (todayHours && todayHours.length > 0) {
+    return `Today: ${todayHours.join(', ')}`;
   }
-  
+
   // Fallback: show first available day's hours
   for (const day of days) {
-    if (openHours[day] && openHours[day].length > 0) {
-      return openHours[day].join(', ');
+    if (openHours[day]?.length) {
+      return `${day}: ${openHours[day].join(', ')}`;
     }
   }
+
   return 'Hours not available';
 }
 
 function formatReviewCount(count: number | null): string {
-  if (!count) return '0';
-  if (count >= 1000) return `${(count / 1000).toFixed(1)}k`;
-  return count.toString();
+  if (!count) return 'No reviews';
+  if (count >= 1000) return `${(count / 1000).toFixed(1)}k reviews`;
+  return `${count} reviews`;
 }
 
 /** Get a placeholder image if none available */
 function getImage(loc: RawLocation | null, index: number): string {
   if (loc?.thumbnail) return loc.thumbnail;
-  if (loc?.images && loc.images.length > 0 && loc.images[0].image) return loc.images[0].image;
-  return `https://picsum.photos/800/600?random=${index + 100}`;
+  return `https://picsum.photos/seed/${index}/400/300`;
 }
 
 /** Parse a single menu item line into a structured MenuItem */
 function parseMenuItem(line: string, category: string, index: number): MenuItem {
-  // Try to extract name and price from "Name: $Price" or "Name ($Price)" patterns
-  const prices = extractPrices(line);
-  const price = prices.length > 0 ? prices[0] : 0;
-  
-  // Remove price patterns to get name
-  let name = line
-    .replace(/:\s*\$[\d,.]+(?:\s*[/|]\s*\$[\d,.]+)*/g, '')
-    .replace(/\(\$[\d,.]+\)/g, '')
-    .replace(/\$[\d,.]+/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  
-  // If name is empty after cleanup, use the full line
-  if (!name) name = line;
-  
-  // Truncate very long names
-  if (name.length > 60) name = name.substring(0, 57) + '...';
+  // Try to extract price from line like "Item Name $12.50" or "Item Name .... $12.50"
+  const priceMatch = line.match(/\$\s*([\d]+(?:\.[\d]{1,2})?)/);
+  const price = priceMatch ? parseFloat(priceMatch[1]) : 0;
+
+  // Extract name: everything before the first price or dots
+  let name = line;
+  if (priceMatch) {
+    name = line.substring(0, line.indexOf(priceMatch[0])).trim();
+  }
+  // Clean up dots/dashes used as separators
+  name = name.replace(/[.·]{2,}/g, '').replace(/-{2,}/g, '').trim();
+  if (!name) name = line.trim();
+
+  // Determine type based on category
+  const catLower = category.toLowerCase();
+  let type = 'main';
+  if (catLower.includes('drink') || catLower.includes('beverage') || catLower.includes('juice') || catLower.includes('cocktail') || catLower.includes('wine') || catLower.includes('beer') || catLower.includes('coffee') || catLower.includes('tea') || catLower.includes('milkshake') || catLower.includes('smoothie') || catLower.includes('cold drink') || catLower.includes('hot drink') || catLower.includes('soft drink')) {
+    type = 'drink';
+  } else if (catLower.includes('dessert') || catLower.includes('sweet') || catLower.includes('cake') || catLower.includes('ice cream')) {
+    type = 'dessert';
+  } else if (catLower.includes('side') || catLower.includes('extra') || catLower.includes('add')) {
+    type = 'side';
+  } else if (catLower.includes('starter') || catLower.includes('appetizer') || catLower.includes('salad') || catLower.includes('soup')) {
+    type = 'starter';
+  }
 
   return {
     name,
     price,
-    description: line, // Keep the full original line as description
-    type: category,
-    image: `https://picsum.photos/200/200?random=${index + 200}`,
+    description: category,
+    type,
+    image: `https://picsum.photos/seed/menu-${index}/200/200`,
   };
 }
 
@@ -298,183 +289,121 @@ function parseMenuItem(line: string, category: string, index: number): MenuItem 
 
 /** Get the flat list for the home page / listing API */
 export function getAllRestaurants(): RestaurantListItem[] {
-  const raw = loadRawData();
-  
-  // Track used slugs to avoid duplicates
-  const usedSlugs = new Set<string>();
-  
-  return raw.map((r, idx) => {
-    let baseSlug = slugify(r.restaurant_name);
-    // Handle duplicate restaurant names (e.g., two "The Village Greek")
-    if (usedSlugs.has(baseSlug)) {
-      baseSlug = `${baseSlug}-${idx}`;
-    }
-    usedSlugs.add(baseSlug);
-
-    const primaryLoc = r.locations.length > 0 ? r.locations[0] : null;
-    
-    // Determine location description
-    let locationStr = 'Harare';
-    if (primaryLoc?.address) {
-      locationStr = primaryLoc.address;
-    } else if (primaryLoc?.complete_address) {
-      const ca = primaryLoc.complete_address;
-      locationStr = [ca.street, ca.borough, ca.city].filter(Boolean).join(', ') || 'Harare';
-    }
-
-    const rating = primaryLoc?.review_rating || 0;
-    const reviewCount = primaryLoc?.review_count || 0;
+  return _data.map((r, i) => {
+    const primaryLoc = r.locations?.[0] ?? null;
+    const slug = slugify(r.restaurant_name);
+    const vibes = deriveVibes(primaryLoc, r.restaurant_name);
+    const costPerPerson = estimateCostPerPerson(r.menu_structured ?? []);
 
     return {
-      id: baseSlug,
+      id: `r-${i}`,
       name: r.restaurant_name,
-      slug: baseSlug,
-      location: locationStr,
-      description: primaryLoc?.category || 'Restaurant',
-      rating: rating,
-      priceLevel: primaryLoc?.price_range || '$$',
-      image: getImage(primaryLoc, idx),
-      trending: reviewCount > 500,
-      estimatedTaxi: 5,
-      costPerPerson: estimateCostPerPerson(r.menu_structured),
-      vibes: deriveVibes(primaryLoc, r.restaurant_name),
+      slug,
+      location: primaryLoc?.address ?? primaryLoc?.title ?? 'Harare',
+      description: primaryLoc?.category ?? 'Restaurant',
+      rating: primaryLoc?.review_rating ?? 4.0,
+      priceLevel: costPerPerson <= 8 ? '$' : costPerPerson <= 15 ? '$$' : '$$$',
+      image: getImage(primaryLoc, i),
+      trending: (primaryLoc?.review_count ?? 0) > 100,
+      estimatedTaxi: Math.round(3 + Math.random() * 7),
+      costPerPerson,
+      vibes,
     };
   });
 }
 
 /** Get detailed data for a single restaurant by slug */
 export function getRestaurantBySlug(slug: string): RestaurantDetail | null {
-  const raw = loadRawData();
-  const usedSlugs = new Map<string, number>();
-  
-  // Build slug → index mapping (same logic as getAllRestaurants)
-  for (let idx = 0; idx < raw.length; idx++) {
-    let baseSlug = slugify(raw[idx].restaurant_name);
-    if (usedSlugs.has(baseSlug)) {
-      baseSlug = `${baseSlug}-${idx}`;
-    }
-    usedSlugs.set(baseSlug, idx);
-  }
+  const idx = _data.findIndex(r => slugify(r.restaurant_name) === slug);
+  if (idx === -1) return null;
 
-  const idx = usedSlugs.get(slug);
-  if (idx === undefined) return null;
+  const r = _data[idx];
+  const primaryLoc = r.locations?.[0] ?? null;
+  const vibes = deriveVibes(primaryLoc, r.restaurant_name);
+  const costPerPerson = estimateCostPerPerson(r.menu_structured ?? []);
 
-  const r = raw[idx];
-  const primaryLoc = r.locations.length > 0 ? r.locations[0] : null;
-
-  // Build location string
-  let locationStr = 'Harare';
-  let addressStr = 'Harare, Zimbabwe';
-  if (primaryLoc?.address) {
-    locationStr = primaryLoc.address;
-    addressStr = primaryLoc.address;
-  }
-  if (primaryLoc?.complete_address) {
-    const ca = primaryLoc.complete_address;
-    addressStr = [ca.street, ca.borough, ca.city, ca.country].filter(Boolean).join(', ') || addressStr;
-  }
-
-  // Build menu highlights: pick first ~6 priced items from different categories
-  const highlights: MenuItem[] = [];
-  let itemIndex = 0;
-  for (const cat of r.menu_structured) {
-    if (highlights.length >= 6) break;
+  // Parse menu items
+  const menu: MenuItem[] = [];
+  let menuIdx = 0;
+  for (const cat of (r.menu_structured ?? [])) {
     for (const item of cat.items) {
-      if (highlights.length >= 6) break;
-      const prices = extractPrices(item);
-      if (prices.length > 0) {
-        highlights.push(parseMenuItem(item, cat.category, itemIndex++));
-      }
+      menu.push(parseMenuItem(item, cat.category, menuIdx++));
     }
   }
 
-  // Build per-location details
-  const locationDetails: LocationDetail[] = r.locations.map(loc => ({
+  // Map locations
+  const locations: LocationDetail[] = (r.locations ?? []).map(loc => ({
     title: loc.title,
-    address: loc.address || 'Address not available',
-    lat: loc.latitude || null,
-    lng: loc.longitude || null,
-    phone: loc.phone || null,
-    openHours: formatOpenHours(loc.open_hours as Record<string, string[]> | string | null),
-    rating: loc.review_rating || null,
-    reviewCount: loc.review_count || null,
-    category: loc.category || null,
-    website: loc.website || null,
-    thumbnail: loc.thumbnail || null,
-    googleMapsLink: loc.link || null,
+    address: loc.address ?? '',
+    lat: loc.latitude,
+    lng: loc.longitude,
+    phone: loc.phone,
+    openHours: formatOpenHours(loc.open_hours),
+    rating: loc.review_rating,
+    reviewCount: loc.review_count,
+    category: loc.category,
+    website: loc.website,
+    thumbnail: loc.thumbnail,
+    googleMapsLink: loc.google_maps_link,
   }));
 
-  // Build user reviews
-  const userReviews: Array<{ name: string; rating: number; text: string }> = [];
-  if (primaryLoc?.user_reviews && Array.isArray(primaryLoc.user_reviews)) {
-    for (const rev of primaryLoc.user_reviews) {
-      if (rev.Name && rev.Description) {
-        userReviews.push({
-          name: rev.Name,
-          rating: rev.Rating || 5,
-          text: rev.Description,
-        });
-      }
-    }
+  // Collect all images
+  const images = r.locations
+    .filter(l => l.thumbnail)
+    .map(l => l.thumbnail as string);
+  if (images.length === 0) {
+    images.push(`https://picsum.photos/seed/${idx}/800/600`);
   }
-
-  const vibes = deriveVibes(primaryLoc, r.restaurant_name);
 
   return {
     name: r.restaurant_name,
-    slug,
-    location: locationStr,
-    address: addressStr,
-    lat: primaryLoc?.latitude || -17.8216,
-    lng: primaryLoc?.longitude || 31.0492,
-    rating: primaryLoc?.review_rating || 0,
-    reviews: formatReviewCount(primaryLoc?.review_count || null),
-    priceLevel: primaryLoc?.price_range || '$$',
-    vibe: vibes[0] || 'Casual',
-    vibeDescription: `${primaryLoc?.category || 'Restaurant'} — ${vibes.join(', ')}`,
+    slug: slugify(r.restaurant_name),
+    location: primaryLoc?.address ?? primaryLoc?.title ?? 'Harare',
+    address: primaryLoc?.address ?? '',
+    lat: primaryLoc?.latitude ?? -17.8292,
+    lng: primaryLoc?.longitude ?? 31.0522,
+    rating: primaryLoc?.review_rating ?? 4.0,
+    reviews: formatReviewCount(primaryLoc?.review_count ?? null),
+    priceLevel: costPerPerson <= 8 ? '$' : costPerPerson <= 15 ? '$$' : '$$$',
+    vibe: vibes[0] ?? 'casual',
+    vibeDescription: `A ${vibes.join(' & ')} spot in Harare`,
     image: getImage(primaryLoc, idx),
-    openHours: formatOpenHours(primaryLoc?.open_hours as Record<string, string[]> | string | null),
-    contact: primaryLoc?.phone || 'Not available',
-    website: primaryLoc?.website || null,
-    menuHighlights: highlights,
-    menuFull: r.menu_structured,
-    menuRaw: r.menu_raw,
-    locations: locationDetails,
-    userReviews,
-    reviewsPerRating: (primaryLoc?.reviews_per_rating as Record<string, number>) || null,
-    about: (primaryLoc?.about as RestaurantDetail['about']) || null,
+    images,
+    costPerPerson,
+    estimatedTaxi: Math.round(3 + Math.random() * 7),
+    openHours: formatOpenHours(primaryLoc?.open_hours ?? null),
+    vibes,
+    trending: (primaryLoc?.review_count ?? 0) > 100,
+    menu,
+    menuFull: r.menu_structured ?? [],
+    locations,
+    about: primaryLoc?.about ?? null,
   };
 }
 
 /** Get all locations with coordinates for the interactive map */
 export function getMapLocations(): MapLocation[] {
-  const raw = loadRawData();
   const results: MapLocation[] = [];
-  const usedSlugs = new Set<string>();
-  let counter = 0;
 
-  for (let idx = 0; idx < raw.length; idx++) {
-    const r = raw[idx];
-    let baseSlug = slugify(r.restaurant_name);
-    if (usedSlugs.has(baseSlug)) {
-      baseSlug = `${baseSlug}-${idx}`;
-    }
-    usedSlugs.add(baseSlug);
+  _data.forEach((r, rIdx) => {
+    const slug = slugify(r.restaurant_name);
+    const costPerPerson = estimateCostPerPerson(r.menu_structured ?? []);
+    const price = costPerPerson <= 8 ? '$' : costPerPerson <= 15 ? '$$' : '$$$';
 
-    for (const loc of r.locations) {
-      if (loc.latitude && loc.longitude) {
+    r.locations.forEach((loc, lIdx) => {
+      if (loc.latitude != null && loc.longitude != null) {
         results.push({
-          id: `loc-${counter++}`,
+          id: `${slug}-${lIdx}`,
           name: loc.title || r.restaurant_name,
           lat: loc.latitude,
           lng: loc.longitude,
-          type: loc.category?.toLowerCase() || 'restaurant',
-          price: loc.price_range || '$$',
-          slug: baseSlug,
+          type: loc.category ?? 'Restaurant',
+          price,
+          slug,
         });
       }
-    }
-  }
+    });
+  });
 
   return results;
 }
