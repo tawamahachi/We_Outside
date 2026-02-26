@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getAllRestaurants, getRestaurantBySlug, type RestaurantListItem } from '@/lib/restaurants';
+import { isValidMealCombo, getVibeScore } from '@/lib/curate-picks';
 
 export interface MealSuggestion {
   name: string;
@@ -249,7 +250,17 @@ function pickAllMealCombos(
     }
   }
 
-  return combos;
+  // ── Sound Mind validation: filter out combos that are only sides / only drinks ──
+  const validCombos = combos.filter(combo => {
+    const itemTypes = combo.meals.map(m => {
+      const cat = categorise(m);
+      return { type: cat };
+    });
+    return isValidMealCombo(itemTypes);
+  });
+
+  // If ALL combos were filtered out, return the originals as a graceful fallback
+  return validCombos.length > 0 ? validCombos : combos;
 }
 
 // ─── Build a single plan with a given candidate ordering ─────────────────────
@@ -340,11 +351,23 @@ export async function GET(request: Request) {
   const allRestaurants = getAllRestaurants();
 
   // Base filter
-  const baseCandidates = allRestaurants.filter(r => {
+  let baseCandidates = allRestaurants.filter(r => {
     const totalCost = r.costPerPerson + (includeTaxi ? r.estimatedTaxi : 0);
     const matchesVibe = vibe ? r.vibes.includes(vibe) : true;
     return totalCost <= budget && matchesVibe;
   });
+
+  // Enrich candidates with vibe alignment scores for smarter ranking
+  if (vibe) {
+    baseCandidates = baseCandidates.map(r => ({
+      ...r,
+      _vibeScore: getVibeScore(r.vibes, vibe),
+    })).sort((a, b) => {
+      const aScore = (a as any)._vibeScore ?? 0;
+      const bScore = (b as any)._vibeScore ?? 0;
+      return bScore - aScore;
+    });
+  }
 
   const maxStops = budget >= 60 ? 3 : budget >= 30 ? 2 : 1;
 
