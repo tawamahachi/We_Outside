@@ -1,15 +1,18 @@
 import { useState, useEffect } from 'react';
-import { View, Text, ScrollView, Pressable, ActivityIndicator } from 'react-native';
+import { View, Text, ScrollView, Pressable, ActivityIndicator, Dimensions } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import {
   ArrowLeft, Sparkles, RefreshCw, Clock, MapPin,
-  DollarSign, Lightbulb, Utensils,
+  DollarSign, Lightbulb, Utensils, Check, ChevronRight,
 } from 'lucide-react-native';
 import {
-  generateAIPlan,
+  generateAIPlans,
   type AIPlan,
   type ItineraryItem,
 } from '@/lib/ai-planner';
+
+const OPTION_COLORS = ['#13ec5b', '#3b82f6', '#f59e0b'];
+const SCREEN_WIDTH = Dimensions.get('window').width;
 
 export default function PlanScreen() {
   const router = useRouter();
@@ -21,8 +24,9 @@ export default function PlanScreen() {
   const people = Number(params.people) || 2;
   const stops = Number(params.stops) || 2;
 
-  const [state, setState] = useState<'generating' | 'ready' | 'error'>('generating');
-  const [plan, setPlan] = useState<AIPlan | null>(null);
+  const [state, setState] = useState<'generating' | 'picking' | 'viewing' | 'error'>('generating');
+  const [plans, setPlans] = useState<AIPlan[]>([]);
+  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -32,10 +36,11 @@ export default function PlanScreen() {
   async function generate() {
     setState('generating');
     setError('');
+    setSelectedIdx(null);
     try {
-      const result = await generateAIPlan(budget, vibe, location, transport, people, stops);
-      setPlan(result);
-      setState('ready');
+      const result = await generateAIPlans(budget, vibe, location, transport, people, stops);
+      setPlans(result);
+      setState('picking');
     } catch (err: any) {
       setError(err?.message ?? 'Something went wrong');
       setState('error');
@@ -51,11 +56,9 @@ export default function PlanScreen() {
             <Sparkles size={32} color="#13ec5b" />
           </View>
           <ActivityIndicator size="large" color="#13ec5b" style={{ marginBottom: 16 }} />
-          <Text className="text-white font-bold text-lg mb-2">AI is curating your date...</Text>
+          <Text className="text-white font-bold text-lg mb-2">Crafting 3 options...</Text>
           <Text className="text-text-muted text-sm text-center">
-            Finding the perfect spots in Harare for your ${budget} budget.
-            {vibe ? ` Vibe: ${vibe}.` : ''}
-            {location ? ` Near ${location}.` : ''}
+            Our menu designer is pairing the best combos for your ${budget} budget.
           </Text>
         </View>
       </View>
@@ -82,39 +85,109 @@ export default function PlanScreen() {
     );
   }
 
+  // ─── Picking from 3 options ─────────────────────────────────
+  if (state === 'picking') {
+    return (
+      <ScrollView className="flex-1 bg-background-dark" contentContainerStyle={{ paddingBottom: 120 }}>
+        {/* Header */}
+        <View className="px-5 pt-14 pb-2 flex-row items-center gap-3">
+          <Pressable onPress={() => router.back()} className="bg-surface-dark rounded-full p-2">
+            <ArrowLeft size={22} color="#ffffff" />
+          </Pressable>
+          <View className="flex-1">
+            <Text className="text-lg font-bold text-white">Pick Your Plan</Text>
+            <Text className="text-xs text-text-muted">${budget} · {people === 1 ? '1 person' : `${people} people`} · {stops} {stops === 1 ? 'spot' : 'spots'}</Text>
+          </View>
+          <Pressable onPress={generate} className="bg-surface-dark rounded-full p-2">
+            <RefreshCw size={18} color="#13ec5b" />
+          </Pressable>
+        </View>
+
+        <Text className="text-text-muted text-xs text-center px-5 mt-2 mb-4">
+          Tap an option to see the full itinerary
+        </Text>
+
+        {/* Option Cards */}
+        {plans.map((plan, idx) => {
+          const accent = OPTION_COLORS[idx % OPTION_COLORS.length];
+          return (
+            <Pressable
+              key={idx}
+              onPress={() => { setSelectedIdx(idx); setState('viewing'); }}
+              className="mx-5 mb-4"
+            >
+              <View
+                className="bg-surface-dark rounded-2xl p-5 border"
+                style={{ borderColor: accent + '40' }}
+              >
+                {/* Option badge */}
+                <View className="flex-row items-center justify-between mb-3">
+                  <View className="flex-row items-center gap-2">
+                    <View
+                      style={{ backgroundColor: accent, width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' }}
+                    >
+                      <Text style={{ color: '#112217', fontWeight: '800', fontSize: 13 }}>{String.fromCharCode(65 + idx)}</Text>
+                    </View>
+                    <Text className="text-white font-bold text-base" numberOfLines={1}>{plan.plan_title}</Text>
+                  </View>
+                  <ChevronRight size={18} color={accent} />
+                </View>
+
+                {/* Tagline */}
+                <Text style={{ color: accent }} className="text-sm font-medium mb-3">{plan.tagline}</Text>
+
+                {/* Quick venue list */}
+                {plan.itinerary.map((item, i) => (
+                  <View key={i} className="flex-row items-center gap-2 mb-1.5">
+                    <MapPin size={12} color="#92c9a4" />
+                    <Text className="text-text-muted text-xs flex-1" numberOfLines={1}>{item.location}</Text>
+                    <Text className="text-primary text-xs font-bold">${item.estimated_cost_usd}</Text>
+                  </View>
+                ))}
+
+                {/* Total */}
+                <View className="flex-row items-center justify-between mt-3 pt-3 border-t border-white/5">
+                  <Text className="text-text-muted text-xs">Total</Text>
+                  <Text className="text-primary font-bold text-lg">${plan.total_estimated_spend}</Text>
+                </View>
+              </View>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    );
+  }
+
+  // ─── Viewing selected plan ──────────────────────────────────
+  const plan = plans[selectedIdx!];
   if (!plan) return null;
 
-  // ─── Plan Ready ──────────────────────────────────────────────
   const overBudget = plan.total_estimated_spend > budget;
+  const accent = OPTION_COLORS[selectedIdx! % OPTION_COLORS.length];
 
   return (
     <ScrollView className="flex-1 bg-background-dark" contentContainerStyle={{ paddingBottom: 120 }}>
       {/* Header */}
       <View className="px-5 pt-14 pb-2 flex-row items-center gap-3">
-        <Pressable onPress={() => router.back()} className="bg-surface-dark rounded-full p-2">
+        <Pressable onPress={() => setState('picking')} className="bg-surface-dark rounded-full p-2">
           <ArrowLeft size={22} color="#ffffff" />
         </Pressable>
         <View className="flex-1">
           <View className="flex-row items-center gap-2">
-            <Sparkles size={16} color="#13ec5b" />
+            <Sparkles size={16} color={accent} />
             <Text className="text-lg font-bold text-white" numberOfLines={1}>
               {plan.plan_title}
             </Text>
           </View>
-          <Text className="text-xs text-text-muted">AI curated · ${budget} budget · {people === 1 ? '1 person' : `${people} people`}</Text>
+          <Text className="text-xs text-text-muted">{plan.tagline}</Text>
         </View>
-        <Pressable onPress={generate} className="bg-surface-dark rounded-full p-2">
-          <RefreshCw size={18} color="#13ec5b" />
+        <Pressable onPress={() => setState('picking')} className="bg-surface-dark rounded-full p-2">
+          <Text className="text-primary text-xs font-bold">All 3</Text>
         </Pressable>
       </View>
 
-      {/* Vibe Summary */}
-      <View className="mx-5 mt-2 mb-4 bg-primary/10 rounded-2xl p-4 border border-primary/20">
-        <Text className="text-primary text-sm font-medium">{plan.vibe_summary}</Text>
-      </View>
-
       {/* Budget Bar */}
-      <View className="mx-5 mb-6 bg-surface-dark rounded-2xl p-4 border border-white/5">
+      <View className="mx-5 mt-3 mb-5 bg-surface-dark rounded-2xl p-4 border border-white/5">
         <View className="flex-row justify-between items-center mb-1">
           <Text className="text-text-muted text-sm font-medium">Total Spend</Text>
           <View className="flex-row items-baseline gap-1">
@@ -129,12 +202,12 @@ export default function PlanScreen() {
             className="h-full rounded-full"
             style={{
               width: `${Math.min((plan.total_estimated_spend / budget) * 100, 100)}%`,
-              backgroundColor: overBudget ? '#f87171' : '#13ec5b',
+              backgroundColor: overBudget ? '#f87171' : accent,
             }}
           />
         </View>
         <Text className="text-[10px] text-text-muted mt-1.5">
-          Includes transport, tips, and all costs for {people === 1 ? '1 person' : `${people} people`}
+          All costs for {people === 1 ? '1 person' : `${people} people`} incl. tips & transport
         </Text>
       </View>
 
@@ -144,9 +217,8 @@ export default function PlanScreen() {
 
         {plan.itinerary.map((item, idx) => {
           const isLast = idx === plan.itinerary.length - 1;
-          // Cycle through accent colors
           const colors = ['#13ec5b', '#3b82f6', '#fcd116', '#f97316', '#a78bfa'];
-          const accent = colors[idx % colors.length];
+          const dotColor = colors[idx % colors.length];
 
           return (
             <View key={idx} className="flex-row items-start gap-4">
@@ -154,7 +226,7 @@ export default function PlanScreen() {
               <View className="items-center" style={{ width: 40 }}>
                 <View
                   style={{
-                    backgroundColor: accent,
+                    backgroundColor: dotColor,
                     width: 40, height: 40, borderRadius: 20,
                     alignItems: 'center', justifyContent: 'center',
                   }}
@@ -171,9 +243,9 @@ export default function PlanScreen() {
                 {/* Time badge */}
                 <View
                   className="self-start px-3 py-1 rounded-full mb-2"
-                  style={{ backgroundColor: accent + '22' }}
+                  style={{ backgroundColor: dotColor + '22' }}
                 >
-                  <Text style={{ color: accent, fontSize: 12, fontWeight: '700' }}>
+                  <Text style={{ color: dotColor, fontSize: 12, fontWeight: '700' }}>
                     {item.time}
                   </Text>
                 </View>
@@ -181,8 +253,8 @@ export default function PlanScreen() {
                 <View className="bg-surface-dark rounded-2xl p-4 border border-white/5">
                   {/* Location */}
                   <View className="flex-row items-center gap-1.5 mb-2">
-                    <MapPin size={14} color={accent} />
-                    <Text style={{ color: accent }} className="text-sm font-bold">
+                    <MapPin size={14} color={dotColor} />
+                    <Text style={{ color: dotColor }} className="text-sm font-bold">
                       {item.location}
                     </Text>
                   </View>
@@ -191,6 +263,27 @@ export default function PlanScreen() {
                   <Text className="text-white text-sm leading-5 mb-3">
                     {item.activity}
                   </Text>
+
+                  {/* Meal Options */}
+                  {item.meal_options && item.meal_options.length > 0 && (
+                    <View className="mb-3">
+                      <Text className="text-xs font-bold text-text-muted uppercase tracking-wider mb-2">Menu Options</Text>
+                      {item.meal_options.map((opt, oi) => (
+                        <View key={oi} className="bg-black/20 rounded-xl p-3 mb-2">
+                          <View className="flex-row justify-between items-center mb-2">
+                            <Text className="text-white text-xs font-bold">{opt.combo_name}</Text>
+                            <Text className="text-primary text-xs font-bold">${opt.combo_total}</Text>
+                          </View>
+                          {opt.items.map((mi, mii) => (
+                            <View key={mii} className="flex-row justify-between items-center mb-0.5">
+                              <Text className="text-text-muted text-xs flex-1" numberOfLines={1}>• {mi.dish}</Text>
+                              <Text className="text-text-muted text-xs ml-2">${mi.price}</Text>
+                            </View>
+                          ))}
+                        </View>
+                      ))}
+                    </View>
+                  )}
 
                   {/* Cost */}
                   <View className="flex-row items-center gap-1.5 self-end">

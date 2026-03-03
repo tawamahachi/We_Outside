@@ -10,19 +10,35 @@ import rawData from '@/data/merged_harare_restaurants.json';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
+export interface MealItem {
+  dish: string;
+  price: number;
+}
+
+export interface MealOption {
+  combo_name: string;
+  items: MealItem[];
+  combo_total: number;
+}
+
 export interface ItineraryItem {
   time: string;
   activity: string;
   location: string;
+  meal_options: MealOption[];
   estimated_cost_usd: number;
 }
 
 export interface AIPlan {
   plan_title: string;
+  tagline: string;
   itinerary: ItineraryItem[];
   total_estimated_spend: number;
-  vibe_summary: string;
   pro_tip: string;
+}
+
+export interface AIPlansResponse {
+  options: AIPlan[];
 }
 
 // ─── API Key ─────────────────────────────────────────────────────────────────
@@ -57,8 +73,7 @@ interface RawRestaurant {
 const _raw: RawRestaurant[] = rawData as unknown as RawRestaurant[];
 
 function buildVenueContext(): string {
-  // Build a rich context of all available venues with menus
-  const venues = _raw.slice(0, 20).map((r, i) => {
+  const venues = _raw.slice(0, 20).map((r) => {
     const loc = r.locations?.[0];
     const menuPreview = (r.menu_structured ?? [])
       .slice(0, 6)
@@ -81,60 +96,70 @@ ${menuPreview || '  No menu data'}`;
 
 // ─── AI Planner ──────────────────────────────────────────────────────────────
 
-export async function generateAIPlan(
+export async function generateAIPlans(
   budget: number,
   vibe: string,
   location: string,
   transport: string,
   people: number = 2,
   stops: number = 2,
-): Promise<AIPlan> {
+): Promise<AIPlan[]> {
   const apiKey = getApiKey();
   if (!apiKey) throw new Error('Gemini API key not found. Please set EXPO_PUBLIC_GEMINI_API_KEY in your .env.local file.');
 
   const venueContext = buildVenueContext();
-
   const peopleLabel = people === 1 ? '1 person' : `${people} people`;
 
-  const prompt = `You are a local lifestyle expert in Harare, Zimbabwe. Your task is to design a creative, logically consistent date plan based on the user's specific constraints.
+  const prompt = `You are an EXECUTIVE MENU DESIGNER and local lifestyle curator in Harare, Zimbabwe. Create 3 DISTINCT date plan options. Showcase your expertise in crafting the BEST meal combinations — flavour pairings, course flow, and value.
 
-Input Data:
+Constraints:
 - Budget: $${budget} USD total for ${peopleLabel}
-- Number of People: ${people}
-- Number of Stops Requested: ${stops}
-- Location Preference: ${location || 'Any area in Harare'}
-- Activity Vibe: ${vibe || 'Relaxed'}
-- Transportation: ${transport || 'Own car'}
+- People: ${people}
+- Stops: exactly ${stops} per plan
+- Area: ${location || 'Any area in Harare'}
+- Vibe: ${vibe || 'Relaxed'}
+- Transport: ${transport || 'Own car'}
 
-Here are REAL venues in Harare with their actual menus and prices. You MUST only suggest places from this list:
+REAL venues (ONLY use these):
 
 ${venueContext}
 
-Rules for Reasoning:
-1. Financial Accuracy: You must account for gas/transport, entry fees, and 15% tips in the total budget. The total_estimated_spend MUST NOT exceed $${budget}. All costs should be calculated for ${peopleLabel}.
-2. Geographical Logic: Ensure venues are within a 15-minute drive of each other to minimize travel time.
-3. Local Context: Only suggest places from the venue list above that currently exist in Harare.
-4. Meal Quality: Each stop should suggest REAL, substantial food items (not just drinks or teas). Include specific dish names and their actual prices from the menus above.
-5. Create an itinerary with EXACTLY ${stops} dining/activity stop${stops === 1 ? '' : 's'}. Each stop should have a specific time, a clear activity description (mentioning specific dishes/items to order with prices), and the estimated cost for ${peopleLabel} at that stop.
-6. The activity description should read like a personal recommendation — mention the exact dishes, their prices, and why they're worth trying.${people === 1 ? ' Since this is a solo outing, tailor recommendations for a single diner — comfortable solo-friendly spots.' : ''}
+Rules:
+1. Budget is a HARD cap — include transport, tips (15%), all costs for ${peopleLabel}.
+2. Keep venues within 15 min of each other.
+3. Activity text must be SHORT (1-2 sentences max). No essays.
+4. For EACH stop, provide MULTIPLE "meal_options" — exhaust ALL viable meal combos the restaurant can offer within the stop's budget allocation. Each combo should be a different way to eat at that venue (e.g. "Light Bites", "Full Course", "Sharing Platter"). Give each combo a short name, list the dishes with prices, and a combo_total.
+5. Each plan must feel DIFFERENT: vary the venues, cuisines, and vibe.${people === 1 ? ' Tailor for solo dining — cozy, solo-friendly spots.' : ''}
+6. estimated_cost_usd for each stop should reflect the CHEAPEST combo option (the user picks which combo).
 
-Please provide your response in valid JSON format only (no markdown fences, no explanation, just the JSON object), following this schema:
+Respond with ONLY valid JSON (no markdown, no explanation):
 {
-  "plan_title": "String - a catchy name for the date",
-  "itinerary": [
+  "options": [
     {
-      "time": "HH:MM",
-      "activity": "String - detailed description with specific dishes and prices",
-      "location": "String - venue name from the list above",
-      "estimated_cost_usd": 0
+      "plan_title": "Short catchy name",
+      "tagline": "One-liner describing the vibe (max 10 words)",
+      "itinerary": [
+        {
+          "time": "HH:MM",
+          "activity": "1-2 sentence description",
+          "location": "Venue name",
+          "meal_options": [
+            {
+              "combo_name": "Short combo label",
+              "items": [{ "dish": "Dish name", "price": 0 }],
+              "combo_total": 0
+            }
+          ],
+          "estimated_cost_usd": 0
+        }
+      ],
+      "total_estimated_spend": 0,
+      "pro_tip": "One short insider tip"
     }
-  ],
-  "total_estimated_spend": 0,
-  "vibe_summary": "String - a short, exciting summary of the vibe",
-  "pro_tip": "String - a local insider tip"
+  ]
 }
 
-CRITICAL: total_estimated_spend must be ≤ $${budget}. This is a HARD budget cap.`;
+Return EXACTLY 3 options. total_estimated_spend ≤ $${budget} for each. Provide at least 2-3 meal_options per stop.`;
 
   const ai = new GoogleGenAI({ apiKey });
 
@@ -144,7 +169,7 @@ CRITICAL: total_estimated_spend must be ≤ $${budget}. This is a HARD budget ca
       model: 'gemini-2.5-flash',
       contents: prompt,
       config: {
-        temperature: 0.6,
+        temperature: 0.85,
       },
     });
   } catch (apiErr: any) {
@@ -166,22 +191,28 @@ CRITICAL: total_estimated_spend must be ≤ $${budget}. This is a HARD budget ca
   // Strip <think> tags (for DeepSeek compatibility)
   text = text.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
 
-  // Extract JSON object from response (handle possible markdown wrapping)
+  // Extract JSON object from response
   let jsonStr = text;
   const jsonMatch = text.match(/\{[\s\S]*\}/);
   if (jsonMatch) jsonStr = jsonMatch[0];
 
-  let plan: AIPlan;
+  let parsed: AIPlansResponse;
   try {
-    plan = JSON.parse(jsonStr);
+    parsed = JSON.parse(jsonStr);
   } catch {
     throw new Error('AI returned invalid format. Please try again.');
   }
 
-  // Validate the plan
-  if (!plan.itinerary || !Array.isArray(plan.itinerary) || plan.itinerary.length === 0) {
-    throw new Error('AI returned an empty plan. Please try again.');
+  if (!parsed.options || !Array.isArray(parsed.options) || parsed.options.length === 0) {
+    throw new Error('AI returned empty options. Please try again.');
   }
 
-  return plan;
+  // Validate each plan
+  for (const plan of parsed.options) {
+    if (!plan.itinerary || !Array.isArray(plan.itinerary) || plan.itinerary.length === 0) {
+      throw new Error('AI returned an incomplete plan. Please try again.');
+    }
+  }
+
+  return parsed.options;
 }
