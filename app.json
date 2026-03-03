@@ -49,7 +49,8 @@
           "photosPermission": "Allow Harare Vibe to access your photos to scan menus.",
           "cameraPermission": "Allow Harare Vibe to use your camera to scan menus."
         }
-      ]
+      ],
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true

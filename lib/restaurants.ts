@@ -393,7 +393,7 @@ export function getMapLocations(): MapLocation[] {
     r.locations.forEach((loc, lIdx) => {
       if (loc.latitude != null && loc.longitude != null) {
         results.push({
-          id: `${slug}-${lIdx}`,
+          id: `${slug}-${rIdx}-${lIdx}`,
           name: loc.title || r.restaurant_name,
           lat: loc.latitude,
           lng: loc.longitude,

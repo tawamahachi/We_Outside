@@ -5,11 +5,8 @@
  */
 
 import { GoogleGenAI } from '@google/genai';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getAllRestaurants, type RestaurantListItem } from './restaurants';
 import rawData from '@/data/merged_harare_restaurants.json';
-
-const STORAGE_KEY = 'gemini_api_key';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -28,18 +25,10 @@ export interface AIPlan {
   pro_tip: string;
 }
 
-// ─── API Key Management ──────────────────────────────────────────────────────
+// ─── API Key ─────────────────────────────────────────────────────────────────
 
-export async function getApiKey(): Promise<string | null> {
-  try {
-    return await AsyncStorage.getItem(STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export async function setApiKey(key: string): Promise<void> {
-  await AsyncStorage.setItem(STORAGE_KEY, key);
+function getApiKey(): string | null {
+  return process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? null;
 }
 
 // ─── Menu & venue context extraction ─────────────────────────────────────────
@@ -98,8 +87,8 @@ export async function generateAIPlan(
   location: string,
   transport: string,
 ): Promise<AIPlan> {
-  const apiKey = await getApiKey();
-  if (!apiKey) throw new Error('NO_API_KEY');
+  const apiKey = getApiKey();
+  if (!apiKey) throw new Error('Gemini API key not found. Please set EXPO_PUBLIC_GEMINI_API_KEY in your .env.local file.');
 
   const venueContext = buildVenueContext();
 
@@ -143,13 +132,28 @@ CRITICAL: total_estimated_spend must be ≤ $${budget}. This is a HARD budget ca
 
   const ai = new GoogleGenAI({ apiKey });
 
-  const response = await ai.models.generateContent({
-    model: 'gemini-2.0-flash',
-    contents: prompt,
-    config: {
-      temperature: 0.6,
-    },
-  });
+  let response;
+  try {
+    response = await ai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: prompt,
+      config: {
+        temperature: 0.6,
+      },
+    });
+  } catch (apiErr: any) {
+    const msg = apiErr?.message ?? '';
+    if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('quota')) {
+      throw new Error('Gemini API quota exceeded. The free tier has a limit of 15 requests/minute and 1,500/day. Please wait a minute and try again.');
+    }
+    if (msg.includes('401') || msg.includes('403') || msg.includes('PERMISSION_DENIED')) {
+      throw new Error('Invalid API key. Please check your EXPO_PUBLIC_GEMINI_API_KEY in .env.local.');
+    }
+    if (msg.includes('fetch') || msg.includes('network') || msg.includes('ECONNREFUSED')) {
+      throw new Error('Network error. Please check your internet connection and try again.');
+    }
+    throw new Error('AI service error. Please try again in a moment.');
+  }
 
   let text = response.text ?? '';
 

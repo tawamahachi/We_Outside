@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { View, Text, ScrollView, Pressable } from 'react-native';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { Flame, Star, Heart, Tent, Wine, Coffee, Music, Utensils, Users, ArrowRight, MapPin, Car } from 'lucide-react-native';
+import { Flame, Star, Heart, Tent, Wine, Coffee, Music, Utensils, Users, ArrowRight } from 'lucide-react-native';
 import { getAllRestaurants, type RestaurantListItem } from '@/lib/restaurants';
 import Slider from '@react-native-community/slider';
 
@@ -17,30 +17,13 @@ const VIBE_FILTERS = [
   { label: 'Casual', value: 'casual', icon: Utensils },
 ];
 
-const LOCATIONS = [
-  { label: 'Any Area', value: '' },
-  { label: 'Avondale', value: 'Avondale' },
-  { label: 'Borrowdale', value: 'Borrowdale' },
-  { label: 'CBD', value: 'CBD' },
-  { label: 'Sam Levy Village', value: 'Sam Levy Village' },
-  { label: 'Eastlea', value: 'Eastlea' },
-  { label: 'Newlands', value: 'Newlands' },
-  { label: 'Highlands', value: 'Highlands' },
-  { label: 'Greystone Park', value: 'Greystone Park' },
-];
 
-const TRANSPORT = [
-  { label: '🚗 Own Car', value: 'Own car' },
-  { label: '🚕 InDrive/Hwindi', value: 'InDrive/Hwindi' },
-  { label: '🚶 Walking', value: 'Walking' },
-];
 
 export default function HomeScreen() {
   const router = useRouter();
   const [budget, setBudget] = useState(50);
   const [selectedVibe, setSelectedVibe] = useState('');
-  const [selectedLocation, setSelectedLocation] = useState('');
-  const [selectedTransport, setSelectedTransport] = useState('Own car');
+
   const [trending, setTrending] = useState<RestaurantListItem[]>([]);
 
   useEffect(() => {
@@ -48,7 +31,7 @@ export default function HomeScreen() {
     setTrending(data.filter(r => r.trending).slice(0, 5));
   }, []);
 
-  const planUrl = `/plan?budget=${budget}&vibe=${selectedVibe}&location=${encodeURIComponent(selectedLocation)}&transport=${encodeURIComponent(selectedTransport)}`;
+  const planUrl = `/plan?budget=${budget}&vibe=${selectedVibe}`;
 
   return (
     <ScrollView className="flex-1 bg-background-dark" contentContainerStyle={{ paddingBottom: 100 }}>
@@ -104,45 +87,7 @@ export default function HomeScreen() {
         </ScrollView>
       </View>
 
-      {/* Location Preference */}
-      <View className="mb-5">
-        <Text className="text-xs font-bold text-text-muted uppercase tracking-widest px-5 mb-2">
-          <MapPin size={10} color="#92c9a4" /> Location Preference
-        </Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} className="px-5" contentContainerStyle={{ gap: 8 }}>
-          {LOCATIONS.map(loc => {
-            const active = selectedLocation === loc.value;
-            return (
-              <Pressable
-                key={loc.value}
-                onPress={() => setSelectedLocation(loc.value)}
-                className={`px-4 py-2 rounded-full border ${active ? 'bg-primary border-primary' : 'bg-surface-dark border-white/10'}`}
-              >
-                <Text className={`text-xs font-semibold ${active ? 'text-background-dark' : 'text-white'}`}>{loc.label}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </View>
 
-      {/* Transport */}
-      <View className="mb-6 px-5">
-        <Text className="text-xs font-bold text-text-muted uppercase tracking-widest mb-2">Transportation</Text>
-        <View className="flex-row gap-2">
-          {TRANSPORT.map(t => {
-            const active = selectedTransport === t.value;
-            return (
-              <Pressable
-                key={t.value}
-                onPress={() => setSelectedTransport(t.value)}
-                className={`flex-1 py-2.5 rounded-xl border items-center ${active ? 'bg-primary border-primary' : 'bg-surface-dark border-white/10'}`}
-              >
-                <Text className={`text-xs font-semibold ${active ? 'text-background-dark' : 'text-white'}`}>{t.label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
 
       {/* Trending Now */}
       {trending.length > 0 && (

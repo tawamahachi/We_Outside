@@ -1,14 +1,12 @@
 import { useState, useEffect } from 'react';
-import { View, Text, ScrollView, Pressable, ActivityIndicator, TextInput } from 'react-native';
+import { View, Text, ScrollView, Pressable, ActivityIndicator } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import {
-  ArrowLeft, Sparkles, Key, RefreshCw, Clock, MapPin,
+  ArrowLeft, Sparkles, RefreshCw, Clock, MapPin,
   DollarSign, Lightbulb, Utensils,
 } from 'lucide-react-native';
 import {
   generateAIPlan,
-  getApiKey,
-  setApiKey,
   type AIPlan,
   type ItineraryItem,
 } from '@/lib/ai-planner';
@@ -21,20 +19,12 @@ export default function PlanScreen() {
   const location = (params.location as string) || '';
   const transport = (params.transport as string) || 'Own car';
 
-  const [state, setState] = useState<'loading' | 'needKey' | 'generating' | 'ready' | 'error'>('loading');
+  const [state, setState] = useState<'generating' | 'ready' | 'error'>('generating');
   const [plan, setPlan] = useState<AIPlan | null>(null);
   const [error, setError] = useState('');
-  const [keyInput, setKeyInput] = useState('');
 
   useEffect(() => {
-    (async () => {
-      const key = await getApiKey();
-      if (key) {
-        generate();
-      } else {
-        setState('needKey');
-      }
-    })();
+    generate();
   }, []);
 
   async function generate() {
@@ -45,59 +35,13 @@ export default function PlanScreen() {
       setPlan(result);
       setState('ready');
     } catch (err: any) {
-      if (err?.message === 'NO_API_KEY') {
-        setState('needKey');
-      } else {
-        setError(err?.message ?? 'Something went wrong');
-        setState('error');
-      }
+      setError(err?.message ?? 'Something went wrong');
+      setState('error');
     }
   }
 
-  async function handleSaveKey() {
-    if (!keyInput.trim()) return;
-    await setApiKey(keyInput.trim());
-    generate();
-  }
-
-  // ─── API Key Screen ──────────────────────────────────────────
-  if (state === 'needKey') {
-    return (
-      <View className="flex-1 bg-background-dark px-5 pt-14">
-        <Pressable onPress={() => router.back()} className="bg-surface-dark rounded-full p-2 self-start mb-6">
-          <ArrowLeft size={22} color="#ffffff" />
-        </Pressable>
-        <View className="items-center mb-8">
-          <View className="bg-primary/20 rounded-full p-4 mb-4">
-            <Key size={32} color="#13ec5b" />
-          </View>
-          <Text className="text-xl font-bold text-white mb-2">Gemini API Key Required</Text>
-          <Text className="text-text-muted text-sm text-center">
-            We use Google Gemini AI to curate date plans that respect your budget. Enter your API key to continue.
-          </Text>
-        </View>
-        <TextInput
-          className="bg-surface-dark border border-white/10 rounded-2xl px-4 py-3.5 text-white text-sm mb-4"
-          placeholder="Paste your Gemini API key..."
-          placeholderTextColor="#92c9a4"
-          value={keyInput}
-          onChangeText={setKeyInput}
-          autoCapitalize="none"
-          autoCorrect={false}
-          secureTextEntry
-        />
-        <Pressable onPress={handleSaveKey} className="bg-primary rounded-2xl py-4 items-center">
-          <Text className="text-background-dark font-bold text-base">Save & Generate Plan</Text>
-        </Pressable>
-        <Text className="text-text-muted text-xs text-center mt-4">
-          Get a free key at ai.google.dev
-        </Text>
-      </View>
-    );
-  }
-
   // ─── Generating ──────────────────────────────────────────────
-  if (state === 'loading' || state === 'generating') {
+  if (state === 'generating') {
     return (
       <View className="flex-1 bg-background-dark items-center justify-center px-8">
         <View className="bg-surface-dark rounded-3xl p-8 items-center border border-white/5 w-full">
