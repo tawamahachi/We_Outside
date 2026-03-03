@@ -86,16 +86,22 @@ export async function generateAIPlan(
   vibe: string,
   location: string,
   transport: string,
+  people: number = 2,
+  stops: number = 2,
 ): Promise<AIPlan> {
   const apiKey = getApiKey();
   if (!apiKey) throw new Error('Gemini API key not found. Please set EXPO_PUBLIC_GEMINI_API_KEY in your .env.local file.');
 
   const venueContext = buildVenueContext();
 
+  const peopleLabel = people === 1 ? '1 person' : `${people} people`;
+
   const prompt = `You are a local lifestyle expert in Harare, Zimbabwe. Your task is to design a creative, logically consistent date plan based on the user's specific constraints.
 
 Input Data:
-- Budget: $${budget} USD total for two people
+- Budget: $${budget} USD total for ${peopleLabel}
+- Number of People: ${people}
+- Number of Stops Requested: ${stops}
 - Location Preference: ${location || 'Any area in Harare'}
 - Activity Vibe: ${vibe || 'Relaxed'}
 - Transportation: ${transport || 'Own car'}
@@ -105,12 +111,12 @@ Here are REAL venues in Harare with their actual menus and prices. You MUST only
 ${venueContext}
 
 Rules for Reasoning:
-1. Financial Accuracy: You must account for gas/transport, entry fees, and 15% tips in the total budget. The total_estimated_spend MUST NOT exceed $${budget}.
+1. Financial Accuracy: You must account for gas/transport, entry fees, and 15% tips in the total budget. The total_estimated_spend MUST NOT exceed $${budget}. All costs should be calculated for ${peopleLabel}.
 2. Geographical Logic: Ensure venues are within a 15-minute drive of each other to minimize travel time.
 3. Local Context: Only suggest places from the venue list above that currently exist in Harare.
 4. Meal Quality: Each stop should suggest REAL, substantial food items (not just drinks or teas). Include specific dish names and their actual prices from the menus above.
-5. Create an itinerary with 3-5 unique stops. Each stop should have a specific time, a clear activity description (mentioning specific dishes/items to order with prices), and the estimated cost for TWO people at that stop.
-6. The activity description should read like a personal recommendation — mention the exact dishes, their prices, and why they're worth trying.
+5. Create an itinerary with EXACTLY ${stops} dining/activity stop${stops === 1 ? '' : 's'}. Each stop should have a specific time, a clear activity description (mentioning specific dishes/items to order with prices), and the estimated cost for ${peopleLabel} at that stop.
+6. The activity description should read like a personal recommendation — mention the exact dishes, their prices, and why they're worth trying.${people === 1 ? ' Since this is a solo outing, tailor recommendations for a single diner — comfortable solo-friendly spots.' : ''}
 
 Please provide your response in valid JSON format only (no markdown fences, no explanation, just the JSON object), following this schema:
 {

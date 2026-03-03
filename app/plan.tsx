@@ -18,6 +18,8 @@ export default function PlanScreen() {
   const vibe = (params.vibe as string) || '';
   const location = (params.location as string) || '';
   const transport = (params.transport as string) || 'Own car';
+  const people = Number(params.people) || 2;
+  const stops = Number(params.stops) || 2;
 
   const [state, setState] = useState<'generating' | 'ready' | 'error'>('generating');
   const [plan, setPlan] = useState<AIPlan | null>(null);
@@ -31,7 +33,7 @@ export default function PlanScreen() {
     setState('generating');
     setError('');
     try {
-      const result = await generateAIPlan(budget, vibe, location, transport);
+      const result = await generateAIPlan(budget, vibe, location, transport, people, stops);
       setPlan(result);
       setState('ready');
     } catch (err: any) {
@@ -99,7 +101,7 @@ export default function PlanScreen() {
               {plan.plan_title}
             </Text>
           </View>
-          <Text className="text-xs text-text-muted">AI curated · ${budget} budget</Text>
+          <Text className="text-xs text-text-muted">AI curated · ${budget} budget · {people === 1 ? '1 person' : `${people} people`}</Text>
         </View>
         <Pressable onPress={generate} className="bg-surface-dark rounded-full p-2">
           <RefreshCw size={18} color="#13ec5b" />
@@ -132,7 +134,7 @@ export default function PlanScreen() {
           />
         </View>
         <Text className="text-[10px] text-text-muted mt-1.5">
-          Includes transport, tips, and all costs for 2 people
+          Includes transport, tips, and all costs for {people === 1 ? '1 person' : `${people} people`}
         </Text>
       </View>
 
@@ -196,7 +198,7 @@ export default function PlanScreen() {
                     <Text className="text-primary font-bold text-sm">
                       ${item.estimated_cost_usd}
                     </Text>
-                    <Text className="text-text-muted text-[10px]">for 2</Text>
+                    <Text className="text-text-muted text-[10px]">for {people}</Text>
                   </View>
                 </View>
               </View>
