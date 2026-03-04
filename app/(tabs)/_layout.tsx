@@ -1,5 +1,5 @@
 import { Tabs } from 'expo-router';
-import { Compass, PlusCircle, User, Map } from 'lucide-react-native';
+import { Compass, User, Map } from 'lucide-react-native';
 
 export default function TabLayout() {
   return (
@@ -37,18 +37,15 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
-        name="add-location"
-        options={{
-          title: 'Add Spot',
-          tabBarIcon: ({ color, size }) => <PlusCircle color={color} size={size} />,
-        }}
-      />
-      <Tabs.Screen
         name="profile"
         options={{
           title: 'Profile',
           tabBarIcon: ({ color, size }) => <User color={color} size={size} />,
         }}
+      />
+      <Tabs.Screen
+        name="add-location"
+        options={{ href: null }}
       />
     </Tabs>
   );

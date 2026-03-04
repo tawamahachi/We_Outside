@@ -1,6 +1,43 @@
 /**
  * MapView component for NATIVE platforms (iOS/Android).
- * Uses react-native-maps for native map rendering.
+ * Wraps react-native-maps with user location + radius circle support.
  */
-export { default as MapView, Marker, Callout } from 'react-native-maps';
-export type { Region, MapPressEvent } from 'react-native-maps';
+import React, { forwardRef } from 'react';
+import RNMapView, {
+  Marker as RNMarker,
+  Callout as RNCallout,
+  Circle as RNCircle,
+} from 'react-native-maps';
+import type { Region, MapPressEvent } from 'react-native-maps';
+
+export { RNMarker as Marker, RNCallout as Callout };
+export type { Region, MapPressEvent };
+
+interface NativeMapViewProps extends React.ComponentProps<typeof RNMapView> {
+  userLocation?: { latitude: number; longitude: number } | null;
+  radiusMeters?: number;
+}
+
+export const MapView = forwardRef<RNMapView, NativeMapViewProps>(
+  ({ userLocation, radiusMeters, children, ...rest }, ref) => {
+    return (
+      <RNMapView
+        ref={ref}
+        showsUserLocation={!!userLocation}
+        showsMyLocationButton={false}
+        {...rest}
+      >
+        {children}
+        {userLocation && radiusMeters && radiusMeters > 0 && (
+          <RNCircle
+            center={userLocation}
+            radius={radiusMeters}
+            fillColor="rgba(66,133,244,0.08)"
+            strokeColor="#4285F4"
+            strokeWidth={2}
+          />
+        )}
+      </RNMapView>
+    );
+  }
+);

@@ -216,3 +216,97 @@ Return EXACTLY 3 options. total_estimated_spend ≤ $${budget} for each. Provide
 
   return parsed.options;
 }
+
+// ─── Per-Restaurant Meal Combos ──────────────────────────────────────────────
+
+export async function generateRestaurantCombos(
+  restaurantName: string,
+  budget: number,
+  people: number = 2,
+): Promise<MealOption[]> {
+  const apiKey = getApiKey();
+  if (!apiKey) throw new Error('Gemini API key not found. Please set EXPO_PUBLIC_GEMINI_API_KEY in your .env.local file.');
+
+  // Find the restaurant in raw data
+  const restaurant = _raw.find(
+    r => r.restaurant_name.toLowerCase() === restaurantName.toLowerCase()
+  );
+
+  if (!restaurant) throw new Error(`Restaurant "${restaurantName}" not found in database.`);
+
+  const peopleLabel = people === 1 ? '1 person' : `${people} people`;
+
+  // Build full menu context for this restaurant
+  const menuContext = (restaurant.menu_structured ?? [])
+    .map(cat => {
+      const items = cat.items.join('\n  ');
+      return `[${cat.category}]\n  ${items}`;
+    })
+    .join('\n\n');
+
+  if (!menuContext.trim()) throw new Error('No menu data available for this restaurant.');
+
+  const prompt = `You are an EXECUTIVE MENU DESIGNER. Given the menu below for "${restaurant.restaurant_name}", create ALL viable meal combo options for ${peopleLabel} within a $${budget} budget.
+
+FULL MENU:
+${menuContext}
+
+Rules:
+1. Budget cap: $${budget} for ${peopleLabel}. Include 15% tip in combo_total.
+2. Each combo should be a DIFFERENT dining experience (e.g. "Light Lunch", "Full Course", "Sharing Feast", "Budget Saver", "Premium Pick").
+3. Pick dishes that PAIR WELL together — think starter+main+drink, or sharing plates, etc.
+4. List every viable combo the menu can support. Aim for 3-6 combos.
+5. Keep combo_name to 2-3 words max.
+6. Use REAL dish names and prices from the menu above only.
+
+Respond with ONLY valid JSON (no markdown):
+{
+  "combos": [
+    {
+      "combo_name": "Short label",
+      "items": [{ "dish": "Dish name", "price": 0 }],
+      "combo_total": 0
+    }
+  ]
+}`;
+
+  const ai = new GoogleGenAI({ apiKey });
+
+  let response;
+  try {
+    response = await ai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: prompt,
+      config: { temperature: 0.7 },
+    });
+  } catch (apiErr: any) {
+    const msg = apiErr?.message ?? '';
+    if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('quota')) {
+      throw new Error('API quota exceeded. Please wait a minute and try again.');
+    }
+    if (msg.includes('401') || msg.includes('403')) {
+      throw new Error('Invalid API key.');
+    }
+    throw new Error('AI service error. Try again.');
+  }
+
+  let text = response.text ?? '';
+  text = text.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+
+  let jsonStr = text;
+  const jsonMatch = text.match(/\{[\s\S]*\}/);
+  if (jsonMatch) jsonStr = jsonMatch[0];
+
+  let parsed: { combos: MealOption[] };
+  try {
+    parsed = JSON.parse(jsonStr);
+  } catch {
+    throw new Error('AI returned invalid format. Please try again.');
+  }
+
+  if (!parsed.combos || !Array.isArray(parsed.combos) || parsed.combos.length === 0) {
+    throw new Error('No combos generated. Try a higher budget.');
+  }
+
+  return parsed.combos;
+}
