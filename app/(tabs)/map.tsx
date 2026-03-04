@@ -510,12 +510,23 @@ export default function InteractiveMapScreen() {
                         <Text className="text-primary font-bold text-sm">${combo.combo_total}</Text>
                       </View>
                     </View>
-                    {combo.items.map((item, ii) => (
+                    {combo.items.filter(i => !i.is_extra).map((item, ii) => (
                       <View key={ii} className="flex-row justify-between items-center py-1.5 border-b border-white/5">
                         <Text className="text-text-muted text-xs flex-1" numberOfLines={1}>• {item.dish}</Text>
                         <Text className="text-text-muted text-xs ml-2">${item.price}</Text>
                       </View>
                     ))}
+                    {combo.items.some(i => i.is_extra) && (
+                      <View className="mt-1 pt-1 border-t border-amber-500/20">
+                        <Text className="text-amber-400 text-[10px] font-semibold mb-0.5">⊕ Optional add-on</Text>
+                        {combo.items.filter(i => i.is_extra).map((item, ii) => (
+                          <View key={ii} className="flex-row justify-between items-center py-1">
+                            <Text className="text-amber-400/80 text-xs flex-1" numberOfLines={1}>⊕ {item.dish}</Text>
+                            <Text className="text-amber-400 text-xs font-semibold ml-2">+${item.price}</Text>
+                          </View>
+                        ))}
+                      </View>
+                    )}
                   </View>
                 ))}
               </View>
@@ -670,12 +681,22 @@ export default function InteractiveMapScreen() {
                                   <Text className="text-white text-xs font-semibold">{mo.combo_name}</Text>
                                   <Text className="text-pink-400 text-xs font-bold">${mo.combo_total}</Text>
                                 </View>
-                                {mo.items.map((item, ii) => (
+                                {mo.items.filter(i => !i.is_extra).map((item, ii) => (
                                   <View key={ii} className="flex-row justify-between">
                                     <Text className="text-text-muted text-[11px] flex-1" numberOfLines={1}>• {item.dish}</Text>
                                     <Text className="text-text-muted text-[11px] ml-1">${item.price}</Text>
                                   </View>
                                 ))}
+                                {mo.items.some(i => i.is_extra) && (
+                                  <View className="mt-0.5 pt-0.5 border-t border-amber-500/20">
+                                    {mo.items.filter(i => i.is_extra).map((item, ii) => (
+                                      <View key={ii} className="flex-row justify-between">
+                                        <Text className="text-amber-400/80 text-[11px] flex-1" numberOfLines={1}>⊕ {item.dish}</Text>
+                                        <Text className="text-amber-400 text-[11px] font-semibold ml-1">+${item.price}</Text>
+                                      </View>
+                                    ))}
+                                  </View>
+                                )}
                               </View>
                             ))}
                           </View>

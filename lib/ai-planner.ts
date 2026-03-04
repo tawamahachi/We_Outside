@@ -13,6 +13,7 @@ import rawData from '@/data/merged_harare_restaurants.json';
 export interface MealItem {
   dish: string;
   price: number;
+  is_extra?: boolean;
 }
 
 export interface MealOption {
@@ -146,6 +147,12 @@ MENU DESIGN RULES:
 7. Allocate budget INTELLIGENTLY across stops — build anticipation, don't front-load.
 8. Each plan must feel DIFFERENT: vary the venues, cuisines, and vibe.${people === 1 ? ' Tailor for solo dining — cozy, solo-friendly spots.' : ''}
 9. estimated_cost_usd for each stop = the CHEAPEST combo option (user picks which combo).
+10. DRINK RULE — CRITICAL:
+    - Every combo MUST include at least one drink.
+    - If the budget can afford a drink, include it in the combo normally (is_extra: false).
+    - If the budget is too tight for a proper drink, STILL suggest the best-matching drink but mark it with "is_extra": true. The combo_total should reflect ONLY the non-extra items. The extra drink is a recommendation the user can optionally add.
+    - Extra suggestions (is_extra: true items) must cost at most 40% of the total budget ($${Math.round(budget * 0.4)}).
+    - In the items array, set "is_extra": false for normal items (or omit the field), and "is_extra": true for over-budget drink suggestions.
 
 Respond with ONLY valid JSON (no markdown, no explanation):
 {
@@ -161,7 +168,7 @@ Respond with ONLY valid JSON (no markdown, no explanation):
           "meal_options": [
             {
               "combo_name": "Concept label (2-3 words)",
-              "items": [{ "dish": "Exact dish name from menu", "price": 0 }],
+              "items": [{ "dish": "Exact dish name from menu", "price": 0, "is_extra": false }],
               "combo_total": 0
             }
           ],
@@ -174,7 +181,7 @@ Respond with ONLY valid JSON (no markdown, no explanation):
   ]
 }
 
-Return EXACTLY 3 options. total_estimated_spend ≤ $${budget} for each. Provide 2-3 meal_options per stop.`;
+Return EXACTLY 3 options. total_estimated_spend ≤ $${budget} for each. Provide 2-3 meal_options per stop. combo_total must NOT include is_extra items.`;
 
   const ai = new GoogleGenAI({ apiKey });
 
@@ -284,21 +291,27 @@ MENU DESIGN RULES:
 3. Within each combo, PAIR dishes intentionally:
    - Balance protein + starch + veg
    - Vary sauces and preparation methods (grilled + fried + fresh)
-   - Include at least one drink that complements the food
 4. Use REAL dish names and prices from the menu above ONLY. Parse prices carefully ("$5" = 5).
 5. Keep combo_name to 2-3 words that describe the dining CONCEPT.
 6. Order items within each combo in course sequence: drinks/starters first, mains, then desserts.
+7. DRINK RULE — CRITICAL:
+   - Every combo MUST include at least one drink.
+   - If the budget can afford a drink, include it normally with "is_extra": false (or omit the field).
+   - If the budget is too tight for a proper drink, STILL suggest the best-matching drink from the menu but mark it with "is_extra": true. The combo_total should reflect ONLY the non-extra items.
+   - Extra suggestions (is_extra: true items) must cost at most 40% of the budget ($${Math.round(budget * 0.4)}).
 
 Respond with ONLY valid JSON (no markdown):
 {
   "combos": [
     {
       "combo_name": "Concept label (2-3 words)",
-      "items": [{ "dish": "Exact dish name from menu", "price": 0 }],
+      "items": [{ "dish": "Exact dish name from menu", "price": 0, "is_extra": false }],
       "combo_total": 0
     }
   ]
-}`;
+}
+
+combo_total must NOT include is_extra items. is_extra items are optional add-on suggestions shown separately.`;
 
   const ai = new GoogleGenAI({ apiKey });
 
@@ -432,6 +445,11 @@ MENU DESIGN RULES:
 6. "vibe" = 1-2 word mood label: "Romantic", "Chill", "Adventurous", "Street Eats", "Upscale", "Sunset Vibes"
 7. estimated_cost_usd per stop = the cheapest combo option's total.
 8. total_estimated_spend must be ≤ $${budget}.
+9. DRINK RULE — CRITICAL:
+   - Every combo MUST include at least one drink.
+   - If the budget can afford a drink, include it normally with "is_extra": false (or omit the field).
+   - If the budget is too tight for a proper drink, STILL suggest the best-matching drink but mark it with "is_extra": true. The combo_total should reflect ONLY the non-extra items.
+   - Extra suggestions (is_extra: true items) must cost at most 40% of the budget ($${Math.round(budget * 0.4)}).
 
 Respond with ONLY valid JSON (no markdown, no explanation):
 {
@@ -447,7 +465,7 @@ Respond with ONLY valid JSON (no markdown, no explanation):
           "meal_options": [
             {
               "combo_name": "Concept label (2-3 words)",
-              "items": [{ "dish": "Exact dish name from menu", "price": 0 }],
+              "items": [{ "dish": "Exact dish name from menu", "price": 0, "is_extra": false }],
               "combo_total": 0
             }
           ],
@@ -460,7 +478,7 @@ Respond with ONLY valid JSON (no markdown, no explanation):
   ]
 }
 
-Return EXACTLY 3 ideas. Each must have EXACTLY ${stops} stop${stops !== 1 ? 's' : ''}.`;
+Return EXACTLY 3 ideas. Each must have EXACTLY ${stops} stop${stops !== 1 ? 's' : ''}. combo_total must NOT include is_extra items.`;
 
   const ai = new GoogleGenAI({ apiKey });
 

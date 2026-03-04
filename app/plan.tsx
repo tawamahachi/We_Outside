@@ -275,9 +275,9 @@ export default function PlanScreen() {
                             <Text className="text-primary text-xs font-bold">${opt.combo_total}</Text>
                           </View>
                           {opt.items.map((mi, mii) => (
-                            <View key={mii} className="flex-row justify-between items-center mb-0.5">
-                              <Text className="text-text-muted text-xs flex-1" numberOfLines={1}>• {mi.dish}</Text>
-                              <Text className="text-text-muted text-xs ml-2">${mi.price}</Text>
+                            <View key={mii} className={`flex-row justify-between items-center mb-0.5 ${mi.is_extra ? 'mt-0.5 pt-0.5 border-t border-amber-500/20' : ''}`}>
+                              <Text className={`${mi.is_extra ? 'text-amber-400/80' : 'text-text-muted'} text-xs flex-1`} numberOfLines={1}>{mi.is_extra ? '⊕' : '•'} {mi.dish}</Text>
+                              <Text className={`${mi.is_extra ? 'text-amber-400 font-semibold' : 'text-text-muted'} text-xs ml-2`}>{mi.is_extra ? '+' : ''}${mi.price}</Text>
                             </View>
                           ))}
                         </View>
