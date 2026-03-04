@@ -1,9 +1,9 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { View, Text, Pressable, TextInput, ScrollView, ActivityIndicator, FlatList, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Search, Star, Navigation, Bookmark, X, Utensils, DollarSign, ChevronDown, MapPin, Locate, Radar } from 'lucide-react-native';
+import { Search, Star, Navigation, Bookmark, X, Utensils, DollarSign, ChevronDown, MapPin, Locate, Radar, Heart, Sparkles } from 'lucide-react-native';
 import { getAllRestaurants, getMapLocations, getDistanceKm, type MapLocation, type RestaurantListItem } from '@/lib/restaurants';
-import { generateRestaurantCombos, type MealOption } from '@/lib/ai-planner';
+import { generateRestaurantCombos, generateDateIdeas, type MealOption, type DateIdea } from '@/lib/ai-planner';
 import { MapView, Marker } from '@/components/MapView';
 import Slider from '@react-native-community/slider';
 import * as Location from 'expo-location';
@@ -29,6 +29,15 @@ export default function InteractiveMapScreen() {
   const [radiusKm, setRadiusKm] = useState(3); // default 3 km
   const [showRadiusControl, setShowRadiusControl] = useState(false);
   const [locating, setLocating] = useState(false);
+
+  // Date ideas state
+  const [showDateSheet, setShowDateSheet] = useState(false);
+  const [dateBudget, setDateBudget] = useState(50);
+  const [datePeople, setDatePeople] = useState(2);
+  const [dateStops, setDateStops] = useState(2);
+  const [dateState, setDateState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [dateIdeas, setDateIdeas] = useState<DateIdea[]>([]);
+  const [dateError, setDateError] = useState('');
 
   // Map ref for programmatic moves (avoids region feedback loop / glitching)
   const mapRef = useRef<any>(null);
@@ -180,6 +189,39 @@ export default function InteractiveMapScreen() {
     setComboState('idle');
   }
 
+  // ─── Date Ideas ───────────────────────────────────────────────────────
+
+  function openDateSheet() {
+    setShowDateSheet(true);
+    setDateState('idle');
+    setDateIdeas([]);
+    setDateError('');
+  }
+
+  function closeDateSheet() {
+    setShowDateSheet(false);
+    setDateIdeas([]);
+    setDateState('idle');
+  }
+
+  async function fetchDateIdeas() {
+    setDateState('loading');
+    setDateError('');
+    try {
+      const nearbyVenues = filtered.map(loc => ({
+        name: loc.name,
+        type: loc.type,
+        price: loc.price,
+      }));
+      const ideas = await generateDateIdeas(nearbyVenues, dateBudget, datePeople, dateStops);
+      setDateIdeas(ideas);
+      setDateState('ready');
+    } catch (err: any) {
+      setDateError(err?.message ?? 'Something went wrong');
+      setDateState('error');
+    }
+  }
+
   return (
     <View className="flex-1 bg-background-dark">
       {/* Map */}
@@ -289,6 +331,16 @@ export default function InteractiveMapScreen() {
             <Text className="text-text-muted text-xs text-center">
               {nearbyCount} spot{nearbyCount !== 1 ? 's' : ''} within {radiusKm} km
             </Text>
+            {/* Plan a Date button */}
+            {nearbyCount > 0 && (
+              <Pressable
+                onPress={openDateSheet}
+                className="mt-3 bg-pink-600 rounded-xl py-2.5 flex-row items-center justify-center gap-2"
+              >
+                <Heart size={16} color="#ffffff" />
+                <Text className="text-white font-bold text-sm">Plan a Date Nearby</Text>
+              </Pressable>
+            )}
           </View>
         </View>
       )}
@@ -351,7 +403,7 @@ export default function InteractiveMapScreen() {
       )}
 
       {/* Bottom Sheet — Restaurant Meal Combos */}
-      {selectedRestaurant && (
+      {selectedRestaurant && !showDateSheet && (
         <View className="absolute bottom-0 left-0 right-0 bg-surface-dark rounded-t-3xl border-t border-white/10" style={{ zIndex: 30, maxHeight: '65%' }}>
           {/* Handle */}
           <View className="items-center pt-3 pb-1">
@@ -464,6 +516,179 @@ export default function InteractiveMapScreen() {
                         <Text className="text-text-muted text-xs ml-2">${item.price}</Text>
                       </View>
                     ))}
+                  </View>
+                ))}
+              </View>
+            )}
+          </ScrollView>
+        </View>
+      )}
+
+      {/* Bottom Sheet — Date Ideas */}
+      {showDateSheet && (
+        <View className="absolute bottom-0 left-0 right-0 bg-surface-dark rounded-t-3xl border-t border-white/10" style={{ zIndex: 30, maxHeight: '75%' }}>
+          {/* Handle */}
+          <View className="items-center pt-3 pb-1">
+            <View className="w-10 h-1 bg-white/20 rounded-full" />
+          </View>
+
+          <ScrollView className="px-5 pb-8" contentContainerStyle={{ paddingBottom: 100 }}>
+            {/* Header */}
+            <View className="flex-row items-center justify-between mb-3">
+              <View className="flex-1">
+                <View className="flex-row items-center gap-2">
+                  <Heart size={18} color="#ec4899" />
+                  <Text className="text-white font-bold text-lg">Date Night Planner</Text>
+                </View>
+                <Text className="text-text-muted text-xs mt-1">
+                  {nearbyCount} spot{nearbyCount !== 1 ? 's' : ''} within {radiusKm} km
+                </Text>
+              </View>
+              <Pressable onPress={closeDateSheet} className="bg-white/10 rounded-full p-2">
+                <X size={16} color="#ffffff" />
+              </Pressable>
+            </View>
+
+            {/* Budget & People Controls */}
+            <View className="bg-black/20 rounded-2xl p-4 mb-4">
+              <View className="flex-row justify-between items-center mb-2">
+                <Text className="text-sm font-semibold text-white">Date budget</Text>
+                <Text className="text-pink-400 font-bold text-lg">${dateBudget}</Text>
+              </View>
+              <Slider
+                minimumValue={10}
+                maximumValue={200}
+                step={5}
+                value={dateBudget}
+                onValueChange={setDateBudget}
+                minimumTrackTintColor="#ec4899"
+                maximumTrackTintColor="#1a2f23"
+                thumbTintColor="#ec4899"
+                style={{ width: '100%', height: 36 }}
+              />
+
+              {/* People toggle */}
+              <View className="flex-row items-center gap-2 mt-3">
+                <Text className="text-xs text-text-muted">For:</Text>
+                {[1, 2, 3].map(n => (
+                  <Pressable
+                    key={n}
+                    onPress={() => setDatePeople(n)}
+                    className={`px-3 py-1.5 rounded-full border ${datePeople === n ? 'bg-pink-600 border-pink-600' : 'bg-transparent border-white/10'}`}
+                  >
+                    <Text className={`text-xs font-semibold ${datePeople === n ? 'text-white' : 'text-white'}`}>
+                      {n === 1 ? 'Solo' : n === 2 ? 'Couple' : 'Group'}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+
+              {/* Stops picker */}
+              <View className="flex-row items-center gap-2 mt-3">
+                <Text className="text-xs text-text-muted">Stops:</Text>
+                {[1, 2, 3, 4].map(n => (
+                  <Pressable
+                    key={n}
+                    onPress={() => setDateStops(n)}
+                    className={`px-3 py-1.5 rounded-full border ${dateStops === n ? 'bg-pink-600 border-pink-600' : 'bg-transparent border-white/10'}`}
+                  >
+                    <Text className={`text-xs font-semibold ${dateStops === n ? 'text-white' : 'text-white'}`}>
+                      {n}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+
+            {/* Generate Button */}
+            {dateState !== 'loading' && (
+              <Pressable onPress={fetchDateIdeas} className="bg-pink-600 rounded-2xl py-3.5 items-center mb-4 flex-row justify-center gap-2">
+                <Sparkles size={16} color="#ffffff" />
+                <Text className="text-white font-bold text-sm">
+                  {dateState === 'ready' ? 'Regenerate Ideas' : 'Generate Date Ideas ✨'}
+                </Text>
+              </Pressable>
+            )}
+
+            {/* Loading */}
+            {dateState === 'loading' && (
+              <View className="items-center py-6 mb-4">
+                <ActivityIndicator size="large" color="#ec4899" />
+                <Text className="text-text-muted text-sm mt-3">Curating your perfect date...</Text>
+              </View>
+            )}
+
+            {/* Error */}
+            {dateState === 'error' && (
+              <View className="bg-red-500/10 rounded-2xl p-4 mb-4 items-center">
+                <Text className="text-red-400 text-sm text-center">{dateError}</Text>
+                <Pressable onPress={fetchDateIdeas} className="bg-pink-600 rounded-xl px-5 py-2 mt-3">
+                  <Text className="text-white font-bold text-xs">Retry</Text>
+                </Pressable>
+              </View>
+            )}
+
+            {/* Date Ideas Results */}
+            {dateState === 'ready' && dateIdeas.length > 0 && (
+              <View>
+                {dateIdeas.map((idea, di) => (
+                  <View key={di} className="bg-black/20 rounded-2xl p-4 mb-4 border border-white/5">
+                    {/* Idea header */}
+                    <View className="flex-row justify-between items-start mb-2">
+                      <View className="flex-1 mr-2">
+                        <Text className="text-white font-bold text-base">{idea.idea_title}</Text>
+                        <Text className="text-pink-300 text-xs mt-0.5">{idea.tagline}</Text>
+                      </View>
+                      <View className="flex-row items-center gap-1.5">
+                        <View className="bg-pink-600/20 rounded-full px-2.5 py-1">
+                          <Text className="text-pink-400 font-bold text-xs">{idea.vibe}</Text>
+                        </View>
+                        <View className="bg-pink-600/20 rounded-full px-2.5 py-1">
+                          <Text className="text-pink-400 font-bold text-xs">${idea.total_estimated_spend}</Text>
+                        </View>
+                      </View>
+                    </View>
+
+                    {/* Stops */}
+                    {idea.stops.map((stop, si) => (
+                      <View key={si} className="ml-2 mb-3 border-l-2 border-pink-600/30 pl-3">
+                        <View className="flex-row items-center gap-2 mb-1">
+                          <View className="bg-pink-600 rounded-full w-5 h-5 items-center justify-center">
+                            <Text className="text-white text-[10px] font-bold">{si + 1}</Text>
+                          </View>
+                          <Text className="text-white font-semibold text-sm">{stop.venue}</Text>
+                          <Text className="text-text-muted text-[10px]">${stop.estimated_cost_usd}</Text>
+                        </View>
+                        <Text className="text-text-muted text-xs mb-1.5">{stop.activity}</Text>
+
+                        {/* Meal options for this stop */}
+                        {stop.meal_options && stop.meal_options.length > 0 && (
+                          <View className="gap-1.5">
+                            {stop.meal_options.map((mo, mi) => (
+                              <View key={mi} className="bg-white/5 rounded-lg px-3 py-2">
+                                <View className="flex-row justify-between items-center mb-1">
+                                  <Text className="text-white text-xs font-semibold">{mo.combo_name}</Text>
+                                  <Text className="text-pink-400 text-xs font-bold">${mo.combo_total}</Text>
+                                </View>
+                                {mo.items.map((item, ii) => (
+                                  <View key={ii} className="flex-row justify-between">
+                                    <Text className="text-text-muted text-[11px] flex-1" numberOfLines={1}>• {item.dish}</Text>
+                                    <Text className="text-text-muted text-[11px] ml-1">${item.price}</Text>
+                                  </View>
+                                ))}
+                              </View>
+                            ))}
+                          </View>
+                        )}
+                      </View>
+                    ))}
+
+                    {/* Pro tip */}
+                    {idea.pro_tip && (
+                      <View className="bg-pink-600/10 rounded-lg px-3 py-2 mt-1">
+                        <Text className="text-pink-300 text-xs">💡 {idea.pro_tip}</Text>
+                      </View>
+                    )}
                   </View>
                 ))}
               </View>
