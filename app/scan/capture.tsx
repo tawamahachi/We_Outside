@@ -4,10 +4,22 @@ import { useRouter } from 'expo-router';
 import { ArrowLeft, Camera, Upload, Zap } from 'lucide-react-native';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
+import { GoogleGenAI } from '@google/genai';
+
+function getGeminiKey(): string | null {
+  return process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? null;
+}
+
+export interface ScannedItem {
+  name: string;
+  price: number;
+  category: string;
+}
 
 export default function ScanCaptureScreen() {
   const router = useRouter();
   const [image, setImage] = useState<string | null>(null);
+  const [imageBase64, setImageBase64] = useState<string | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
 
   const pickImage = async () => {
@@ -15,10 +27,12 @@ export default function ScanCaptureScreen() {
       mediaTypes: ['images'],
       allowsEditing: false,
       quality: 0.8,
+      base64: true,
     });
 
     if (!result.canceled) {
       setImage(result.assets[0].uri);
+      setImageBase64(result.assets[0].base64 ?? null);
     }
   };
 
@@ -32,22 +46,80 @@ export default function ScanCaptureScreen() {
     const result = await ImagePicker.launchCameraAsync({
       allowsEditing: false,
       quality: 0.8,
+      base64: true,
     });
 
     if (!result.canceled) {
       setImage(result.assets[0].uri);
+      setImageBase64(result.assets[0].base64 ?? null);
     }
   };
 
   const analyzeMenu = async () => {
-    if (!image) return;
-    setAnalyzing(true);
+    if (!image || !imageBase64) return;
 
-    // Simulate analysis delay
-    setTimeout(() => {
+    const apiKey = getGeminiKey();
+    if (!apiKey) {
+      Alert.alert('Configuration Error', 'Gemini API key not set. Add EXPO_PUBLIC_GEMINI_API_KEY to your .env');
+      return;
+    }
+
+    setAnalyzing(true);
+    try {
+      const ai = new GoogleGenAI({ apiKey });
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-2.5-flash',
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                inlineData: {
+                  mimeType: 'image/jpeg',
+                  data: imageBase64,
+                },
+              },
+              {
+                text: `You are a menu OCR assistant for a Harare, Zimbabwe restaurant guide app. 
+Analyze this menu image and extract every item with its price.
+
+Return ONLY valid JSON with this exact structure (no markdown, no explanation):
+{
+  "restaurant": "Restaurant name if visible, or 'Unknown'",
+  "items": [
+    { "name": "Item Name", "price": 12.50, "category": "Main|Starter|Side|Drink|Dessert" }
+  ]
+}
+
+Rules:
+- Prices are in USD. If you see ZWL prices (thousands), divide by roughly 5000 to get USD.
+- If a price is unclear, use 0.
+- Categorize each item as Main, Starter, Side, Drink, or Dessert.
+- Include ALL items you can read, even partially.`,
+              },
+            ],
+          },
+        ],
+      });
+
+      const raw = response.text?.replace(/```json\n?|```\n?/g, '').trim() ?? '';
+      const parsed = JSON.parse(raw);
+
+      // Navigate to results screen with the extracted data
+      router.push({
+        pathname: '/scan',
+        params: {
+          restaurant: parsed.restaurant ?? 'Unknown Menu',
+          items: JSON.stringify(parsed.items ?? []),
+        },
+      });
+    } catch (err: any) {
+      console.error('[scan] Gemini OCR error:', err);
+      Alert.alert('Analysis Failed', 'Could not extract menu items. Try a clearer photo.');
+    } finally {
       setAnalyzing(false);
-      router.push('/scan');
-    }, 2000);
+    }
   };
 
   return (

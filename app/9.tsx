@@ -70,10 +70,11 @@ export default function PastelKawaii() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const data = getAllRestaurants();
-    setRestaurants(data);
-    setFiltered(data);
-    setLoading(false);
+    getAllRestaurants().then((data) => {
+      setRestaurants(data);
+      setFiltered(data);
+      setLoading(false);
+    });
   }, []);
 
   useEffect(() => {

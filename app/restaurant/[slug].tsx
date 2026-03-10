@@ -14,9 +14,10 @@ export default function RestaurantDetailScreen() {
 
   useEffect(() => {
     if (slug) {
-      const data = getRestaurantBySlug(slug);
-      setRestaurant(data);
-      setLoading(false);
+      getRestaurantBySlug(slug).then((data) => {
+        setRestaurant(data);
+        setLoading(false);
+      });
     }
   }, [slug]);
 

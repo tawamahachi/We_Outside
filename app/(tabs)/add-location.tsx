@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { View, Text, ScrollView, TextInput, Pressable, Alert } from 'react-native';
+import { View, Text, ScrollView, TextInput, Pressable, Alert, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ArrowLeft, Camera, MapPin, Clock, DollarSign, Plus } from 'lucide-react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
+import { supabase } from '@/lib/supabase';
+import { decode } from 'base64-arraybuffer';
 
 export default function AddLocationScreen() {
   const router = useRouter();
@@ -11,6 +13,8 @@ export default function AddLocationScreen() {
   const [address, setAddress] = useState('');
   const [category, setCategory] = useState('');
   const [image, setImage] = useState<string | null>(null);
+  const [imageBase64, setImageBase64] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const pickImage = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -18,21 +22,61 @@ export default function AddLocationScreen() {
       allowsEditing: true,
       aspect: [16, 9],
       quality: 0.8,
+      base64: true,
     });
 
     if (!result.canceled) {
       setImage(result.assets[0].uri);
+      setImageBase64(result.assets[0].base64 ?? null);
     }
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!name.trim()) {
       Alert.alert('Missing Info', 'Please enter a restaurant name');
       return;
     }
-    Alert.alert('Success', `${name} has been submitted for review!`, [
-      { text: 'OK', onPress: () => router.back() },
-    ]);
+
+    setSubmitting(true);
+    try {
+      // Upload image to Supabase Storage (if selected)
+      let imageUrl: string | null = null;
+      if (imageBase64) {
+        const fileName = `submissions/${Date.now()}-${name.replace(/\s+/g, '-').toLowerCase()}.jpg`;
+        const { data: uploadData, error: uploadError } = await supabase.storage
+          .from('restaurant-images')
+          .upload(fileName, decode(imageBase64), {
+            contentType: 'image/jpeg',
+            upsert: false,
+          });
+
+        if (!uploadError && uploadData) {
+          const { data: urlData } = supabase.storage
+            .from('restaurant-images')
+            .getPublicUrl(uploadData.path);
+          imageUrl = urlData.publicUrl;
+        }
+      }
+
+      // Insert into submissions table
+      const { error } = await supabase.from('submissions').insert({
+        name: name.trim(),
+        address: address.trim() || null,
+        category: category.trim() || null,
+        image_url: imageUrl,
+        source: 'app_form',
+      });
+
+      if (error) throw error;
+
+      Alert.alert('Submitted!', `${name} has been submitted for review. We'll add it once verified.`, [
+        { text: 'OK', onPress: () => router.back() },
+      ]);
+    } catch (err: any) {
+      Alert.alert('Error', err?.message ?? 'Something went wrong. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -103,10 +147,17 @@ export default function AddLocationScreen() {
         {/* Submit */}
         <Pressable
           onPress={handleSubmit}
-          className="bg-primary rounded-xl py-4 items-center flex-row justify-center gap-2 mt-4"
+          disabled={submitting}
+          className={`rounded-xl py-4 items-center flex-row justify-center gap-2 mt-4 ${submitting ? 'bg-primary/50' : 'bg-primary'}`}
         >
-          <Plus size={20} color="#112217" />
-          <Text className="text-background-dark font-bold text-base">Submit Spot</Text>
+          {submitting ? (
+            <ActivityIndicator size="small" color="#112217" />
+          ) : (
+            <>
+              <Plus size={20} color="#112217" />
+              <Text className="text-background-dark font-bold text-base">Submit Spot</Text>
+            </>
+          )}
         </Pressable>
       </View>
     </ScrollView>

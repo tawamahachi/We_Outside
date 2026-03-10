@@ -6,7 +6,7 @@
 
 import { GoogleGenAI } from '@google/genai';
 import { getAllRestaurants, type RestaurantListItem } from './restaurants';
-import rawData from '@/data/merged_harare_restaurants.json';
+import { supabase } from './supabase';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -48,51 +48,87 @@ function getApiKey(): string | null {
   return process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? null;
 }
 
-// ─── Menu & venue context extraction ─────────────────────────────────────────
+// ─── Supabase-based menu & venue context ─────────────────────────────────────
 
-interface RawMenuCategory {
-  category: string;
-  items: string[];
+/** Fetch full menu text for a restaurant by name (for AI prompt context) */
+async function getMenuContextForRestaurant(restaurantName: string): Promise<{ name: string; menu: string; address: string; category: string; rating: number | null; reviewCount: number }> {
+  const { data: rest } = await supabase
+    .from('restaurants')
+    .select('id, name, slug')
+    .ilike('name', restaurantName)
+    .maybeSingle();
+
+  if (!rest) return { name: restaurantName, menu: '', address: 'Harare', category: 'Restaurant', rating: null, reviewCount: 0 };
+
+  const { data: loc } = await supabase
+    .from('locations')
+    .select('address, category, review_rating, review_count')
+    .eq('restaurant_id', rest.id)
+    .order('review_count', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  const { data: cats } = await supabase
+    .from('menu_categories')
+    .select('id, name, sort_order')
+    .eq('restaurant_id', rest.id)
+    .order('sort_order');
+
+  const { data: items } = await supabase
+    .from('menu_items')
+    .select('name, price, category_id')
+    .eq('restaurant_id', rest.id);
+
+  // Build human-readable menu text
+  const catMap = new Map<string, string[]>();
+  for (const c of cats ?? []) catMap.set(c.id, []);
+  for (const item of items ?? []) {
+    const bucket = catMap.get(item.category_id);
+    if (bucket) {
+      bucket.push(item.price ? `${item.name} $${item.price}` : item.name);
+    }
+  }
+
+  const menuText = (cats ?? []).map(c => {
+    const entries = catMap.get(c.id) ?? [];
+    return `  [${c.name}]\n    ${entries.slice(0, 10).join('\n    ')}`;
+  }).join('\n');
+
+  return {
+    name: rest.name,
+    menu: menuText,
+    address: loc?.address ?? 'Harare',
+    category: loc?.category ?? 'Restaurant',
+    rating: loc?.review_rating ?? null,
+    reviewCount: loc?.review_count ?? 0,
+  };
 }
 
-interface RawLocation {
-  title: string;
-  address: string | null;
-  category: string | null;
-  review_rating: number | null;
-  review_count: number | null;
-  latitude: number | null;
-  longitude: number | null;
-}
+async function buildVenueContext(): Promise<string> {
+  // Fetch top 40 restaurants by review count for richer AI context
+  const { data: restaurants } = await supabase
+    .from('restaurant_list_view')
+    .select('name, location, category, rating, review_count')
+    .order('review_count', { ascending: false })
+    .limit(40);
 
-interface RawRestaurant {
-  restaurant_name: string;
-  locations: RawLocation[];
-  menu_structured: RawMenuCategory[];
-}
+  if (!restaurants?.length) return 'No venue data available.';
 
-const _raw: RawRestaurant[] = rawData as unknown as RawRestaurant[];
+  const blocks: string[] = [];
+  // Fetch menus in parallel for the top 20
+  const top = restaurants.slice(0, 20);
+  const contexts = await Promise.all(top.map(r => getMenuContextForRestaurant(r.name)));
 
-function buildVenueContext(): string {
-  const venues = _raw.slice(0, 20).map((r) => {
-    const loc = r.locations?.[0];
-    const menuPreview = (r.menu_structured ?? [])
-      .slice(0, 6)
-      .map(cat => {
-        const items = cat.items.slice(0, 8).join('\n    ');
-        return `  [${cat.category}]\n    ${items}`;
-      })
-      .join('\n');
-
-    return `--- ${r.restaurant_name} ---
-Address: ${loc?.address ?? 'Harare'}
-Category: ${loc?.category ?? 'Restaurant'}
-Rating: ${loc?.review_rating ?? 'N/A'}/5 (${loc?.review_count ?? 0} reviews)
+  for (const ctx of contexts) {
+    blocks.push(`--- ${ctx.name} ---
+Address: ${ctx.address}
+Category: ${ctx.category}
+Rating: ${ctx.rating ?? 'N/A'}/5 (${ctx.reviewCount} reviews)
 Menu:
-${menuPreview || '  No menu data'}`;
-  });
+${ctx.menu || '  No menu data'}`);
+  }
 
-  return venues.join('\n\n');
+  return blocks.join('\n\n');
 }
 
 // ─── AI Planner ──────────────────────────────────────────────────────────────
@@ -108,7 +144,7 @@ export async function generateAIPlans(
   const apiKey = getApiKey();
   if (!apiKey) throw new Error('Gemini API key not found. Please set EXPO_PUBLIC_GEMINI_API_KEY in your .env.local file.');
 
-  const venueContext = buildVenueContext();
+  const venueContext = await buildVenueContext();
   const peopleLabel = people === 1 ? '1 person' : `${people} people`;
 
   const prompt = `You are an EXECUTIVE MENU DESIGNER and local lifestyle curator in Harare, Zimbabwe — the kind who architects tasting menus for luxury restaurants. Create 3 DISTINCT date plan options that showcase your mastery of flavour pairing, course progression, and value extraction.
@@ -249,26 +285,16 @@ export async function generateRestaurantCombos(
   const apiKey = getApiKey();
   if (!apiKey) throw new Error('Gemini API key not found. Please set EXPO_PUBLIC_GEMINI_API_KEY in your .env.local file.');
 
-  // Find the restaurant in raw data
-  const restaurant = _raw.find(
-    r => r.restaurant_name.toLowerCase() === restaurantName.toLowerCase()
-  );
+  // Fetch the restaurant's menu from Supabase
+  const ctx = await getMenuContextForRestaurant(restaurantName);
+  if (!ctx.menu.trim()) throw new Error('No menu data available for this restaurant.');
 
-  if (!restaurant) throw new Error(`Restaurant "${restaurantName}" not found in database.`);
+  const menuContext = ctx.menu;
+  const resolvedName = ctx.name;
 
   const peopleLabel = people === 1 ? '1 person' : `${people} people`;
 
-  // Build full menu context for this restaurant
-  const menuContext = (restaurant.menu_structured ?? [])
-    .map(cat => {
-      const items = cat.items.join('\n  ');
-      return `[${cat.category}]\n  ${items}`;
-    })
-    .join('\n\n');
-
-  if (!menuContext.trim()) throw new Error('No menu data available for this restaurant.');
-
-  const prompt = `You are an EXECUTIVE MENU DESIGNER — the kind who architects tasting menus for luxury restaurants. Given the full menu below for "${restaurant.restaurant_name}", design ALL viable curated meal combos for ${peopleLabel} within a $${budget} budget.
+  const prompt = `You are an EXECUTIVE MENU DESIGNER — the kind who architects tasting menus for luxury restaurants. Given the full menu below for "${resolvedName}", design ALL viable curated meal combos for ${peopleLabel} within a $${budget} budget.
 
 Your culinary philosophy:
 - Every combo tells a STORY through course progression: light → rich, subtle → bold
@@ -391,25 +417,20 @@ export async function generateDateIdeas(
 
   const peopleLabel = people === 1 ? '1 person' : `${people} people`;
 
-  // Build venue + menu context for ONLY the nearby venues
-  const venueBlocks = nearbyVenues.map(v => {
-    const raw = _raw.find(r => r.restaurant_name.toLowerCase() === v.name.toLowerCase());
-    const loc = raw?.locations?.[0];
-    const menuPreview = (raw?.menu_structured ?? [])
-      .slice(0, 8)
-      .map(cat => {
-        const items = cat.items.slice(0, 10).join('\n    ');
-        return `  [${cat.category}]\n    ${items}`;
-      })
-      .join('\n');
+  // Build venue + menu context by fetching from Supabase in parallel
+  const venueContexts = await Promise.all(
+    nearbyVenues.map(v => getMenuContextForRestaurant(v.name))
+  );
 
+  const venueBlocks = nearbyVenues.map((v, i) => {
+    const ctx = venueContexts[i];
     return `--- ${v.name} ---
 Type: ${v.type}
 Price: ${v.price}
-Address: ${loc?.address ?? 'Harare'}
-Rating: ${loc?.review_rating ?? 'N/A'}/5
+Address: ${ctx.address}
+Rating: ${ctx.rating ?? 'N/A'}/5
 Menu:
-${menuPreview || '  No menu data'}`;
+${ctx.menu || '  No menu data'}`;
   }).join('\n\n');
 
   const stopsLabel = stops === 1 ? '1 stop' : `${stops} stops`;

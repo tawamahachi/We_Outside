@@ -1,9 +1,17 @@
-import { View, Text, ScrollView, Pressable } from 'react-native';
-import { useRouter } from 'expo-router';
-import { ArrowLeft, Check, AlertTriangle, DollarSign, Utensils } from 'lucide-react-native';
+import { useState, useMemo } from 'react';
+import { View, Text, ScrollView, Pressable, Alert, ActivityIndicator } from 'react-native';
+import { useRouter, useLocalSearchParams } from 'expo-router';
+import { ArrowLeft, Check, AlertTriangle, DollarSign, Utensils, Send } from 'lucide-react-native';
+import { supabase } from '@/lib/supabase';
 
-// Placeholder scan results
-const MOCK_RESULTS = {
+interface ScannedItem {
+  name: string;
+  price: number;
+  category: string;
+}
+
+// Fallback mock data when navigated to directly (no scan params)
+const FALLBACK: { restaurant: string; items: ScannedItem[] } = {
   restaurant: 'News Cafe - Borrowdale',
   items: [
     { name: 'Grilled Chicken Burger', price: 8.50, category: 'Main' },
@@ -11,12 +19,44 @@ const MOCK_RESULTS = {
     { name: 'Strawberry Milkshake', price: 4.00, category: 'Drink' },
     { name: 'Caesar Salad', price: 7.00, category: 'Starter' },
   ],
-  totalDetected: 23.00,
-  budgetFit: true,
 };
 
 export default function ScanResultsScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ restaurant?: string; items?: string }>();
+  const [submitting, setSubmitting] = useState(false);
+
+  const restaurantName = params.restaurant ?? FALLBACK.restaurant;
+  const items: ScannedItem[] = useMemo(() => {
+    if (params.items) {
+      try { return JSON.parse(params.items); } catch { /* fall through */ }
+    }
+    return FALLBACK.items;
+  }, [params.items]);
+
+  const totalDetected = items.reduce((s, i) => s + (i.price ?? 0), 0);
+  const budgetFit = totalDetected <= 25;
+
+  const handleSubmit = async () => {
+    setSubmitting(true);
+    try {
+      const { error } = await supabase.from('submissions').insert({
+        name: restaurantName,
+        source: 'menu_scan',
+        menu_data: { items },
+      });
+
+      if (error) throw error;
+
+      Alert.alert('Submitted!', 'Menu data sent for review. Thanks for contributing!', [
+        { text: 'OK', onPress: () => router.push('/') },
+      ]);
+    } catch (err: any) {
+      Alert.alert('Error', err?.message ?? 'Submission failed. Try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <ScrollView className="flex-1 bg-background-dark" contentContainerStyle={{ paddingBottom: 100 }}>
@@ -33,14 +73,14 @@ export default function ScanResultsScreen() {
         <View className="bg-surface-dark rounded-2xl p-5 border border-white/5">
           <View className="flex-row items-center gap-2 mb-4">
             <Utensils size={18} color="#13ec5b" />
-            <Text className="text-lg font-bold text-white">{MOCK_RESULTS.restaurant}</Text>
+            <Text className="text-lg font-bold text-white">{restaurantName}</Text>
           </View>
           <View className="flex-row items-center justify-between mb-4">
             <Text className="text-sm text-slate-400">Total Detected</Text>
-            <Text className="text-2xl font-bold text-white">${MOCK_RESULTS.totalDetected.toFixed(2)}</Text>
+            <Text className="text-2xl font-bold text-white">${totalDetected.toFixed(2)}</Text>
           </View>
-          <View className={`flex-row items-center gap-2 px-3 py-2 rounded-xl ${MOCK_RESULTS.budgetFit ? 'bg-primary/10' : 'bg-accent-red/10'}`}>
-            {MOCK_RESULTS.budgetFit ? (
+          <View className={`flex-row items-center gap-2 px-3 py-2 rounded-xl ${budgetFit ? 'bg-primary/10' : 'bg-accent-red/10'}`}>
+            {budgetFit ? (
               <>
                 <Check size={16} color="#13ec5b" />
                 <Text className="text-primary text-sm font-medium">Fits your $25 budget!</Text>
@@ -56,9 +96,9 @@ export default function ScanResultsScreen() {
 
         {/* Items List */}
         <View>
-          <Text className="text-lg font-bold text-white mb-3">Menu Items Found</Text>
+          <Text className="text-lg font-bold text-white mb-3">Menu Items Found ({items.length})</Text>
           <View className="gap-2">
-            {MOCK_RESULTS.items.map((item, idx) => (
+            {items.map((item, idx) => (
               <View key={`scan-item-${idx}`} className="bg-surface-dark rounded-xl p-4 border border-white/5 flex-row justify-between items-center">
                 <View className="flex-1">
                   <Text className="text-white font-medium text-sm">{item.name}</Text>
@@ -66,20 +106,37 @@ export default function ScanResultsScreen() {
                 </View>
                 <View className="flex-row items-center gap-1">
                   <DollarSign size={14} color="#13ec5b" />
-                  <Text className="text-primary font-bold text-sm">{item.price.toFixed(2)}</Text>
+                  <Text className="text-primary font-bold text-sm">{(item.price ?? 0).toFixed(2)}</Text>
                 </View>
               </View>
             ))}
           </View>
         </View>
 
-        {/* Action */}
-        <Pressable
-          onPress={() => router.push('/')}
-          className="bg-primary rounded-xl py-4 items-center"
-        >
-          <Text className="text-background-dark font-bold text-base">Back to Discover</Text>
-        </Pressable>
+        {/* Actions */}
+        <View className="gap-3">
+          <Pressable
+            onPress={handleSubmit}
+            disabled={submitting}
+            className={`rounded-xl py-4 items-center flex-row justify-center gap-2 ${submitting ? 'bg-primary/50' : 'bg-primary'}`}
+          >
+            {submitting ? (
+              <ActivityIndicator size="small" color="#112217" />
+            ) : (
+              <>
+                <Send size={18} color="#112217" />
+                <Text className="text-background-dark font-bold text-base">Submit Menu Data</Text>
+              </>
+            )}
+          </Pressable>
+
+          <Pressable
+            onPress={() => router.push('/')}
+            className="bg-surface-dark border border-white/10 rounded-xl py-4 items-center"
+          >
+            <Text className="text-white font-bold text-base">Back to Discover</Text>
+          </Pressable>
+        </View>
       </View>
     </ScrollView>
   );

@@ -41,8 +41,9 @@ export default function HomeScreen() {
   const [trending, setTrending] = useState<RestaurantListItem[]>([]);
 
   useEffect(() => {
-    const data = getAllRestaurants();
-    setTrending(data.filter(r => r.trending).slice(0, 5));
+    getAllRestaurants().then((data) => {
+      setTrending(data.filter(r => r.trending).slice(0, 5));
+    });
   }, []);
 
   const planUrl = `/plan?budget=${budget}&vibe=${selectedVibe}&people=${peopleCount}&stops=${stopCount}`;
