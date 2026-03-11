@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { View, Text, ScrollView, Pressable, ActivityIndicator, Platform } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
@@ -6,6 +6,7 @@ import Slider from '@react-native-community/slider';
 import { ArrowLeft, Star, MapPin, Clock, Car, Heart, Share2, Phone, Globe, Sparkles, Utensils } from 'lucide-react-native';
 import { getRestaurantBySlug, type RestaurantDetail } from '@/lib/restaurants';
 import { generateRestaurantCombos, type MealOption } from '@/lib/ai-planner';
+import { isSaved as checkSaved, toggleSave } from '@/lib/favourites';
 import { MapView, Marker } from '@/components/MapView';
 
 const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
@@ -15,6 +16,7 @@ export default function RestaurantDetailScreen() {
   const router = useRouter();
   const [restaurant, setRestaurant] = useState<RestaurantDetail | null>(null);
   const [loading, setLoading] = useState(true);
+  const [saved, setSaved] = useState(false);
   const [comboBudget, setComboBudget] = useState(30);
   const [comboPeople, setComboPeople] = useState(2);
   const [comboState, setComboState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
@@ -27,8 +29,15 @@ export default function RestaurantDetailScreen() {
         setRestaurant(data);
         setLoading(false);
       });
+      checkSaved(slug as string).then(setSaved);
     }
   }, [slug]);
+
+  const handleToggleSave = useCallback(async () => {
+    if (!restaurant) return;
+    const next = await toggleSave(restaurant.slug, restaurant.name);
+    setSaved(next);
+  }, [restaurant]);
 
   async function fetchCombos() {
     if (!restaurant) return;
@@ -90,8 +99,11 @@ export default function RestaurantDetailScreen() {
               <ArrowLeft size={20} color="#FFF" />
             </Pressable>
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Pressable style={{ borderWidth: 1, borderColor: '#FFF', backgroundColor: 'rgba(0,0,0,0.7)', padding: 8 }}>
-                <Heart size={20} color="#FFF" />
+              <Pressable
+                onPress={handleToggleSave}
+                style={{ borderWidth: 1, borderColor: '#FFF', backgroundColor: saved ? '#FFF' : 'rgba(0,0,0,0.7)', padding: 8 }}
+              >
+                <Heart size={20} color={saved ? '#000' : '#FFF'} fill={saved ? '#000' : 'transparent'} />
               </Pressable>
               <Pressable style={{ borderWidth: 1, borderColor: '#FFF', backgroundColor: 'rgba(0,0,0,0.7)', padding: 8 }}>
                 <Share2 size={20} color="#FFF" />

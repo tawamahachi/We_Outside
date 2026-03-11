@@ -1,8 +1,10 @@
 import { useState, useMemo } from 'react';
-import { View, Text, ScrollView, Pressable, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, ScrollView, Pressable, Alert, ActivityIndicator, Platform } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { ArrowLeft, Check, AlertTriangle, DollarSign, Utensils, Send } from 'lucide-react-native';
+import { ArrowLeft, Check, AlertTriangle, Utensils, Send } from 'lucide-react-native';
 import { supabase } from '@/lib/supabase';
+
+const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
 
 interface ScannedItem {
   name: string;
@@ -59,36 +61,52 @@ export default function ScanResultsScreen() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-background-dark" contentContainerStyle={{ paddingBottom: 100 }}>
+    <ScrollView style={{ flex: 1, backgroundColor: '#000' }} contentContainerStyle={{ paddingBottom: 100 }}>
       {/* Header */}
-      <View className="px-5 pt-14 pb-4 flex-row items-center gap-3">
-        <Pressable onPress={() => router.back()} className="bg-surface-dark rounded-full p-2">
-          <ArrowLeft size={22} color="#ffffff" />
+      <View style={{
+        flexDirection: 'row', alignItems: 'center', gap: 12,
+        paddingHorizontal: 16, paddingTop: 56, paddingBottom: 16,
+        borderBottomWidth: 1, borderBottomColor: '#222',
+      }}>
+        <Pressable
+          onPress={() => router.back()}
+          style={{ borderWidth: 1, borderColor: '#333', width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}
+        >
+          <ArrowLeft size={16} color="#FFF" />
         </Pressable>
-        <Text className="text-xl font-bold text-white flex-1">Scan Results</Text>
+        <View>
+          <Text style={{ fontFamily: mono, fontSize: 8, color: '#555', letterSpacing: 3, textTransform: 'uppercase', marginBottom: 2 }}>// scan</Text>
+          <Text style={{ fontFamily: mono, fontSize: 18, fontWeight: '900', color: '#FFF', textTransform: 'uppercase', letterSpacing: 2 }}>SCAN RESULTS</Text>
+        </View>
       </View>
 
-      <View className="px-5 gap-5">
+      <View style={{ paddingHorizontal: 16, paddingTop: 20, gap: 16 }}>
+
         {/* Summary Card */}
-        <View className="bg-surface-dark rounded-2xl p-5 border border-white/5">
-          <View className="flex-row items-center gap-2 mb-4">
-            <Utensils size={18} color="#13ec5b" />
-            <Text className="text-lg font-bold text-white">{restaurantName}</Text>
+        <View style={{ borderWidth: 1, borderColor: '#333', padding: 16 }}>
+          <Text style={{ fontFamily: mono, fontSize: 8, color: '#555', letterSpacing: 3, textTransform: 'uppercase', marginBottom: 12 }}>[01] RESTAURANT</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+            <Utensils size={14} color="#FFF" />
+            <Text style={{ fontFamily: mono, fontSize: 12, fontWeight: '900', color: '#FFF', textTransform: 'uppercase', letterSpacing: 1, flex: 1 }} numberOfLines={1}>{restaurantName}</Text>
           </View>
-          <View className="flex-row items-center justify-between mb-4">
-            <Text className="text-sm text-slate-400">Total Detected</Text>
-            <Text className="text-2xl font-bold text-white">${totalDetected.toFixed(2)}</Text>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <Text style={{ fontFamily: mono, fontSize: 9, color: '#555', letterSpacing: 2, textTransform: 'uppercase' }}>TOTAL DETECTED</Text>
+            <Text style={{ fontFamily: mono, fontSize: 26, fontWeight: '900', color: '#FFF' }}>${totalDetected.toFixed(2)}</Text>
           </View>
-          <View className={`flex-row items-center gap-2 px-3 py-2 rounded-xl ${budgetFit ? 'bg-primary/10' : 'bg-accent-red/10'}`}>
+          <View style={{
+            flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10,
+            borderWidth: 1, borderColor: '#333',
+            backgroundColor: budgetFit ? '#0a0a0a' : '#111',
+          }}>
             {budgetFit ? (
               <>
-                <Check size={16} color="#13ec5b" />
-                <Text className="text-primary text-sm font-medium">Fits your $25 budget!</Text>
+                <Check size={14} color="#FFF" />
+                <Text style={{ fontFamily: mono, fontSize: 9, color: '#FFF', letterSpacing: 2 }}>FITS YOUR $25 BUDGET</Text>
               </>
             ) : (
               <>
-                <AlertTriangle size={16} color="#ce1126" />
-                <Text className="text-accent-red text-sm font-medium">Over budget</Text>
+                <AlertTriangle size={14} color="#FFF" />
+                <Text style={{ fontFamily: mono, fontSize: 9, color: '#FFF', letterSpacing: 2 }}>OVER BUDGET</Text>
               </>
             )}
           </View>
@@ -96,45 +114,55 @@ export default function ScanResultsScreen() {
 
         {/* Items List */}
         <View>
-          <Text className="text-lg font-bold text-white mb-3">Menu Items Found ({items.length})</Text>
-          <View className="gap-2">
+          <Text style={{ fontFamily: mono, fontSize: 8, color: '#555', letterSpacing: 3, textTransform: 'uppercase', marginBottom: 12 }}>
+            [02] MENU ITEMS FOUND ({items.length})
+          </Text>
+          <View style={{ gap: 6 }}>
             {items.map((item, idx) => (
-              <View key={`scan-item-${idx}`} className="bg-surface-dark rounded-xl p-4 border border-white/5 flex-row justify-between items-center">
-                <View className="flex-1">
-                  <Text className="text-white font-medium text-sm">{item.name}</Text>
-                  <Text className="text-text-muted text-xs mt-0.5">{item.category}</Text>
+              <View
+                key={`scan-item-${idx}`}
+                style={{
+                  borderWidth: 1, borderColor: '#222', padding: 12,
+                  flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+                }}
+              >
+                <View style={{ flex: 1, marginRight: 12 }}>
+                  <Text style={{ fontFamily: mono, fontSize: 11, fontWeight: '700', color: '#FFF', textTransform: 'uppercase', letterSpacing: 1 }}>{item.name}</Text>
+                  <Text style={{ fontFamily: mono, fontSize: 9, color: '#555', letterSpacing: 1, marginTop: 2 }}>{item.category.toUpperCase()}</Text>
                 </View>
-                <View className="flex-row items-center gap-1">
-                  <DollarSign size={14} color="#13ec5b" />
-                  <Text className="text-primary font-bold text-sm">{(item.price ?? 0).toFixed(2)}</Text>
-                </View>
+                <Text style={{ fontFamily: mono, fontSize: 13, fontWeight: '900', color: '#FFF' }}>${(item.price ?? 0).toFixed(2)}</Text>
               </View>
             ))}
           </View>
         </View>
 
         {/* Actions */}
-        <View className="gap-3">
+        <View style={{ gap: 10, marginTop: 8 }}>
           <Pressable
             onPress={handleSubmit}
             disabled={submitting}
-            className={`rounded-xl py-4 items-center flex-row justify-center gap-2 ${submitting ? 'bg-primary/50' : 'bg-primary'}`}
+            style={{
+              backgroundColor: '#FFF', padding: 18,
+              alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 10,
+              opacity: submitting ? 0.5 : 1,
+              shadowColor: '#FFF', shadowOffset: { width: 4, height: 4 }, shadowOpacity: 1, shadowRadius: 0,
+            }}
           >
             {submitting ? (
-              <ActivityIndicator size="small" color="#112217" />
+              <ActivityIndicator size="small" color="#000" />
             ) : (
               <>
-                <Send size={18} color="#112217" />
-                <Text className="text-background-dark font-bold text-base">Submit Menu Data</Text>
+                <Send size={16} color="#000" />
+                <Text style={{ fontFamily: mono, fontSize: 11, fontWeight: '900', color: '#000', textTransform: 'uppercase', letterSpacing: 3 }}>SUBMIT MENU DATA</Text>
               </>
             )}
           </Pressable>
 
           <Pressable
             onPress={() => router.push('/')}
-            className="bg-surface-dark border border-white/10 rounded-xl py-4 items-center"
+            style={{ borderWidth: 1, borderColor: '#333', padding: 18, alignItems: 'center' }}
           >
-            <Text className="text-white font-bold text-base">Back to Discover</Text>
+            <Text style={{ fontFamily: mono, fontSize: 11, fontWeight: '700', color: '#FFF', textTransform: 'uppercase', letterSpacing: 3 }}>BACK TO DISCOVER</Text>
           </Pressable>
         </View>
       </View>

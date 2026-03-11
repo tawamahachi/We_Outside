@@ -9,7 +9,7 @@
     "newArchEnabled": true,
     "scheme": "harare-vibe",
     "splash": {
-      "backgroundColor": "#112217",
+      "backgroundColor": "#000000",
       "resizeMode": "contain"
     },
     "ios": {
@@ -21,7 +21,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#112217"
+        "backgroundColor": "#000000"
       },
       "package": "com.hararevibe.app",
       "config": {

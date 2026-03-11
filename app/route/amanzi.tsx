@@ -1,13 +1,15 @@
-import { View, Text, ScrollView, Pressable } from 'react-native';
+import { View, Text, ScrollView, Pressable, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ArrowLeft, Wallet, Car, Clock, ArrowRight } from 'lucide-react-native';
+import { ArrowLeft, Wallet, Clock, ArrowRight } from 'lucide-react-native';
 import { useState } from 'react';
 import Svg, { Path, Circle as SvgCircle } from 'react-native-svg';
 
+const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
+
 const TRANSPORT_OPTIONS = [
-  { id: 'hwindi', name: 'Hwindi', price: 4.50, time: '15 mins', tag: 'Fastest', remaining: 20.50 },
+  { id: 'hwindi', name: 'Hwindi', price: 4.50, time: '15 mins', tag: 'FASTEST', remaining: 20.50 },
   { id: 'indrive', name: 'InDrive', price: 4.00, time: '18 mins', tag: null, remaining: 21.00 },
-  { id: 'kombi', name: 'Local Kombi', price: 1.00, time: '35 mins', tag: 'Best Value', remaining: 24.00 },
+  { id: 'kombi', name: 'Local Kombi', price: 1.00, time: '35 mins', tag: 'BEST VALUE', remaining: 24.00 },
 ];
 
 export default function RouteAmanziScreen() {
@@ -15,106 +17,143 @@ export default function RouteAmanziScreen() {
   const [selected, setSelected] = useState('hwindi');
 
   return (
-    <View className="flex-1 bg-background-dark">
-      <ScrollView className="flex-1" contentContainerStyle={{ paddingBottom: 100 }}>
+    <View style={{ flex: 1, backgroundColor: '#000' }}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 120 }}>
+
+        {/* Route Preview Map */}
+        <View style={{ height: 200, backgroundColor: '#080808', borderBottomWidth: 1, borderBottomColor: '#222', alignItems: 'center', justifyContent: 'center' }}>
+          <Svg width={300} height={160} viewBox="0 0 400 200">
+            <Path
+              d="M 80 180 C 140 150, 200 110, 260 70 S 340 30, 370 15"
+              fill="none"
+              stroke="#FFF"
+              strokeDasharray="10, 6"
+              strokeLinecap="square"
+              strokeWidth={2}
+            />
+            <SvgCircle cx={80} cy={180} r={6} fill="#FFF" />
+            <SvgCircle cx={370} cy={15} r={6} fill="#000" stroke="#FFF" strokeWidth={2} />
+          </Svg>
+          <View style={{ position: 'absolute', bottom: 10, left: 16 }}>
+            <Text style={{ fontFamily: mono, fontSize: 8, color: '#444', letterSpacing: 2 }}>// ROUTE PREVIEW</Text>
+          </View>
+        </View>
+
         {/* Header */}
-        <View className="absolute top-0 left-0 right-0 z-20 pt-14">
-          <View className="flex-row items-center px-4">
-            <Pressable onPress={() => router.back()} className="bg-surface-dark/80 rounded-full p-2.5">
-              <ArrowLeft size={22} color="#ffffff" />
-            </Pressable>
-            <Text className="flex-1 text-center text-white text-lg font-bold pr-10">Route to Amanzi</Text>
+        <View style={{
+          flexDirection: 'row', alignItems: 'center', gap: 12,
+          paddingHorizontal: 16, paddingTop: 16, paddingBottom: 20,
+          borderBottomWidth: 1, borderBottomColor: '#222',
+        }}>
+          <Pressable
+            onPress={() => router.back()}
+            style={{ borderWidth: 1, borderColor: '#333', width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <ArrowLeft size={16} color="#FFF" />
+          </Pressable>
+          <View>
+            <Text style={{ fontFamily: mono, fontSize: 8, color: '#555', letterSpacing: 3, textTransform: 'uppercase', marginBottom: 2 }}>// transport</Text>
+            <Text style={{ fontFamily: mono, fontSize: 18, fontWeight: '900', color: '#FFF', textTransform: 'uppercase', letterSpacing: 2 }}>ROUTE TO AMANZI</Text>
           </View>
         </View>
 
-        {/* Map Placeholder */}
-        <View className="h-64 bg-surface-dark relative overflow-hidden">
-          <View className="absolute inset-0 items-center justify-center">
-            <Svg width={300} height={200} viewBox="0 0 400 300">
-              <Path
-                d="M 120 280 C 150 250, 180 200, 220 150 S 300 100, 320 80"
-                fill="none"
-                stroke="#13ec5b"
-                strokeDasharray="10, 5"
-                strokeLinecap="round"
-                strokeWidth={4}
-              />
-              <SvgCircle cx={120} cy={280} r={8} fill="#13ec5b" />
-              <SvgCircle cx={320} cy={80} r={8} fill="#ffffff" stroke="#13ec5b" strokeWidth={3} />
-            </Svg>
-          </View>
-          <View className="absolute bottom-0 left-0 right-0 h-24 bg-gradient-to-t" style={{ backgroundColor: 'rgba(17,34,23,0.8)' }} />
-        </View>
+        <View style={{ paddingHorizontal: 16, paddingTop: 20, gap: 16 }}>
 
-        <View className="px-5 -mt-6 z-10">
           {/* Budget Card */}
-          <View className="bg-surface-dark border border-white/10 rounded-xl p-4 mb-6 flex-row items-center justify-between">
+          <View style={{
+            borderWidth: 1, borderColor: '#333', padding: 16,
+            flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+          }}>
             <View>
-              <Text className="text-slate-400 text-xs font-medium uppercase tracking-wider mb-1">Starting Budget</Text>
-              <Text className="text-3xl font-bold text-white">$25.00</Text>
+              <Text style={{ fontFamily: mono, fontSize: 8, color: '#555', letterSpacing: 3, textTransform: 'uppercase', marginBottom: 6 }}>[01] STARTING BUDGET</Text>
+              <Text style={{ fontFamily: mono, fontSize: 30, fontWeight: '900', color: '#FFF' }}>$25.00</Text>
             </View>
-            <View className="w-12 h-12 rounded-full bg-primary/20 items-center justify-center">
-              <Wallet size={24} color="#13ec5b" />
+            <View style={{ borderWidth: 1, borderColor: '#444', width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+              <Wallet size={20} color="#FFF" />
             </View>
           </View>
 
-          <Text className="text-slate-300 text-sm font-semibold mb-3">Select Transport</Text>
+          {/* Section Label */}
+          <Text style={{ fontFamily: mono, fontSize: 8, color: '#555', letterSpacing: 3, textTransform: 'uppercase' }}>[02] SELECT TRANSPORT</Text>
 
           {/* Transport Options */}
-          <View className="gap-3">
-            {TRANSPORT_OPTIONS.map((opt) => {
-              const isSelected = selected === opt.id;
-              return (
-                <Pressable
-                  key={opt.id}
-                  onPress={() => setSelected(opt.id)}
-                  className={`flex-row items-center bg-surface-dark rounded-xl p-4 border-2 ${isSelected ? 'border-primary' : 'border-white/10'}`}
-                >
-                  <View className="w-12 h-12 rounded-lg bg-primary/20 items-center justify-center">
-                    <Car size={24} color={isSelected ? '#13ec5b' : '#94a3b8'} />
+          {TRANSPORT_OPTIONS.map((opt, i) => {
+            const isSelected = selected === opt.id;
+            return (
+              <Pressable
+                key={opt.id}
+                onPress={() => setSelected(opt.id)}
+                style={{
+                  borderWidth: 1,
+                  borderColor: isSelected ? '#FFF' : '#333',
+                  padding: 16,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  backgroundColor: isSelected ? '#0d0d0d' : '#000',
+                  ...(isSelected && {
+                    shadowColor: '#FFF',
+                    shadowOffset: { width: 4, height: 4 },
+                    shadowOpacity: 1,
+                    shadowRadius: 0,
+                  }),
+                }}
+              >
+                <Text style={{ fontFamily: mono, fontSize: 9, color: isSelected ? '#FFF' : '#444', letterSpacing: 1, marginRight: 14, width: 20 }}>
+                  {`0${i + 1}`}
+                </Text>
+                <View style={{ flex: 1 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '900', color: '#FFF', textTransform: 'uppercase', letterSpacing: 1 }}>{opt.name}</Text>
+                    <Text style={{ fontFamily: mono, fontSize: 16, fontWeight: '900', color: '#FFF' }}>${opt.price.toFixed(2)}</Text>
                   </View>
-                  <View className="flex-1 ml-4">
-                    <View className="flex-row justify-between items-center mb-0.5">
-                      <Text className="text-white font-bold text-lg">{opt.name}</Text>
-                      <Text className={`font-bold text-lg ${opt.id === 'kombi' ? 'text-primary' : 'text-white'}`}>
-                        ${opt.price.toFixed(2)}
-                      </Text>
-                    </View>
-                    <View className="flex-row items-center gap-2 mb-1">
-                      <View className="flex-row items-center gap-1">
-                        <Clock size={12} color="#94a3b8" />
-                        <Text className="text-xs text-slate-400">{opt.time}</Text>
-                      </View>
-                      {opt.tag && (
-                        <>
-                          <Text className="text-xs text-slate-400">•</Text>
-                          <Text className="text-xs text-primary/80">{opt.tag}</Text>
-                        </>
-                      )}
-                    </View>
-                    <Text className="text-primary text-sm font-medium">
-                      Leaves <Text className="font-bold">${opt.remaining.toFixed(2)}</Text> for food
-                    </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                    <Clock size={10} color="#555" />
+                    <Text style={{ fontFamily: mono, fontSize: 9, color: '#555' }}>{opt.time}</Text>
+                    {opt.tag && (
+                      <>
+                        <Text style={{ fontFamily: mono, fontSize: 9, color: '#444' }}>|</Text>
+                        <View style={{ backgroundColor: '#FFF', paddingHorizontal: 5, paddingVertical: 1 }}>
+                          <Text style={{ fontFamily: mono, fontSize: 8, color: '#000', letterSpacing: 1 }}>{opt.tag}</Text>
+                        </View>
+                      </>
+                    )}
                   </View>
-                  {/* Radio */}
-                  <View className={`w-5 h-5 rounded-full border-2 items-center justify-center ml-2 ${isSelected ? 'border-primary' : 'border-slate-600'}`}>
-                    {isSelected && <View className="w-2.5 h-2.5 rounded-full bg-primary" />}
-                  </View>
-                </Pressable>
-              );
-            })}
-          </View>
+                  <Text style={{ fontFamily: mono, fontSize: 9, color: '#555' }}>
+                    LEAVES{' '}
+                    <Text style={{ color: '#FFF', fontWeight: '900' }}>${opt.remaining.toFixed(2)}</Text>
+                    {' '}FOR FOOD
+                  </Text>
+                </View>
+                {/* Square radio */}
+                <View style={{
+                  width: 18, height: 18, borderWidth: 1,
+                  borderColor: isSelected ? '#FFF' : '#444',
+                  alignItems: 'center', justifyContent: 'center', marginLeft: 14,
+                }}>
+                  {isSelected && <View style={{ width: 8, height: 8, backgroundColor: '#FFF' }} />}
+                </View>
+              </Pressable>
+            );
+          })}
         </View>
       </ScrollView>
 
-      {/* Bottom Action */}
-      <View className="absolute bottom-0 left-0 right-0 p-5 bg-background-dark/95 border-t border-white/10">
+      {/* Bottom CTA */}
+      <View style={{
+        position: 'absolute', bottom: 0, left: 0, right: 0,
+        padding: 20, backgroundColor: '#000',
+        borderTopWidth: 1, borderTopColor: '#222',
+      }}>
         <Pressable
           onPress={() => router.back()}
-          className="bg-primary rounded-xl py-4 items-center flex-row justify-center gap-2"
+          style={{
+            backgroundColor: '#FFF', padding: 18,
+            alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 10,
+            shadowColor: '#FFF', shadowOffset: { width: 4, height: 4 }, shadowOpacity: 1, shadowRadius: 0,
+          }}
         >
-          <Text className="text-background-dark font-bold text-lg">Confirm Transport</Text>
-          <ArrowRight size={22} color="#112217" />
+          <Text style={{ fontFamily: mono, fontSize: 12, fontWeight: '900', color: '#000', textTransform: 'uppercase', letterSpacing: 3 }}>CONFIRM TRANSPORT</Text>
+          <ArrowRight size={18} color="#000" />
         </Pressable>
       </View>
     </View>
