@@ -5,12 +5,12 @@ import "../global.css";
 
 export default function RootLayout() {
   return (
-    <View className="flex-1 bg-background-dark">
+    <View style={{ flex: 1, backgroundColor: '#000000' }}>
       <StatusBar style="light" />
       <Stack
         screenOptions={{
           headerShown: false,
-          contentStyle: { backgroundColor: '#112217' },
+          contentStyle: { backgroundColor: '#000000' },
           animation: 'slide_from_right',
         }}
       />

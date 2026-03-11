@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { View, Text, ScrollView, TextInput, Pressable, ActivityIndicator, Animated } from 'react-native';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { ScanLine, Flame, Star, ArrowRight, Heart, Tent, Wine, Coffee, Music, Utensils, Users, Search, Zap, Target, Trophy, Gamepad2 } from 'lucide-react-native';
+import { ScanLine, Flame, Star, ArrowRight, Heart, Tent, Wine, Coffee, Music, Utensils, Users, Search, Zap, Target, Trophy, Gamepad2, Leaf, Beef, Sun, Landmark, Globe, Drumstick, Fish, MapPin, Briefcase, Moon, Salad, Beer, Flower2 } from 'lucide-react-native';
 import { getAllRestaurants, type RestaurantListItem } from '@/lib/restaurants';
 import Slider from '@react-native-community/slider';
 
@@ -26,14 +26,47 @@ const C = {
 };
 
 const VIBE_FILTERS = [
-  { label: '> ALL', value: '', icon: Flame },
-  { label: '> COZY', value: 'cozy', icon: Coffee },
-  { label: '> LIVELY', value: 'lively', icon: Music },
-  { label: '> ROMANCE', value: 'romantic', icon: Heart },
-  { label: '> OUTDOOR', value: 'outdoor', icon: Tent },
-  { label: '> FAMILY', value: 'family', icon: Users },
-  { label: '> CASUAL', value: 'casual', icon: Utensils },
-  { label: '> UPSCALE', value: 'upscale', icon: Wine },
+  // ── Core ──────────────────────────────────────────────
+  { label: '> ALL',          value: '',                        icon: Flame },
+  { label: '> COZY',         value: 'cozy',                    icon: Coffee },
+  { label: '> LIVELY',       value: 'lively',                  icon: Music },
+  { label: '> ROMANCE',      value: 'romantic',                icon: Heart },
+  { label: '> OUTDOOR',      value: 'outdoor',                 icon: Tent },
+  { label: '> FAMILY',       value: 'family',                  icon: Users },
+  { label: '> CASUAL',       value: 'casual',                  icon: Utensils },
+  { label: '> UPSCALE',      value: 'upscale',                 icon: Wine },
+  // ── 🌍 Cuisine ────────────────────────────────────────
+  { label: '> ZIM',          value: 'traditional zimbabwean',  icon: Globe },
+  { label: '> AFRO-FUSION',  value: 'afro-fusion',            icon: Star },
+  { label: '> PORTUGUESE',   value: 'portuguese / mozambican', icon: Landmark },
+  { label: '> BRAAI',        value: 'braai / shisa nyama',     icon: Flame },
+  { label: '> SUSHI',        value: 'sushi & japanese',        icon: Fish },
+  { label: '> STEAKHOUSE',   value: 'steakhouse',              icon: Beef },
+  { label: '> GREEK',        value: 'mediterranean / greek',   icon: Sun },
+  { label: '> INDIAN',       value: 'indian',                  icon: Drumstick },
+  { label: '> THAI',         value: 'thai',                    icon: Leaf },
+  { label: '> CHINESE',      value: 'chinese',                 icon: Star },
+  // ── 🏛️ Setting ────────────────────────────────────────
+  { label: '> GARDEN',       value: 'garden setting',          icon: Flower2 },
+  { label: '> OPEN AIR',     value: 'open air',                icon: Sun },
+  { label: '> FINE DINING',  value: 'fine dining',             icon: Wine },
+  { label: '> PUB & GRILL',  value: 'pub & grill',             icon: Beer },
+  { label: '> LIVE MUSIC',   value: 'live music',              icon: Music },
+  // ── 🥗 Lifestyle ──────────────────────────────────────
+  { label: '> VEGAN',        value: 'vegetarian / vegan friendly', icon: Salad },
+  { label: '> HALAL',        value: 'halal',                   icon: Leaf },
+  { label: '> HEALTH FOOD',  value: 'health food',             icon: Leaf },
+  { label: '> BIZ LUNCH',    value: 'business lunch',          icon: Briefcase },
+  // ── 📍 Neighborhoods ──────────────────────────────────
+  { label: '> SAM LEVY\'S',  value: 'sam levy\'s village',    icon: MapPin },
+  { label: '> ARUNDEL',      value: 'arundel / mt pleasant',   icon: MapPin },
+  { label: '> AVONDALE',     value: 'avondale / belgravia',    icon: MapPin },
+  { label: '> HIGHLAND PK',  value: 'highland park / chisipite', icon: MapPin },
+  { label: '> NEWLANDS',     value: 'newlands / eastlea',      icon: MapPin },
+  // ── 💡 Intent ─────────────────────────────────────────
+  { label: '> FAM OUTING',   value: 'family outing',           icon: Users },
+  { label: '> DATE NIGHT',   value: 'date night',              icon: Moon },
+  { label: '> QUICK BITE',   value: 'quick bite',              icon: Zap },
 ];
 
 function GlitchIn({ children, delay = 0, style }: any) {

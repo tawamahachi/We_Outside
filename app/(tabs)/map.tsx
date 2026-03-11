@@ -8,6 +8,8 @@ import { MapView, Marker } from '@/components/MapView';
 import Slider from '@react-native-community/slider';
 import * as Location from 'expo-location';
 
+const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
+
 export default function InteractiveMapScreen() {
   const router = useRouter();
   const [locations, setLocations] = useState<MapLocation[]>([]);
@@ -223,7 +225,7 @@ export default function InteractiveMapScreen() {
   }
 
   return (
-    <View className="flex-1 bg-background-dark">
+    <View style={{ flex: 1, backgroundColor: '#000' }}>
       {/* Map */}
       <MapView
         ref={mapRef}
@@ -255,14 +257,26 @@ export default function InteractiveMapScreen() {
         ))}
       </MapView>
 
-      {/* Search Overlay + Auto-suggest */}
-      <View className="absolute top-14 left-4 right-4 z-20">
-        <View className="flex-row items-center bg-background-dark/95 rounded-2xl border border-white/10 px-4 py-3">
-          <Search size={18} color="#92c9a4" />
+      {/* Header Badge */}
+      <View style={{ position: 'absolute', top: 48, left: 16, flexDirection: 'row', alignItems: 'center', gap: 8, zIndex: 20 }}>
+        <View style={{ borderWidth: 1, borderColor: '#FFF', backgroundColor: '#000', paddingHorizontal: 12, paddingVertical: 6 }}>
+          <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '900', color: '#FFF', letterSpacing: 2 }}>WE OUTSIDE</Text>
+        </View>
+        {userLocation && (
+          <View style={{ borderWidth: 1, borderColor: '#FFF', backgroundColor: '#000', paddingHorizontal: 8, paddingVertical: 4 }}>
+            <Text style={{ fontFamily: mono, fontSize: 9, color: '#FFF', letterSpacing: 2 }}>GPS: ACTIVE</Text>
+          </View>
+        )}
+      </View>
+
+      {/* Search Overlay */}
+      <View style={{ position: 'absolute', top: 92, left: 16, right: 16, zIndex: 20 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.95)', borderWidth: 1, borderColor: '#FFF', paddingHorizontal: 12, paddingVertical: 10 }}>
+          <Search size={16} color="#FFF" />
           <TextInput
-            className="flex-1 ml-2 text-white text-sm"
-            placeholder="Search restaurants..."
-            placeholderTextColor="#92c9a4"
+            style={{ flex: 1, marginLeft: 8, color: '#FFF', fontFamily: mono, fontSize: 12 }}
+            placeholder="SEARCH RESTAURANTS..."
+            placeholderTextColor="#666"
             value={search}
             onChangeText={(text) => {
               setSearch(text);
@@ -272,29 +286,29 @@ export default function InteractiveMapScreen() {
           />
           {search.length > 0 && (
             <Pressable onPress={() => { setSearch(''); setShowSuggestions(false); }}>
-              <X size={16} color="#92c9a4" />
+              <X size={14} color="#FFF" />
             </Pressable>
           )}
         </View>
 
         {/* Suggestions Dropdown */}
         {showSuggestions && suggestions.length > 0 && (
-          <View className="bg-surface-dark rounded-2xl border border-white/10 mt-1 overflow-hidden">
+          <View style={{ backgroundColor: '#000', borderWidth: 1, borderColor: '#FFF', borderTopWidth: 0, overflow: 'hidden' }}>
             {suggestions.map((r, idx) => (
               <Pressable
                 key={r.id}
                 onPress={() => selectRestaurant(r)}
-                className={`flex-row items-center gap-3 px-4 py-3 ${idx < suggestions.length - 1 ? 'border-b border-white/5' : ''}`}
+                style={{
+                  flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10,
+                  borderBottomWidth: idx < suggestions.length - 1 ? 1 : 0, borderBottomColor: '#333',
+                }}
               >
-                <MapPin size={14} color="#13ec5b" />
-                <View className="flex-1">
-                  <Text className="text-white text-sm font-medium" numberOfLines={1}>{r.name}</Text>
-                  <Text className="text-text-muted text-xs" numberOfLines={1}>{r.location}</Text>
+                <Text style={{ fontFamily: mono, fontSize: 10, color: '#FFF' }}>▸</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontFamily: mono, fontSize: 11, color: '#FFF', fontWeight: '700' }} numberOfLines={1}>{r.name}</Text>
+                  <Text style={{ fontFamily: mono, fontSize: 9, color: '#666' }} numberOfLines={1}>{r.location}</Text>
                 </View>
-                <View className="flex-row items-center gap-1">
-                  <Star size={10} color="#fcd116" fill="#fcd116" />
-                  <Text className="text-xs text-white">{r.rating.toFixed(1)}</Text>
-                </View>
+                <Text style={{ fontFamily: mono, fontSize: 10, color: '#FFF' }}>{r.rating.toFixed(1)}</Text>
               </Pressable>
             ))}
           </View>
@@ -303,17 +317,17 @@ export default function InteractiveMapScreen() {
 
       {/* Radius Control Panel */}
       {showRadiusControl && userLocation && (
-        <View className="absolute top-28 left-4 right-4 z-20">
-          <View className="bg-background-dark/95 rounded-2xl border border-white/10 px-4 py-3">
-            <View className="flex-row items-center justify-between mb-1">
-              <View className="flex-row items-center gap-2">
-                <Radar size={14} color="#4285F4" />
-                <Text className="text-white text-sm font-semibold">Nearby radius</Text>
+        <View style={{ position: 'absolute', top: 140, left: 16, right: 16, zIndex: 20 }}>
+          <View style={{ backgroundColor: 'rgba(0,0,0,0.95)', borderWidth: 1, borderColor: '#FFF', padding: 12 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Radar size={14} color="#FFF" />
+                <Text style={{ fontFamily: mono, fontSize: 11, color: '#FFF', fontWeight: '700', textTransform: 'uppercase' }}>Radius</Text>
               </View>
-              <View className="flex-row items-center gap-3">
-                <Text className="text-primary font-bold text-sm">{radiusKm} km</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '900', color: '#FFF' }}>{radiusKm} KM</Text>
                 <Pressable onPress={() => setShowRadiusControl(false)}>
-                  <X size={14} color="#92c9a4" />
+                  <X size={14} color="#FFF" />
                 </Pressable>
               </View>
             </View>
@@ -323,22 +337,23 @@ export default function InteractiveMapScreen() {
               step={0.5}
               value={radiusKm}
               onValueChange={setRadiusKm}
-              minimumTrackTintColor="#4285F4"
-              maximumTrackTintColor="#1a2f23"
-              thumbTintColor="#4285F4"
+              minimumTrackTintColor="#FFFFFF"
+              maximumTrackTintColor="#333"
+              thumbTintColor="#FFFFFF"
               style={{ width: '100%', height: 32 }}
             />
-            <Text className="text-text-muted text-xs text-center">
-              {nearbyCount} spot{nearbyCount !== 1 ? 's' : ''} within {radiusKm} km
+            <Text style={{ fontFamily: mono, fontSize: 10, color: '#666', textAlign: 'center' }}>
+              {nearbyCount} SPOT{nearbyCount !== 1 ? 'S' : ''} IN RANGE
             </Text>
-            {/* Plan a Date button */}
             {nearbyCount > 0 && (
               <Pressable
                 onPress={openDateSheet}
-                className="mt-3 bg-pink-600 rounded-xl py-2.5 flex-row items-center justify-center gap-2"
+                style={{ marginTop: 10, borderWidth: 1, borderColor: '#FFF', paddingVertical: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#FFF' }}
               >
-                <Heart size={16} color="#ffffff" />
-                <Text className="text-white font-bold text-sm">Plan a Date Nearby</Text>
+                <Heart size={14} color="#000" />
+                <Text style={{ fontFamily: mono, fontSize: 11, fontWeight: '900', color: '#000', textTransform: 'uppercase', letterSpacing: 2 }}>
+                  DATE PLANNER
+                </Text>
               </Pressable>
             )}
           </View>
@@ -346,72 +361,77 @@ export default function InteractiveMapScreen() {
       )}
 
       {/* Floating Actions */}
-      <View className="absolute right-4 bottom-24 gap-3" style={{ zIndex: 10 }}>
+      <View style={{ position: 'absolute', right: 16, bottom: 100, gap: 8, zIndex: 10 }}>
         <Pressable
           onPress={requestLocation}
-          className={`h-12 w-12 items-center justify-center rounded-full border border-white/10 ${
-            userLocation ? 'bg-[#4285F4]' : 'bg-background-dark/90'
-          }`}
+          style={{
+            width: 44, height: 44, alignItems: 'center', justifyContent: 'center',
+            borderWidth: 1, borderColor: '#FFF',
+            backgroundColor: userLocation ? '#FFF' : '#000',
+          }}
         >
           {locating ? (
-            <ActivityIndicator size="small" color="#ffffff" />
+            <ActivityIndicator size="small" color={userLocation ? '#000' : '#FFF'} />
           ) : (
-            <Locate size={20} color="#ffffff" />
+            <Locate size={18} color={userLocation ? '#000' : '#FFF'} />
           )}
         </Pressable>
         {userLocation && (
           <Pressable
             onPress={() => setShowRadiusControl(!showRadiusControl)}
-            className={`h-12 w-12 items-center justify-center rounded-full border border-white/10 ${
-              showRadiusControl ? 'bg-[#4285F4]' : 'bg-background-dark/90'
-            }`}
+            style={{
+              width: 44, height: 44, alignItems: 'center', justifyContent: 'center',
+              borderWidth: 1, borderColor: '#FFF',
+              backgroundColor: showRadiusControl ? '#FFF' : '#000',
+            }}
           >
-            <Radar size={20} color="#ffffff" />
+            <Radar size={18} color={showRadiusControl ? '#000' : '#FFF'} />
           </Pressable>
         )}
-        <Pressable className="h-12 w-12 items-center justify-center rounded-full bg-background-dark/90 border border-white/10">
-          <Navigation size={20} color="#ffffff" />
+        <Pressable style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#FFF', backgroundColor: '#000' }}>
+          <Navigation size={18} color="#FFF" />
         </Pressable>
-        <Pressable className="h-12 w-12 items-center justify-center rounded-full bg-background-dark/90 border border-white/10">
-          <Bookmark size={20} color="#ffffff" />
+        <Pressable style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#FFF', backgroundColor: '#000' }}>
+          <Bookmark size={18} color="#FFF" />
         </Pressable>
       </View>
 
       {/* Floating Preview Card */}
       {previewLoc && !selectedRestaurant && (
-        <View className="absolute bottom-24 left-4 right-16" style={{ zIndex: 20 }}>
+        <View style={{ position: 'absolute', bottom: 100, left: 16, right: 72, zIndex: 20 }}>
           <Pressable
             onPress={openComboSheet}
-            className="rounded-2xl overflow-hidden"
-            style={{ shadowColor: '#13ec5b', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.15, shadowRadius: 16, elevation: 8 }}
+            style={{
+              borderWidth: 1, borderColor: '#FFF', backgroundColor: '#000',
+              shadowColor: '#FFF', shadowOffset: { width: 6, height: 6 }, shadowOpacity: 1, shadowRadius: 0, elevation: 8,
+            }}
           >
-            {/* Accent strip */}
-            <View className="h-[3px] bg-primary" />
-            <View className="bg-surface-dark p-4 border-x border-b border-white/8">
-              <View className="flex-row justify-between items-start">
-                <View className="flex-1 mr-3">
-                  <Text className="text-white font-extrabold text-lg" style={{ letterSpacing: -0.3 }} numberOfLines={1}>
+            <View style={{ padding: 16 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <View style={{ flex: 1, marginRight: 12 }}>
+                  <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '900', color: '#FFF', textTransform: 'uppercase' }} numberOfLines={1}>
                     {previewLoc.name}
                   </Text>
-                  <View className="flex-row items-center gap-2 mt-1.5">
-                    <View className="bg-primary/15 rounded-full px-2.5 py-0.5">
-                      <Text className="text-primary text-[10px] font-bold" style={{ letterSpacing: 1 }}>
-                        {previewLoc.type.toUpperCase()}
-                      </Text>
-                    </View>
-                    <Text className="text-text-muted text-xs font-medium">{previewLoc.price}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
+                    <Text style={{ fontFamily: mono, fontSize: 10, color: '#FFF', borderWidth: 1, borderColor: '#FFF', paddingHorizontal: 6, paddingVertical: 2, letterSpacing: 1 }}>
+                      {previewLoc.type.toUpperCase()}
+                    </Text>
+                    <Text style={{ fontFamily: mono, fontSize: 10, color: '#666' }}>{previewLoc.price}</Text>
                   </View>
                 </View>
-                <Pressable onPress={() => setPreviewLoc(null)} className="bg-white/5 rounded-full p-1.5">
-                  <X size={14} color="#92c9a4" />
+                <Pressable onPress={() => setPreviewLoc(null)} style={{ borderWidth: 1, borderColor: '#FFF', padding: 4 }}>
+                  <X size={12} color="#FFF" />
                 </Pressable>
               </View>
-              <View className="bg-primary rounded-xl py-2.5 mt-3 flex-row items-center justify-center gap-2">
-                <Utensils size={13} color="#112217" />
-                <Text className="text-background-dark font-extrabold text-xs" style={{ letterSpacing: 0.5 }}>
-                  EXPLORE MEAL COMBOS
+              <Pressable
+                onPress={openComboSheet}
+                style={{ borderWidth: 1, borderColor: '#FFF', backgroundColor: '#FFF', paddingVertical: 10, marginTop: 12, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 6 }}
+              >
+                <Utensils size={12} color="#000" />
+                <Text style={{ fontFamily: mono, fontSize: 10, fontWeight: '900', color: '#000', letterSpacing: 2 }}>
+                  MEAL COMBOS
                 </Text>
-              </View>
+              </Pressable>
             </View>
           </Pressable>
         </View>
@@ -419,48 +439,38 @@ export default function InteractiveMapScreen() {
 
       {/* Bottom Sheet — Restaurant Meal Combos */}
       {selectedRestaurant && !showDateSheet && (
-        <View className="absolute bottom-0 left-0 right-0 rounded-t-3xl overflow-hidden" style={{ zIndex: 30, maxHeight: '68%' }}>
-          {/* Accent line */}
-          <View className="h-[2px] bg-primary" />
-          <View className="bg-surface-dark">
+        <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, zIndex: 30, maxHeight: '68%', borderTopWidth: 1, borderTopColor: '#FFF' }}>
+          <View style={{ backgroundColor: '#000' }}>
             {/* Handle */}
-            <View className="items-center pt-3 pb-2">
-              <View className="w-12 h-1 bg-primary/30 rounded-full" />
+            <View style={{ alignItems: 'center', paddingTop: 10, paddingBottom: 6 }}>
+              <View style={{ width: 40, height: 2, backgroundColor: '#FFF' }} />
             </View>
 
-            <ScrollView className="px-5 pb-8" contentContainerStyle={{ paddingBottom: 100 }}>
+            <ScrollView style={{ paddingHorizontal: 16 }} contentContainerStyle={{ paddingBottom: 100 }}>
               {/* Header */}
-              <View className="flex-row items-start justify-between mb-4">
-                <View className="flex-1 mr-3">
-                  <Text className="text-white font-extrabold text-xl" style={{ letterSpacing: -0.5 }} numberOfLines={1}>
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 16 }}>
+                <View style={{ flex: 1, marginRight: 12 }}>
+                  <Text style={{ fontFamily: mono, fontSize: 16, fontWeight: '900', color: '#FFF', textTransform: 'uppercase' }} numberOfLines={1}>
                     {selectedRestaurant.name}
                   </Text>
-                  <View className="flex-row items-center gap-1.5 mt-2 flex-wrap">
-                    <View className="flex-row items-center bg-accent-yellow/15 rounded-full px-2.5 py-0.5 gap-1">
-                      <Star size={10} color="#fcd116" fill="#fcd116" />
-                      <Text className="text-accent-yellow text-[11px] font-bold">{selectedRestaurant.rating.toFixed(1)}</Text>
-                    </View>
-                    <View className="bg-white/5 rounded-full px-2.5 py-0.5">
-                      <Text className="text-text-muted text-[11px] font-medium">{selectedRestaurant.priceLevel}</Text>
-                    </View>
-                    <View className="bg-white/5 rounded-full px-2.5 py-0.5">
-                      <Text className="text-text-muted text-[11px]" numberOfLines={1}>{selectedRestaurant.location}</Text>
-                    </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
+                    <Text style={{ fontFamily: mono, fontSize: 10, color: '#FFF', borderWidth: 1, borderColor: '#FFF', paddingHorizontal: 6, paddingVertical: 2 }}>
+                      ★ {selectedRestaurant.rating.toFixed(1)}
+                    </Text>
+                    <Text style={{ fontFamily: mono, fontSize: 10, color: '#666' }}>{selectedRestaurant.priceLevel}</Text>
+                    <Text style={{ fontFamily: mono, fontSize: 10, color: '#666' }} numberOfLines={1}>{selectedRestaurant.location}</Text>
                   </View>
                 </View>
-                <Pressable onPress={closeSheet} className="bg-white/5 rounded-full p-2 mt-0.5">
-                  <X size={16} color="#92c9a4" />
+                <Pressable onPress={closeSheet} style={{ borderWidth: 1, borderColor: '#FFF', padding: 6 }}>
+                  <X size={14} color="#FFF" />
                 </Pressable>
               </View>
 
               {/* Budget & People Controls */}
-              <View className="bg-background-dark/60 rounded-2xl p-4 mb-4 border border-white/5">
-                <View className="flex-row justify-between items-end mb-3">
-                  <Text className="text-text-muted text-[10px] font-bold" style={{ letterSpacing: 1.5 }}>MEAL BUDGET</Text>
-                  <View className="flex-row items-baseline">
-                    <Text className="text-primary/60 text-lg font-medium">$</Text>
-                    <Text className="text-primary font-extrabold text-3xl" style={{ letterSpacing: -1 }}>{comboBudget}</Text>
-                  </View>
+              <View style={{ borderWidth: 1, borderColor: '#333', padding: 16, marginBottom: 16 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 8 }}>
+                  <Text style={{ fontFamily: mono, fontSize: 10, color: '#666', letterSpacing: 2 }}>MEAL BUDGET</Text>
+                  <Text style={{ fontFamily: mono, fontSize: 28, fontWeight: '900', color: '#FFF' }}>${comboBudget}</Text>
                 </View>
                 <Slider
                   minimumValue={5}
@@ -468,24 +478,28 @@ export default function InteractiveMapScreen() {
                   step={5}
                   value={comboBudget}
                   onValueChange={setComboBudget}
-                  minimumTrackTintColor="#13ec5b"
-                  maximumTrackTintColor="#1a2f23"
-                  thumbTintColor="#13ec5b"
+                  minimumTrackTintColor="#FFFFFF"
+                  maximumTrackTintColor="#333"
+                  thumbTintColor="#FFFFFF"
                   style={{ width: '100%', height: 36 }}
                 />
 
                 {/* People toggle */}
-                <View className="flex-row items-center justify-between mt-4">
-                  <Text className="text-text-muted text-[10px] font-bold" style={{ letterSpacing: 1.5 }}>DINING AS</Text>
-                  <View className="flex-row gap-1.5">
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12 }}>
+                  <Text style={{ fontFamily: mono, fontSize: 10, color: '#666', letterSpacing: 2 }}>DINING AS</Text>
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
                     {[1, 2, 3].map(n => (
                       <Pressable
                         key={n}
                         onPress={() => setComboPeople(n)}
-                        className={`px-4 py-1.5 rounded-full ${comboPeople === n ? 'bg-primary' : 'bg-white/5 border border-white/10'}`}
+                        style={{
+                          paddingHorizontal: 14, paddingVertical: 6,
+                          borderWidth: 1, borderColor: '#FFF',
+                          backgroundColor: comboPeople === n ? '#FFF' : '#000',
+                        }}
                       >
-                        <Text className={`text-xs font-bold ${comboPeople === n ? 'text-background-dark' : 'text-text-muted'}`}>
-                          {n === 1 ? 'Solo' : n === 2 ? 'Couple' : 'Group'}
+                        <Text style={{ fontFamily: mono, fontSize: 10, fontWeight: '700', color: comboPeople === n ? '#000' : '#FFF' }}>
+                          {n === 1 ? 'SOLO' : n === 2 ? 'DUO' : 'CREW'}
                         </Text>
                       </Pressable>
                     ))}
@@ -497,30 +511,29 @@ export default function InteractiveMapScreen() {
               {comboState !== 'loading' && (
                 <Pressable
                   onPress={fetchCombos}
-                  className="bg-primary rounded-2xl py-3.5 items-center mb-4 flex-row justify-center gap-2"
-                  style={{ shadowColor: '#13ec5b', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.25, shadowRadius: 8, elevation: 6 }}
+                  style={{ backgroundColor: '#FFF', paddingVertical: 14, alignItems: 'center', marginBottom: 16, flexDirection: 'row', justifyContent: 'center', gap: 8, borderWidth: 1, borderColor: '#FFF' }}
                 >
-                  <Sparkles size={15} color="#112217" />
-                  <Text className="text-background-dark font-extrabold text-sm" style={{ letterSpacing: 0.3 }}>
-                    {comboState === 'ready' ? 'REGENERATE COMBOS' : 'GET MEAL COMBOS'}
+                  <Sparkles size={14} color="#000" />
+                  <Text style={{ fontFamily: mono, fontSize: 11, fontWeight: '900', color: '#000', letterSpacing: 2 }}>
+                    {comboState === 'ready' ? 'REGENERATE' : 'GET COMBOS'}
                   </Text>
                 </Pressable>
               )}
 
               {/* Loading */}
               {comboState === 'loading' && (
-                <View className="items-center py-8 mb-4">
-                  <ActivityIndicator size="large" color="#13ec5b" />
-                  <Text className="text-text-muted text-sm mt-3 font-medium">Designing your combos…</Text>
+                <View style={{ alignItems: 'center', paddingVertical: 32, marginBottom: 16 }}>
+                  <ActivityIndicator size="large" color="#FFFFFF" />
+                  <Text style={{ fontFamily: mono, fontSize: 11, color: '#666', marginTop: 12, letterSpacing: 2 }}>DESIGNING COMBOS...</Text>
                 </View>
               )}
 
               {/* Error */}
               {comboState === 'error' && (
-                <View className="bg-red-500/10 rounded-2xl p-4 mb-4 items-center border border-red-500/20">
-                  <Text className="text-red-400 text-sm text-center">{comboError}</Text>
-                  <Pressable onPress={fetchCombos} className="bg-primary rounded-xl px-5 py-2 mt-3">
-                    <Text className="text-background-dark font-bold text-xs">Retry</Text>
+                <View style={{ borderWidth: 1, borderColor: '#FFF', padding: 16, marginBottom: 16, alignItems: 'center' }}>
+                  <Text style={{ fontFamily: mono, fontSize: 11, color: '#FFF', textAlign: 'center' }}>{comboError}</Text>
+                  <Pressable onPress={fetchCombos} style={{ borderWidth: 1, borderColor: '#FFF', backgroundColor: '#FFF', paddingHorizontal: 20, paddingVertical: 8, marginTop: 10 }}>
+                    <Text style={{ fontFamily: mono, fontSize: 10, fontWeight: '900', color: '#000' }}>RETRY</Text>
                   </Pressable>
                 </View>
               )}
@@ -528,44 +541,34 @@ export default function InteractiveMapScreen() {
               {/* Combo Results */}
               {comboState === 'ready' && combos.length > 0 && (
                 <View>
-                  <Text className="text-text-muted text-[10px] font-bold mb-3" style={{ letterSpacing: 1.5 }}>
+                  <Text style={{ fontFamily: mono, fontSize: 10, color: '#666', letterSpacing: 2, marginBottom: 12 }}>
                     {combos.length} COMBO{combos.length !== 1 ? 'S' : ''} CURATED
                   </Text>
                   {combos.map((combo, ci) => (
-                    <View key={ci} className="mb-3 rounded-2xl overflow-hidden border border-white/5">
+                    <View key={ci} style={{ marginBottom: 12, borderWidth: 1, borderColor: '#FFF', shadowColor: '#FFF', shadowOffset: { width: 4, height: 4 }, shadowOpacity: 1, shadowRadius: 0, elevation: 4 }}>
                       {/* Combo header */}
-                      <View className="bg-primary/8 px-4 py-3 flex-row justify-between items-center">
-                        <View className="flex-row items-center gap-2">
-                          <View className="bg-primary/20 rounded-full p-1.5">
-                            <Utensils size={11} color="#13ec5b" />
-                          </View>
-                          <Text className="text-white font-bold text-sm">{combo.combo_name}</Text>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 12, borderBottomWidth: 1, borderBottomColor: '#333' }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                          <Utensils size={12} color="#FFF" />
+                          <Text style={{ fontFamily: mono, fontSize: 12, fontWeight: '700', color: '#FFF' }}>{combo.combo_name}</Text>
                         </View>
-                        <View className="bg-primary/20 rounded-full px-3 py-1">
-                          <Text className="text-primary font-extrabold text-sm">${combo.combo_total}</Text>
-                        </View>
+                        <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '900', color: '#FFF' }}>${combo.combo_total}</Text>
                       </View>
                       {/* Items */}
-                      <View className="bg-black/20 px-4 py-2.5">
+                      <View style={{ padding: 12 }}>
                         {combo.items.filter(i => !i.is_extra).map((item, ii) => (
-                          <View key={ii} className="flex-row justify-between items-center py-1.5 border-b border-white/5">
-                            <View className="flex-row items-center gap-2 flex-1">
-                              <View className="w-1 h-1 rounded-full bg-primary/50" />
-                              <Text className="text-white/80 text-xs flex-1" numberOfLines={1}>{item.dish}</Text>
-                            </View>
-                            <Text className="text-text-muted text-xs ml-2 font-medium">${item.price}</Text>
+                          <View key={ii} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 3, borderBottomWidth: 1, borderBottomColor: '#1a1a1a' }}>
+                            <Text style={{ fontFamily: mono, fontSize: 10, color: '#AAA', flex: 1 }} numberOfLines={1}>· {item.dish}</Text>
+                            <Text style={{ fontFamily: mono, fontSize: 10, color: '#666', marginLeft: 8 }}>${item.price}</Text>
                           </View>
                         ))}
                         {combo.items.some(i => i.is_extra) && (
-                          <View className="mt-2 pt-2 border-t border-amber-500/20">
-                            <Text className="text-amber-400 text-[10px] font-bold mb-1" style={{ letterSpacing: 0.8 }}>⊕ OPTIONAL ADD-ON</Text>
+                          <View style={{ marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#333' }}>
+                            <Text style={{ fontFamily: mono, fontSize: 9, color: '#999', letterSpacing: 1, marginBottom: 4 }}>⊕ ADD-ONS</Text>
                             {combo.items.filter(i => i.is_extra).map((item, ii) => (
-                              <View key={ii} className="flex-row justify-between items-center py-1">
-                                <View className="flex-row items-center gap-2 flex-1">
-                                  <View className="w-1 h-1 rounded-full bg-amber-400/50" />
-                                  <Text className="text-amber-400/80 text-xs flex-1" numberOfLines={1}>{item.dish}</Text>
-                                </View>
-                                <Text className="text-amber-400 text-xs font-bold ml-2">+${item.price}</Text>
+                              <View key={ii} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 2 }}>
+                                <Text style={{ fontFamily: mono, fontSize: 10, color: '#999', flex: 1 }} numberOfLines={1}>⊕ {item.dish}</Text>
+                                <Text style={{ fontFamily: mono, fontSize: 10, color: '#999', fontWeight: '700' }}>+${item.price}</Text>
                               </View>
                             ))}
                           </View>
@@ -582,52 +585,37 @@ export default function InteractiveMapScreen() {
 
       {/* Bottom Sheet — Date Ideas */}
       {showDateSheet && (
-        <View className="absolute bottom-0 left-0 right-0 rounded-t-3xl overflow-hidden" style={{ zIndex: 30, maxHeight: '78%' }}>
-          {/* Accent line */}
-          <View className="h-[2px] bg-pink-500" />
-          <View className="bg-surface-dark">
+        <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, zIndex: 30, maxHeight: '78%', borderTopWidth: 1, borderTopColor: '#FFF' }}>
+          <View style={{ backgroundColor: '#000' }}>
             {/* Handle */}
-            <View className="items-center pt-3 pb-2">
-              <View className="w-12 h-1 bg-pink-500/30 rounded-full" />
+            <View style={{ alignItems: 'center', paddingTop: 10, paddingBottom: 6 }}>
+              <View style={{ width: 40, height: 2, backgroundColor: '#FFF' }} />
             </View>
 
-            <ScrollView className="px-5 pb-8" contentContainerStyle={{ paddingBottom: 100 }}>
+            <ScrollView style={{ paddingHorizontal: 16 }} contentContainerStyle={{ paddingBottom: 100 }}>
               {/* Header */}
-              <View className="flex-row items-start justify-between mb-4">
-                <View className="flex-1">
-                  <View className="flex-row items-center gap-2.5">
-                    <View className="bg-pink-500/15 rounded-full p-2">
-                      <Heart size={16} color="#ec4899" />
-                    </View>
-                    <View>
-                      <Text className="text-white font-extrabold text-xl" style={{ letterSpacing: -0.5 }}>Date Night</Text>
-                      <Text className="text-pink-300 text-xs font-medium mt-0.5">Planner</Text>
-                    </View>
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 16 }}>
+                <View style={{ flex: 1 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <Heart size={18} color="#FFF" />
+                    <Text style={{ fontFamily: mono, fontSize: 18, fontWeight: '900', color: '#FFF', textTransform: 'uppercase' }}>Date Night</Text>
                   </View>
-                  <View className="flex-row items-center gap-1.5 mt-2.5">
-                    <View className="bg-pink-500/10 rounded-full px-2.5 py-0.5">
-                      <Text className="text-pink-300 text-[11px] font-medium">
-                        {nearbyCount} spot{nearbyCount !== 1 ? 's' : ''} nearby
-                      </Text>
-                    </View>
-                    <View className="bg-white/5 rounded-full px-2.5 py-0.5">
-                      <Text className="text-text-muted text-[11px]">{radiusKm} km radius</Text>
-                    </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
+                    <Text style={{ fontFamily: mono, fontSize: 10, color: '#666' }}>
+                      {nearbyCount} SPOT{nearbyCount !== 1 ? 'S' : ''} · {radiusKm} KM
+                    </Text>
                   </View>
                 </View>
-                <Pressable onPress={closeDateSheet} className="bg-white/5 rounded-full p-2 mt-0.5">
-                  <X size={16} color="#92c9a4" />
+                <Pressable onPress={closeDateSheet} style={{ borderWidth: 1, borderColor: '#FFF', padding: 6 }}>
+                  <X size={14} color="#FFF" />
                 </Pressable>
               </View>
 
               {/* Budget & People & Stops Controls */}
-              <View className="bg-background-dark/60 rounded-2xl p-4 mb-4 border border-white/5">
-                <View className="flex-row justify-between items-end mb-3">
-                  <Text className="text-text-muted text-[10px] font-bold" style={{ letterSpacing: 1.5 }}>DATE BUDGET</Text>
-                  <View className="flex-row items-baseline">
-                    <Text className="text-pink-400/60 text-lg font-medium">$</Text>
-                    <Text className="text-pink-400 font-extrabold text-3xl" style={{ letterSpacing: -1 }}>{dateBudget}</Text>
-                  </View>
+              <View style={{ borderWidth: 1, borderColor: '#333', padding: 16, marginBottom: 16 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 8 }}>
+                  <Text style={{ fontFamily: mono, fontSize: 10, color: '#666', letterSpacing: 2 }}>DATE BUDGET</Text>
+                  <Text style={{ fontFamily: mono, fontSize: 28, fontWeight: '900', color: '#FFF' }}>${dateBudget}</Text>
                 </View>
                 <Slider
                   minimumValue={10}
@@ -635,24 +623,28 @@ export default function InteractiveMapScreen() {
                   step={5}
                   value={dateBudget}
                   onValueChange={setDateBudget}
-                  minimumTrackTintColor="#ec4899"
-                  maximumTrackTintColor="#1a2f23"
-                  thumbTintColor="#ec4899"
+                  minimumTrackTintColor="#FFFFFF"
+                  maximumTrackTintColor="#333"
+                  thumbTintColor="#FFFFFF"
                   style={{ width: '100%', height: 36 }}
                 />
 
                 {/* People toggle */}
-                <View className="flex-row items-center justify-between mt-4">
-                  <Text className="text-text-muted text-[10px] font-bold" style={{ letterSpacing: 1.5 }}>DINING AS</Text>
-                  <View className="flex-row gap-1.5">
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12 }}>
+                  <Text style={{ fontFamily: mono, fontSize: 10, color: '#666', letterSpacing: 2 }}>DINING AS</Text>
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
                     {[1, 2, 3].map(n => (
                       <Pressable
                         key={n}
                         onPress={() => setDatePeople(n)}
-                        className={`px-4 py-1.5 rounded-full ${datePeople === n ? 'bg-pink-600' : 'bg-white/5 border border-white/10'}`}
+                        style={{
+                          paddingHorizontal: 14, paddingVertical: 6,
+                          borderWidth: 1, borderColor: '#FFF',
+                          backgroundColor: datePeople === n ? '#FFF' : '#000',
+                        }}
                       >
-                        <Text className={`text-xs font-bold ${datePeople === n ? 'text-white' : 'text-text-muted'}`}>
-                          {n === 1 ? 'Solo' : n === 2 ? 'Couple' : 'Group'}
+                        <Text style={{ fontFamily: mono, fontSize: 10, fontWeight: '700', color: datePeople === n ? '#000' : '#FFF' }}>
+                          {n === 1 ? 'SOLO' : n === 2 ? 'DUO' : 'CREW'}
                         </Text>
                       </Pressable>
                     ))}
@@ -660,16 +652,20 @@ export default function InteractiveMapScreen() {
                 </View>
 
                 {/* Stops picker */}
-                <View className="flex-row items-center justify-between mt-3">
-                  <Text className="text-text-muted text-[10px] font-bold" style={{ letterSpacing: 1.5 }}>STOPS</Text>
-                  <View className="flex-row gap-1.5">
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 }}>
+                  <Text style={{ fontFamily: mono, fontSize: 10, color: '#666', letterSpacing: 2 }}>STOPS</Text>
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
                     {[1, 2, 3, 4].map(n => (
                       <Pressable
                         key={n}
                         onPress={() => setDateStops(n)}
-                        className={`w-9 h-9 rounded-full items-center justify-center ${dateStops === n ? 'bg-pink-600' : 'bg-white/5 border border-white/10'}`}
+                        style={{
+                          width: 36, height: 36, alignItems: 'center', justifyContent: 'center',
+                          borderWidth: 1, borderColor: '#FFF',
+                          backgroundColor: dateStops === n ? '#FFF' : '#000',
+                        }}
                       >
-                        <Text className={`text-xs font-bold ${dateStops === n ? 'text-white' : 'text-text-muted'}`}>
+                        <Text style={{ fontFamily: mono, fontSize: 11, fontWeight: '900', color: dateStops === n ? '#000' : '#FFF' }}>
                           {n}
                         </Text>
                       </Pressable>
@@ -682,30 +678,29 @@ export default function InteractiveMapScreen() {
               {dateState !== 'loading' && (
                 <Pressable
                   onPress={fetchDateIdeas}
-                  className="bg-pink-600 rounded-2xl py-3.5 items-center mb-4 flex-row justify-center gap-2"
-                  style={{ shadowColor: '#ec4899', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.25, shadowRadius: 8, elevation: 6 }}
+                  style={{ backgroundColor: '#FFF', paddingVertical: 14, alignItems: 'center', marginBottom: 16, flexDirection: 'row', justifyContent: 'center', gap: 8, borderWidth: 1, borderColor: '#FFF' }}
                 >
-                  <Sparkles size={15} color="#ffffff" />
-                  <Text className="text-white font-extrabold text-sm" style={{ letterSpacing: 0.3 }}>
-                    {dateState === 'ready' ? 'REGENERATE IDEAS' : 'GENERATE DATE IDEAS'}
+                  <Sparkles size={14} color="#000" />
+                  <Text style={{ fontFamily: mono, fontSize: 11, fontWeight: '900', color: '#000', letterSpacing: 2 }}>
+                    {dateState === 'ready' ? 'REGENERATE' : 'GENERATE IDEAS'}
                   </Text>
                 </Pressable>
               )}
 
               {/* Loading */}
               {dateState === 'loading' && (
-                <View className="items-center py-8 mb-4">
-                  <ActivityIndicator size="large" color="#ec4899" />
-                  <Text className="text-text-muted text-sm mt-3 font-medium">Curating your perfect date…</Text>
+                <View style={{ alignItems: 'center', paddingVertical: 32, marginBottom: 16 }}>
+                  <ActivityIndicator size="large" color="#FFFFFF" />
+                  <Text style={{ fontFamily: mono, fontSize: 11, color: '#666', marginTop: 12, letterSpacing: 2 }}>CURATING DATE...</Text>
                 </View>
               )}
 
               {/* Error */}
               {dateState === 'error' && (
-                <View className="bg-red-500/10 rounded-2xl p-4 mb-4 items-center border border-red-500/20">
-                  <Text className="text-red-400 text-sm text-center">{dateError}</Text>
-                  <Pressable onPress={fetchDateIdeas} className="bg-pink-600 rounded-xl px-5 py-2 mt-3">
-                    <Text className="text-white font-bold text-xs">Retry</Text>
+                <View style={{ borderWidth: 1, borderColor: '#FFF', padding: 16, marginBottom: 16, alignItems: 'center' }}>
+                  <Text style={{ fontFamily: mono, fontSize: 11, color: '#FFF', textAlign: 'center' }}>{dateError}</Text>
+                  <Pressable onPress={fetchDateIdeas} style={{ borderWidth: 1, borderColor: '#FFF', backgroundColor: '#FFF', paddingHorizontal: 20, paddingVertical: 8, marginTop: 10 }}>
+                    <Text style={{ fontFamily: mono, fontSize: 10, fontWeight: '900', color: '#000' }}>RETRY</Text>
                   </Pressable>
                 </View>
               )}
@@ -714,76 +709,66 @@ export default function InteractiveMapScreen() {
               {dateState === 'ready' && dateIdeas.length > 0 && (
                 <View>
                   {dateIdeas.map((idea, di) => (
-                    <View key={di} className="mb-5 rounded-2xl overflow-hidden border border-white/5">
+                    <View key={di} style={{ marginBottom: 20, borderWidth: 1, borderColor: '#FFF', shadowColor: '#FFF', shadowOffset: { width: 4, height: 4 }, shadowOpacity: 1, shadowRadius: 0, elevation: 4 }}>
                       {/* Idea header */}
-                      <View className="bg-pink-600/8 px-4 py-3">
-                        <View className="flex-row justify-between items-start">
-                          <View className="flex-1 mr-2">
-                            <Text className="text-white font-extrabold text-base" style={{ letterSpacing: -0.3 }}>{idea.idea_title}</Text>
-                            <Text className="text-pink-300/70 text-xs mt-0.5" style={{ fontStyle: 'italic' }}>{idea.tagline}</Text>
+                      <View style={{ padding: 12, borderBottomWidth: 1, borderBottomColor: '#333' }}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                          <View style={{ flex: 1, marginRight: 8 }}>
+                            <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '900', color: '#FFF', textTransform: 'uppercase' }}>{idea.idea_title}</Text>
+                            <Text style={{ fontFamily: mono, fontSize: 10, color: '#666', fontStyle: 'italic', marginTop: 2 }}>{idea.tagline}</Text>
                           </View>
-                          <View className="flex-row items-center gap-1.5">
-                            <View className="bg-pink-500/15 rounded-full px-2.5 py-1">
-                              <Text className="text-pink-400 font-bold text-[10px]" style={{ letterSpacing: 0.5 }}>{idea.vibe?.toUpperCase()}</Text>
-                            </View>
-                            <View className="bg-pink-500/15 rounded-full px-2.5 py-1">
-                              <Text className="text-pink-400 font-extrabold text-xs">${idea.total_estimated_spend}</Text>
-                            </View>
+                          <View style={{ flexDirection: 'row', gap: 6 }}>
+                            <Text style={{ fontFamily: mono, fontSize: 9, color: '#FFF', borderWidth: 1, borderColor: '#FFF', paddingHorizontal: 6, paddingVertical: 2, letterSpacing: 1 }}>
+                              {idea.vibe?.toUpperCase()}
+                            </Text>
+                            <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '900', color: '#FFF' }}>${idea.total_estimated_spend}</Text>
                           </View>
                         </View>
                       </View>
 
                       {/* Stops */}
-                      <View className="bg-black/20 px-4 py-3">
+                      <View style={{ padding: 12 }}>
                         {idea.stops.map((stop, si) => (
-                          <View key={si} className="flex-row mb-4">
+                          <View key={si} style={{ flexDirection: 'row', marginBottom: 16 }}>
                             {/* Timeline rail */}
-                            <View className="items-center mr-3" style={{ width: 24 }}>
-                              <View className="bg-pink-600 rounded-full w-6 h-6 items-center justify-center">
-                                <Text className="text-white text-[10px] font-extrabold">{si + 1}</Text>
+                            <View style={{ alignItems: 'center', marginRight: 12, width: 28 }}>
+                              <View style={{ width: 28, height: 28, backgroundColor: '#FFF', alignItems: 'center', justifyContent: 'center' }}>
+                                <Text style={{ fontFamily: mono, fontSize: 11, fontWeight: '900', color: '#000' }}>{si + 1}</Text>
                               </View>
                               {si < idea.stops.length - 1 && (
-                                <View className="w-[2px] flex-1 bg-pink-600/20 mt-1" />
+                                <View style={{ width: 1, flex: 1, backgroundColor: '#333', marginTop: 4 }} />
                               )}
                             </View>
 
                             {/* Stop content */}
-                            <View className="flex-1 pb-2">
-                              <View className="flex-row items-center justify-between mb-1">
-                                <Text className="text-white font-bold text-sm">{stop.venue}</Text>
-                                <View className="bg-white/5 rounded-full px-2 py-0.5">
-                                  <Text className="text-text-muted text-[10px] font-medium">${stop.estimated_cost_usd}</Text>
-                                </View>
+                            <View style={{ flex: 1, paddingBottom: 4 }}>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+                                <Text style={{ fontFamily: mono, fontSize: 12, fontWeight: '700', color: '#FFF', textTransform: 'uppercase' }}>{stop.venue}</Text>
+                                <Text style={{ fontFamily: mono, fontSize: 10, color: '#FFF', fontWeight: '700' }}>${stop.estimated_cost_usd}</Text>
                               </View>
-                              <Text className="text-text-muted text-xs mb-2">{stop.activity}</Text>
+                              <Text style={{ fontFamily: mono, fontSize: 10, color: '#666', marginBottom: 8 }}>{stop.activity}</Text>
 
-                              {/* Meal options for this stop */}
+                              {/* Meal options */}
                               {stop.meal_options && stop.meal_options.length > 0 && (
-                                <View className="gap-1.5">
+                                <View style={{ gap: 6 }}>
                                   {stop.meal_options.map((mo, mi) => (
-                                    <View key={mi} className="bg-white/5 rounded-xl px-3 py-2.5 border border-white/5">
-                                      <View className="flex-row justify-between items-center mb-1.5">
-                                        <Text className="text-white text-xs font-bold">{mo.combo_name}</Text>
-                                        <Text className="text-pink-400 text-xs font-extrabold">${mo.combo_total}</Text>
+                                    <View key={mi} style={{ borderWidth: 1, borderColor: '#333', padding: 10 }}>
+                                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
+                                        <Text style={{ fontFamily: mono, fontSize: 10, color: '#FFF', fontWeight: '700' }}>{mo.combo_name}</Text>
+                                        <Text style={{ fontFamily: mono, fontSize: 10, color: '#FFF', fontWeight: '900' }}>${mo.combo_total}</Text>
                                       </View>
                                       {mo.items.filter(i => !i.is_extra).map((item, ii) => (
-                                        <View key={ii} className="flex-row justify-between py-0.5">
-                                          <View className="flex-row items-center gap-1.5 flex-1">
-                                            <View className="w-1 h-1 rounded-full bg-pink-400/40" />
-                                            <Text className="text-white/70 text-[11px] flex-1" numberOfLines={1}>{item.dish}</Text>
-                                          </View>
-                                          <Text className="text-text-muted text-[11px] ml-1 font-medium">${item.price}</Text>
+                                        <View key={ii} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 1 }}>
+                                          <Text style={{ fontFamily: mono, fontSize: 9, color: '#AAA', flex: 1 }} numberOfLines={1}>· {item.dish}</Text>
+                                          <Text style={{ fontFamily: mono, fontSize: 9, color: '#666' }}>${item.price}</Text>
                                         </View>
                                       ))}
                                       {mo.items.some(i => i.is_extra) && (
-                                        <View className="mt-1.5 pt-1.5 border-t border-amber-500/20">
+                                        <View style={{ marginTop: 4, paddingTop: 4, borderTopWidth: 1, borderTopColor: '#333' }}>
                                           {mo.items.filter(i => i.is_extra).map((item, ii) => (
-                                            <View key={ii} className="flex-row justify-between py-0.5">
-                                              <View className="flex-row items-center gap-1.5 flex-1">
-                                                <View className="w-1 h-1 rounded-full bg-amber-400/50" />
-                                                <Text className="text-amber-400/80 text-[11px] flex-1" numberOfLines={1}>{item.dish}</Text>
-                                              </View>
-                                              <Text className="text-amber-400 text-[11px] font-bold ml-1">+${item.price}</Text>
+                                            <View key={ii} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 1 }}>
+                                              <Text style={{ fontFamily: mono, fontSize: 9, color: '#999', flex: 1 }} numberOfLines={1}>⊕ {item.dish}</Text>
+                                              <Text style={{ fontFamily: mono, fontSize: 9, color: '#999', fontWeight: '700' }}>+${item.price}</Text>
                                             </View>
                                           ))}
                                         </View>
@@ -799,9 +784,9 @@ export default function InteractiveMapScreen() {
 
                       {/* Pro tip */}
                       {idea.pro_tip && (
-                        <View className="mx-4 mb-3 flex-row items-start gap-2 bg-pink-500/8 rounded-xl px-3 py-2.5 border-l-2 border-pink-500/40">
-                          <Text className="text-sm">💡</Text>
-                          <Text className="text-pink-300/80 text-xs flex-1 font-medium">{idea.pro_tip}</Text>
+                        <View style={{ marginHorizontal: 12, marginBottom: 12, borderWidth: 1, borderColor: '#333', padding: 10 }}>
+                          <Text style={{ fontFamily: mono, fontSize: 9, color: '#666', letterSpacing: 1, marginBottom: 4 }}>// PRO TIP</Text>
+                          <Text style={{ fontFamily: mono, fontSize: 10, color: '#999' }}>{idea.pro_tip}</Text>
                         </View>
                       )}
                     </View>

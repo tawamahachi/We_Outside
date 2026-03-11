@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { View, Text, ScrollView, Pressable, ActivityIndicator, Dimensions } from 'react-native';
+import { View, Text, ScrollView, Pressable, ActivityIndicator, Platform } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import {
   ArrowLeft, Sparkles, RefreshCw, Clock, MapPin,
@@ -11,8 +11,7 @@ import {
   type ItineraryItem,
 } from '@/lib/ai-planner';
 
-const OPTION_COLORS = ['#13ec5b', '#3b82f6', '#f59e0b'];
-const SCREEN_WIDTH = Dimensions.get('window').width;
+const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
 
 export default function PlanScreen() {
   const router = useRouter();
@@ -50,15 +49,14 @@ export default function PlanScreen() {
   // ─── Generating ──────────────────────────────────────────────
   if (state === 'generating') {
     return (
-      <View className="flex-1 bg-background-dark items-center justify-center px-8">
-        <View className="bg-surface-dark rounded-3xl p-8 items-center border border-white/5 w-full">
-          <View className="bg-primary/20 rounded-full p-4 mb-4">
-            <Sparkles size={32} color="#13ec5b" />
-          </View>
-          <ActivityIndicator size="large" color="#13ec5b" style={{ marginBottom: 16 }} />
-          <Text className="text-white font-bold text-lg mb-2">Crafting 3 options...</Text>
-          <Text className="text-text-muted text-sm text-center">
-            Our menu designer is pairing the best combos for your ${budget} budget.
+      <View style={{ flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 }}>
+        <View style={{ borderWidth: 1, borderColor: '#FFF', padding: 32, alignItems: 'center', width: '100%', backgroundColor: '#000' }}>
+          <ActivityIndicator size="large" color="#FFFFFF" style={{ marginBottom: 20 }} />
+          <Text style={{ fontFamily: mono, fontSize: 18, color: '#FFF', textTransform: 'uppercase', letterSpacing: 4, textAlign: 'center' }}>
+            GENERATING...
+          </Text>
+          <Text style={{ fontFamily: mono, fontSize: 11, color: '#666', marginTop: 8, textAlign: 'center' }}>
+            Crafting 3 routes for ${budget} budget
           </Text>
         </View>
       </View>
@@ -68,17 +66,20 @@ export default function PlanScreen() {
   // ─── Error ───────────────────────────────────────────────────
   if (state === 'error') {
     return (
-      <View className="flex-1 bg-background-dark items-center justify-center px-8">
-        <View className="bg-surface-dark rounded-3xl p-8 items-center border border-white/5 w-full">
-          <Utensils size={32} color="#f97316" />
-          <Text className="text-white font-bold text-lg mt-3 mb-2">Oops!</Text>
-          <Text className="text-text-muted text-sm text-center mb-4">{error}</Text>
-          <Pressable onPress={generate} className="bg-primary rounded-2xl px-6 py-3 flex-row items-center gap-2">
-            <RefreshCw size={16} color="#112217" />
-            <Text className="text-background-dark font-bold">Try Again</Text>
+      <View style={{ flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 }}>
+        <View style={{ borderWidth: 1, borderColor: '#FFF', padding: 32, alignItems: 'center', width: '100%', backgroundColor: '#000' }}>
+          <Text style={{ fontFamily: mono, fontSize: 18, color: '#FFF', textTransform: 'uppercase', letterSpacing: 2 }}>ERROR_</Text>
+          <Text style={{ fontFamily: mono, fontSize: 12, color: '#666', marginTop: 8, textAlign: 'center' }}>{error}</Text>
+          <Pressable
+            onPress={generate}
+            style={{ borderWidth: 1, borderColor: '#FFF', paddingHorizontal: 24, paddingVertical: 10, marginTop: 16, backgroundColor: '#FFF' }}
+          >
+            <Text style={{ fontFamily: mono, fontSize: 12, color: '#000', fontWeight: '700', textTransform: 'uppercase', letterSpacing: 2 }}>
+              RETRY
+            </Text>
           </Pressable>
-          <Pressable onPress={() => router.back()} className="mt-3 py-2">
-            <Text className="text-text-muted text-sm">Go Back</Text>
+          <Pressable onPress={() => router.back()} style={{ marginTop: 12 }}>
+            <Text style={{ fontFamily: mono, fontSize: 11, color: '#666' }}>[ GO BACK ]</Text>
           </Pressable>
         </View>
       </View>
@@ -88,228 +89,258 @@ export default function PlanScreen() {
   // ─── Picking from 3 options ─────────────────────────────────
   if (state === 'picking') {
     return (
-      <ScrollView className="flex-1 bg-background-dark" contentContainerStyle={{ paddingBottom: 120 }}>
-        {/* Header */}
-        <View className="px-5 pt-14 pb-2 flex-row items-center gap-3">
-          <Pressable onPress={() => router.back()} className="bg-surface-dark rounded-full p-2">
-            <ArrowLeft size={22} color="#ffffff" />
-          </Pressable>
-          <View className="flex-1">
-            <Text className="text-lg font-bold text-white">Pick Your Plan</Text>
-            <Text className="text-xs text-text-muted">${budget} · {people === 1 ? '1 person' : `${people} people`} · {stops} {stops === 1 ? 'spot' : 'spots'}</Text>
+      <View style={{ flex: 1, backgroundColor: '#000' }}>
+        <ScrollView contentContainerStyle={{ paddingBottom: 120 }}>
+          {/* Header */}
+          <View style={{ paddingHorizontal: 16, paddingTop: 56, paddingBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <Pressable onPress={() => router.back()} style={{ borderWidth: 1, borderColor: '#FFF', padding: 8 }}>
+              <ArrowLeft size={20} color="#FFF" />
+            </Pressable>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontFamily: mono, fontSize: 18, fontWeight: '900', color: '#FFF', textTransform: 'uppercase' }}>
+                SELECT ROUTE
+              </Text>
+              <Text style={{ fontFamily: mono, fontSize: 10, color: '#666' }}>
+                ${budget} · {people === 1 ? '1 PLAYER' : `${people} PLAYERS`} · {stops} STOPS
+              </Text>
+            </View>
+            <Pressable onPress={generate} style={{ borderWidth: 1, borderColor: '#FFF', padding: 8 }}>
+              <RefreshCw size={16} color="#FFF" />
+            </Pressable>
           </View>
-          <Pressable onPress={generate} className="bg-surface-dark rounded-full p-2">
-            <RefreshCw size={18} color="#13ec5b" />
-          </Pressable>
-        </View>
 
-        <Text className="text-text-muted text-xs text-center px-5 mt-2 mb-4">
-          Tap an option to see the full itinerary
-        </Text>
+          <View style={{ height: 1, backgroundColor: '#FFF', marginHorizontal: 16, marginBottom: 16 }} />
 
-        {/* Option Cards */}
-        {plans.map((plan, idx) => {
-          const accent = OPTION_COLORS[idx % OPTION_COLORS.length];
-          return (
+          {/* Option Cards */}
+          {plans.map((plan, idx) => (
             <Pressable
               key={idx}
               onPress={() => { setSelectedIdx(idx); setState('viewing'); }}
-              className="mx-5 mb-4"
+              style={{ marginHorizontal: 16, marginBottom: 16 }}
             >
-              <View
-                className="bg-surface-dark rounded-2xl p-5 border"
-                style={{ borderColor: accent + '40' }}
-              >
-                {/* Option badge */}
-                <View className="flex-row items-center justify-between mb-3">
-                  <View className="flex-row items-center gap-2">
-                    <View
-                      style={{ backgroundColor: accent, width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' }}
-                    >
-                      <Text style={{ color: '#112217', fontWeight: '800', fontSize: 13 }}>{String.fromCharCode(65 + idx)}</Text>
+              <View style={{
+                borderWidth: 1,
+                borderColor: '#FFF',
+                backgroundColor: '#000',
+                shadowColor: '#FFF',
+                shadowOffset: { width: 4, height: 4 },
+                shadowOpacity: 1,
+                shadowRadius: 0,
+                elevation: 4,
+              }}>
+                {/* Option header */}
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, borderBottomWidth: 1, borderBottomColor: '#333' }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                    <View style={{ width: 32, height: 32, backgroundColor: '#FFF', alignItems: 'center', justifyContent: 'center' }}>
+                      <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '900', color: '#000' }}>
+                        {String.fromCharCode(65 + idx)}
+                      </Text>
                     </View>
-                    <Text className="text-white font-bold text-base" numberOfLines={1}>{plan.plan_title}</Text>
+                    <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '700', color: '#FFF', textTransform: 'uppercase' }} numberOfLines={1}>
+                      {plan.plan_title}
+                    </Text>
                   </View>
-                  <ChevronRight size={18} color={accent} />
+                  <Text style={{ fontFamily: mono, fontSize: 10, color: '#666' }}>▸</Text>
                 </View>
 
                 {/* Tagline */}
-                <Text style={{ color: accent }} className="text-sm font-medium mb-3">{plan.tagline}</Text>
+                <View style={{ paddingHorizontal: 16, paddingTop: 8 }}>
+                  <Text style={{ fontFamily: mono, fontSize: 11, color: '#999', fontStyle: 'italic' }}>{plan.tagline}</Text>
+                </View>
 
-                {/* Quick venue list */}
-                {plan.itinerary.map((item, i) => (
-                  <View key={i} className="flex-row items-center gap-2 mb-1.5">
-                    <MapPin size={12} color="#92c9a4" />
-                    <Text className="text-text-muted text-xs flex-1" numberOfLines={1}>{item.location}</Text>
-                    <Text className="text-primary text-xs font-bold">${item.estimated_cost_usd}</Text>
-                  </View>
-                ))}
+                {/* Venues */}
+                <View style={{ padding: 16, gap: 6 }}>
+                  {plan.itinerary.map((item, i) => (
+                    <View key={i} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Text style={{ fontFamily: mono, fontSize: 11, color: '#AAA', flex: 1 }} numberOfLines={1}>
+                        {i + 1}. {item.location}
+                      </Text>
+                      <Text style={{ fontFamily: mono, fontSize: 11, color: '#FFF', fontWeight: '700' }}>
+                        ${item.estimated_cost_usd}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
 
                 {/* Total */}
-                <View className="flex-row items-center justify-between mt-3 pt-3 border-t border-white/5">
-                  <Text className="text-text-muted text-xs">Total</Text>
-                  <Text className="text-primary font-bold text-lg">${plan.total_estimated_spend}</Text>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: '#333' }}>
+                  <Text style={{ fontFamily: mono, fontSize: 10, color: '#666', textTransform: 'uppercase', letterSpacing: 2 }}>TOTAL</Text>
+                  <Text style={{ fontFamily: mono, fontSize: 20, fontWeight: '900', color: '#FFF' }}>
+                    ${plan.total_estimated_spend}
+                  </Text>
                 </View>
               </View>
             </Pressable>
-          );
-        })}
-      </ScrollView>
+          ))}
+        </ScrollView>
+      </View>
     );
   }
 
-  // ─── Viewing selected plan ──────────────────────────────────
+  // ─── Viewing selected plan (Retro Itinerary) ───────────────
   const plan = plans[selectedIdx!];
   if (!plan) return null;
 
-  const overBudget = plan.total_estimated_spend > budget;
-  const accent = OPTION_COLORS[selectedIdx! % OPTION_COLORS.length];
-
   return (
-    <ScrollView className="flex-1 bg-background-dark" contentContainerStyle={{ paddingBottom: 120 }}>
-      {/* Header */}
-      <View className="px-5 pt-14 pb-2 flex-row items-center gap-3">
-        <Pressable onPress={() => setState('picking')} className="bg-surface-dark rounded-full p-2">
-          <ArrowLeft size={22} color="#ffffff" />
-        </Pressable>
-        <View className="flex-1">
-          <View className="flex-row items-center gap-2">
-            <Sparkles size={16} color={accent} />
-            <Text className="text-lg font-bold text-white" numberOfLines={1}>
-              {plan.plan_title}
-            </Text>
-          </View>
-          <Text className="text-xs text-text-muted">{plan.tagline}</Text>
+    <View style={{ flex: 1, backgroundColor: '#000' }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: 120 }}>
+        {/* Header */}
+        <View style={{ paddingTop: 48, paddingBottom: 12, alignItems: 'center' }}>
+          <Text style={{ fontFamily: mono, fontSize: 22, fontWeight: '900', color: '#FFF', letterSpacing: -1, textTransform: 'uppercase' }}>
+            WE OUTSIDE
+          </Text>
+          <View style={{ height: 1, width: '100%', backgroundColor: '#FFF', marginVertical: 12 }} />
+          <Text style={{ fontFamily: mono, fontSize: 10, color: 'rgba(255,255,255,0.5)', letterSpacing: 4 }}>
+            PLAN GENERATED SUCCESSFULLY_
+          </Text>
         </View>
-        <Pressable onPress={() => setState('picking')} className="bg-surface-dark rounded-full p-2">
-          <Text className="text-primary text-xs font-bold">All 3</Text>
-        </Pressable>
-      </View>
 
-      {/* Budget Bar */}
-      <View className="mx-5 mt-3 mb-5 bg-surface-dark rounded-2xl p-4 border border-white/5">
-        <View className="flex-row justify-between items-center mb-1">
-          <Text className="text-text-muted text-sm font-medium">Total Spend</Text>
-          <View className="flex-row items-baseline gap-1">
-            <Text className={`text-2xl font-bold ${overBudget ? 'text-red-400' : 'text-primary'}`}>
-              ${plan.total_estimated_spend}
+        {/* Route Title */}
+        <View style={{ paddingHorizontal: 16, marginBottom: 24 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '700', color: '#FFF', borderBottomWidth: 1, borderBottomColor: '#FFF', paddingBottom: 4 }}>
+              CURATED ROUTE v1.0
             </Text>
-            <Text className="text-text-muted text-xs">/ ${budget}</Text>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Pressable onPress={() => setState('picking')} style={{ borderWidth: 1, borderColor: '#FFF', padding: 6 }}>
+                <ArrowLeft size={14} color="#FFF" />
+              </Pressable>
+              <Pressable onPress={generate} style={{ borderWidth: 1, borderColor: '#FFF', padding: 6 }}>
+                <RefreshCw size={14} color="#FFF" />
+              </Pressable>
+            </View>
           </View>
         </View>
-        <View className="h-2.5 bg-black/40 rounded-full overflow-hidden mt-2">
-          <View
-            className="h-full rounded-full"
-            style={{
-              width: `${Math.min((plan.total_estimated_spend / budget) * 100, 100)}%`,
-              backgroundColor: overBudget ? '#f87171' : accent,
-            }}
-          />
-        </View>
-        <Text className="text-[10px] text-text-muted mt-1.5">
-          All costs for {people === 1 ? '1 person' : `${people} people`} incl. tips & transport
-        </Text>
-      </View>
 
-      {/* Itinerary Timeline */}
-      <View className="px-5">
-        <Text className="text-lg font-bold text-white mb-4">Your Itinerary</Text>
-
-        {plan.itinerary.map((item, idx) => {
-          const isLast = idx === plan.itinerary.length - 1;
-          const colors = ['#13ec5b', '#3b82f6', '#fcd116', '#f97316', '#a78bfa'];
-          const dotColor = colors[idx % colors.length];
-
-          return (
-            <View key={idx} className="flex-row items-start gap-4">
-              {/* Timeline dot + connector */}
-              <View className="items-center" style={{ width: 40 }}>
-                <View
-                  style={{
-                    backgroundColor: dotColor,
-                    width: 40, height: 40, borderRadius: 20,
-                    alignItems: 'center', justifyContent: 'center',
-                  }}
-                >
-                  <Clock size={18} color="#112217" />
-                </View>
-                {!isLast && (
-                  <View style={{ width: 2, flex: 1, minHeight: 24, backgroundColor: '#1a2f23', marginTop: 4 }} />
-                )}
+        {/* Itinerary Steps */}
+        <View style={{ paddingHorizontal: 16, gap: 32 }}>
+          {/* Connecting line is achieved via step layout */}
+          {plan.itinerary.map((item, idx) => (
+            <View key={idx} style={{ flexDirection: 'row', gap: 16, alignItems: 'flex-start' }}>
+              {/* Step circle */}
+              <View style={{
+                width: 40,
+                height: 40,
+                backgroundColor: '#FFF',
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderWidth: 2,
+                borderColor: '#FFF',
+              }}>
+                <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '900', color: '#000' }}>{idx + 1}</Text>
               </View>
 
               {/* Content card */}
-              <View className="flex-1 pb-6">
-                {/* Time badge */}
-                <View
-                  className="self-start px-3 py-1 rounded-full mb-2"
-                  style={{ backgroundColor: dotColor + '22' }}
-                >
-                  <Text style={{ color: dotColor, fontSize: 12, fontWeight: '700' }}>
-                    {item.time}
+              <View style={{
+                flex: 1,
+                borderWidth: 1,
+                borderColor: '#FFF',
+                backgroundColor: '#000',
+                shadowColor: '#FFF',
+                shadowOffset: { width: 4, height: 4 },
+                shadowOpacity: 1,
+                shadowRadius: 0,
+                elevation: 4,
+                padding: 16,
+              }}>
+                <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '900', color: '#FFF', textTransform: 'uppercase', marginBottom: 6 }}>
+                  {item.location}
+                </Text>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 }}>
+                  <Text style={{ fontFamily: mono, fontSize: 11, color: 'rgba(255,255,255,0.6)' }}>
+                    TIME: {item.time}
+                  </Text>
+                  <Text style={{ fontFamily: mono, fontSize: 11, color: 'rgba(255,255,255,0.6)' }}>
+                    EST: ${item.estimated_cost_usd}
                   </Text>
                 </View>
+                <Text style={{ fontFamily: mono, fontSize: 11, color: 'rgba(255,255,255,0.7)', lineHeight: 18 }}>
+                  {item.activity}
+                </Text>
 
-                <View className="bg-surface-dark rounded-2xl p-4 border border-white/5">
-                  {/* Location */}
-                  <View className="flex-row items-center gap-1.5 mb-2">
-                    <MapPin size={14} color={dotColor} />
-                    <Text style={{ color: dotColor }} className="text-sm font-bold">
-                      {item.location}
-                    </Text>
-                  </View>
-
-                  {/* Activity */}
-                  <Text className="text-white text-sm leading-5 mb-3">
-                    {item.activity}
-                  </Text>
-
-                  {/* Meal Options */}
-                  {item.meal_options && item.meal_options.length > 0 && (
-                    <View className="mb-3">
-                      <Text className="text-xs font-bold text-text-muted uppercase tracking-wider mb-2">Menu Options</Text>
-                      {item.meal_options.map((opt, oi) => (
-                        <View key={oi} className="bg-black/20 rounded-xl p-3 mb-2">
-                          <View className="flex-row justify-between items-center mb-2">
-                            <Text className="text-white text-xs font-bold">{opt.combo_name}</Text>
-                            <Text className="text-primary text-xs font-bold">${opt.combo_total}</Text>
-                          </View>
-                          {opt.items.map((mi, mii) => (
-                            <View key={mii} className={`flex-row justify-between items-center mb-0.5 ${mi.is_extra ? 'mt-0.5 pt-0.5 border-t border-amber-500/20' : ''}`}>
-                              <Text className={`${mi.is_extra ? 'text-amber-400/80' : 'text-text-muted'} text-xs flex-1`} numberOfLines={1}>{mi.is_extra ? '⊕' : '•'} {mi.dish}</Text>
-                              <Text className={`${mi.is_extra ? 'text-amber-400 font-semibold' : 'text-text-muted'} text-xs ml-2`}>{mi.is_extra ? '+' : ''}${mi.price}</Text>
-                            </View>
-                          ))}
+                {/* Meal options */}
+                {item.meal_options && item.meal_options.length > 0 && (
+                  <View style={{ marginTop: 12, borderTopWidth: 1, borderTopColor: '#333', paddingTop: 10 }}>
+                    {item.meal_options.map((opt, oi) => (
+                      <View key={oi} style={{ marginBottom: 8 }}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
+                          <Text style={{ fontFamily: mono, fontSize: 10, color: '#FFF', fontWeight: '700', textTransform: 'uppercase' }}>
+                            {opt.combo_name}
+                          </Text>
+                          <Text style={{ fontFamily: mono, fontSize: 10, color: '#FFF', fontWeight: '700' }}>
+                            ${opt.combo_total}
+                          </Text>
                         </View>
-                      ))}
-                    </View>
-                  )}
-
-                  {/* Cost */}
-                  <View className="flex-row items-center gap-1.5 self-end">
-                    <DollarSign size={13} color="#92c9a4" />
-                    <Text className="text-primary font-bold text-sm">
-                      ${item.estimated_cost_usd}
-                    </Text>
-                    <Text className="text-text-muted text-[10px]">for {people}</Text>
+                        {opt.items.map((mi, mii) => (
+                          <View key={mii} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 1 }}>
+                            <Text style={{ fontFamily: mono, fontSize: 10, color: mi.is_extra ? '#999' : '#777', flex: 1 }} numberOfLines={1}>
+                              {mi.is_extra ? '⊕' : '·'} {mi.dish}
+                            </Text>
+                            <Text style={{ fontFamily: mono, fontSize: 10, color: mi.is_extra ? '#999' : '#777' }}>
+                              {mi.is_extra ? '+' : ''}${mi.price}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                    ))}
                   </View>
-                </View>
+                )}
               </View>
             </View>
-          );
-        })}
-      </View>
-
-      {/* Pro Tip */}
-      {plan.pro_tip && (
-        <View className="mx-5 mt-4 mb-6 bg-surface-dark rounded-2xl p-4 border border-white/5">
-          <View className="flex-row items-center gap-2 mb-2">
-            <Lightbulb size={16} color="#fcd116" />
-            <Text className="text-white font-bold text-sm">Pro Tip</Text>
-          </View>
-          <Text className="text-text-muted text-sm leading-5">{plan.pro_tip}</Text>
+          ))}
         </View>
-      )}
-    </ScrollView>
+
+        {/* Total Trip Damage */}
+        <View style={{ alignItems: 'center', marginTop: 40 }}>
+          <Text style={{ fontFamily: mono, fontSize: 10, color: '#FFF', letterSpacing: 4, textTransform: 'uppercase', marginBottom: 12 }}>
+            Total Trip Damage
+          </Text>
+          <View style={{ borderTopWidth: 1, borderBottomWidth: 1, borderColor: '#FFF', paddingVertical: 8, paddingHorizontal: 32 }}>
+            <Text style={{ fontFamily: mono, fontSize: 48, fontWeight: '900', color: '#FFF' }}>
+              ${plan.total_estimated_spend}
+            </Text>
+          </View>
+        </View>
+
+        {/* Pro Tip */}
+        {plan.pro_tip && (
+          <View style={{ marginHorizontal: 16, marginTop: 24, borderWidth: 1, borderColor: '#333', padding: 16 }}>
+            <Text style={{ fontFamily: mono, fontSize: 10, color: '#666', textTransform: 'uppercase', letterSpacing: 2, marginBottom: 6 }}>
+              // PRO TIP
+            </Text>
+            <Text style={{ fontFamily: mono, fontSize: 11, color: '#999', lineHeight: 18 }}>
+              {plan.pro_tip}
+            </Text>
+          </View>
+        )}
+      </ScrollView>
+
+      {/* Fixed Bottom: Save Plan */}
+      <View style={{
+        position: 'absolute',
+        bottom: 0,
+        left: 0,
+        right: 0,
+        padding: 16,
+        backgroundColor: '#000',
+        borderTopWidth: 1,
+        borderTopColor: '#FFF',
+      }}>
+        <Pressable
+          onPress={() => router.back()}
+          style={{
+            backgroundColor: '#FFF',
+            paddingVertical: 16,
+            alignItems: 'center',
+            borderWidth: 2,
+            borderColor: '#FFF',
+          }}
+        >
+          <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '900', color: '#000', textTransform: 'uppercase', letterSpacing: 4 }}>
+            [ SAVE PLAN ]
+          </Text>
+        </Pressable>
+      </View>
+    </View>
   );
 }

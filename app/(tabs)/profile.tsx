@@ -1,10 +1,12 @@
-import { View, Text, ScrollView, Pressable } from 'react-native';
+import { View, Text, ScrollView, Pressable, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ArrowLeft, Settings, MapPin, Zap, Wallet, TrendingUp, Brain, QrCode, Car, LogIn } from 'lucide-react-native';
+import { Settings, MapPin, Zap, Wallet, TrendingUp, Brain, QrCode, Car, LogIn, LogOut } from 'lucide-react-native';
 import { useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Image } from 'expo-image';
-import Svg, { Polygon, Circle, Line, G } from 'react-native-svg';
+import Svg, { Polygon, Circle, Line, G, Text as SvgText } from 'react-native-svg';
+
+const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
 
 export default function ProfileScreen() {
   const router = useRouter();
@@ -24,151 +26,217 @@ export default function ProfileScreen() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-background-dark" contentContainerStyle={{ paddingBottom: 100 }}>
+    <ScrollView
+      style={{ flex: 1, backgroundColor: '#000' }}
+      contentContainerStyle={{ paddingBottom: 120 }}
+    >
       {/* Header */}
-      <View className="flex-row items-center justify-between px-4 pt-14 pb-4">
-        <Pressable onPress={() => router.back()} className="w-10 h-10 items-center justify-center rounded-full">
-          <ArrowLeft size={24} color="#ffffff" />
-        </Pressable>
-        <Text className="text-white text-lg font-bold flex-1 text-center">My Vibe Profile</Text>
-        <Pressable className="w-10 h-10 items-center justify-center rounded-full">
-          <Settings size={24} color="#ffffff" />
+      <View style={{
+        flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+        paddingHorizontal: 16, paddingTop: 56, paddingBottom: 16,
+        borderBottomWidth: 1, borderBottomColor: '#222',
+      }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontFamily: mono, fontSize: 9, color: '#555', letterSpacing: 3, textTransform: 'uppercase' }}>// user</Text>
+          <Text style={{ fontFamily: mono, fontSize: 20, fontWeight: '900', color: '#FFF', textTransform: 'uppercase', letterSpacing: 3 }}>PROFILE_</Text>
+        </View>
+        <Pressable style={{ width: 36, height: 36, borderWidth: 1, borderColor: '#333', alignItems: 'center', justifyContent: 'center' }}>
+          <Settings size={16} color="#FFF" />
         </Pressable>
       </View>
 
-      <View className="px-4 gap-6">
-        {/* Profile Section */}
-        {user ? (
-          <View className="items-center gap-4">
-            <View className="relative">
-              <Image
-                source={{ uri: user.picture || 'https://picsum.photos/seed/avatar/200/200' }}
-                style={{ width: 112, height: 112, borderRadius: 56 }}
-                contentFit="cover"
-              />
-            </View>
-            <View className="items-center">
-              <Text className="text-2xl font-bold text-white">{user.name || 'Tinashe M.'}</Text>
-              <View className="flex-row items-center gap-2 mt-1">
-                <MapPin size={14} color="#13ec5b" />
-                <Text className="text-sm text-slate-400">Harare, Zimbabwe</Text>
+      <View style={{ paddingHorizontal: 16, paddingTop: 24, gap: 24 }}>
+
+        {/* [01] IDENTITY */}
+        <View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 }}>
+            <Text style={{ fontFamily: mono, fontSize: 10, color: '#555', letterSpacing: 2 }}>[01]</Text>
+            <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '900', color: '#FFF', textTransform: 'uppercase', letterSpacing: 2 }}>IDENTITY</Text>
+            <View style={{ flex: 1, height: 1, backgroundColor: '#222' }} />
+          </View>
+
+          {user ? (
+            <View style={{ borderWidth: 1, borderColor: '#333', padding: 20, shadowColor: '#FFF', shadowOffset: { width: 4, height: 4 }, shadowOpacity: 1, shadowRadius: 0 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+                <View style={{ borderWidth: 2, borderColor: '#FFF', width: 80, height: 80, overflow: 'hidden' }}>
+                  <Image
+                    source={{ uri: user.picture || 'https://picsum.photos/seed/avatar/200/200' }}
+                    style={{ width: 80, height: 80 }}
+                    contentFit="cover"
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontFamily: mono, fontSize: 18, fontWeight: '900', color: '#FFF', textTransform: 'uppercase', letterSpacing: 1 }}>
+                    {(user.name || 'Tinashe M.').toUpperCase()}
+                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
+                    <MapPin size={10} color="#999" />
+                    <Text style={{ fontFamily: mono, fontSize: 10, color: '#666' }}>HARARE, ZW</Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8, borderWidth: 1, borderColor: '#FFF', paddingHorizontal: 8, paddingVertical: 4, alignSelf: 'flex-start' }}>
+                    <Zap size={10} color="#FFF" />
+                    <Text style={{ fontFamily: mono, fontSize: 9, fontWeight: '900', color: '#FFF', letterSpacing: 2 }}>LVL 5 — LOCAL LEGEND</Text>
+                  </View>
+                </View>
               </View>
-              <View className="mt-3 flex-row items-center gap-2 px-4 py-1.5 rounded-full bg-surface-dark border border-primary/20">
-                <Zap size={14} color="#13ec5b" />
-                <Text className="text-sm font-bold text-primary">LEVEL 5: LOCAL LEGEND</Text>
-              </View>
-              <Pressable onPress={handleLogout} className="mt-4">
-                <Text className="text-xs text-slate-500">Log Out</Text>
+              <Pressable
+                onPress={handleLogout}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#222' }}
+              >
+                <LogOut size={12} color="#555" />
+                <Text style={{ fontFamily: mono, fontSize: 10, color: '#555', letterSpacing: 2 }}>LOG OUT</Text>
               </Pressable>
             </View>
-          </View>
-        ) : (
-          <View className="items-center justify-center py-12 gap-6 bg-surface-dark rounded-2xl border border-white/5">
-            <View className="w-20 h-20 rounded-full bg-primary/10 items-center justify-center">
-              <LogIn size={40} color="#13ec5b" />
+          ) : (
+            <View style={{ borderWidth: 1, borderColor: '#333', padding: 32, alignItems: 'center' }}>
+              <View style={{ borderWidth: 1, borderColor: '#FFF', width: 56, height: 56, alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>
+                <LogIn size={24} color="#FFF" />
+              </View>
+              <Text style={{ fontFamily: mono, fontSize: 16, fontWeight: '900', color: '#FFF', textTransform: 'uppercase', letterSpacing: 3, marginBottom: 8 }}>JOIN THE GUIDE</Text>
+              <Text style={{ fontFamily: mono, fontSize: 10, color: '#555', textAlign: 'center', lineHeight: 16, marginBottom: 20 }}>
+                SIGN IN TO TRACK YOUR BUDGET,{'\n'}SAVE SPOTS & EARN STATUS.
+              </Text>
+              <Pressable style={{ borderWidth: 1, borderColor: '#FFF', backgroundColor: '#FFF', paddingHorizontal: 24, paddingVertical: 12 }}>
+                <Text style={{ fontFamily: mono, fontSize: 11, fontWeight: '900', color: '#000', letterSpacing: 3 }}>[ SIGN IN ]</Text>
+              </Pressable>
             </View>
-            <View className="items-center px-6">
-              <Text className="text-xl font-bold text-white mb-2">Join Harare Vibe</Text>
-              <Text className="text-sm text-slate-400 mb-6 text-center">Sign in to track your budget, save your favorite spots, and earn rewards.</Text>
-            </View>
-          </View>
-        )}
+          )}
+        </View>
 
-        {/* Financial Health Card */}
-        <View className="rounded-2xl bg-surface-dark p-5 border border-white/5 overflow-hidden">
-          <View className="flex-row justify-between items-start mb-4">
-            <View className="flex-row items-center gap-2">
-              <View className="p-2 rounded-lg bg-primary/20">
-                <Wallet size={20} color="#13ec5b" />
+        {/* [02] FINANCIAL HEALTH */}
+        <View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 }}>
+            <Text style={{ fontFamily: mono, fontSize: 10, color: '#555', letterSpacing: 2 }}>[02]</Text>
+            <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '900', color: '#FFF', textTransform: 'uppercase', letterSpacing: 2 }}>SPENDING</Text>
+            <View style={{ flex: 1, height: 1, backgroundColor: '#222' }} />
+          </View>
+
+          <View style={{ borderWidth: 1, borderColor: '#333', overflow: 'hidden' }}>
+            {/* Big stat */}
+            <View style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#222' }}>
+              <Text style={{ fontFamily: mono, fontSize: 9, color: '#555', letterSpacing: 3, marginBottom: 8 }}>TOTAL SAVED THIS MONTH</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 12 }}>
+                <Text style={{ fontFamily: mono, fontSize: 40, fontWeight: '900', color: '#FFF', lineHeight: 44 }}>$145.00</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderColor: '#FFF', paddingHorizontal: 6, paddingVertical: 3, marginBottom: 4 }}>
+                  <TrendingUp size={10} color="#FFF" />
+                  <Text style={{ fontFamily: mono, fontSize: 10, fontWeight: '900', color: '#FFF' }}>+12%</Text>
+                </View>
               </View>
-              <Text className="text-base font-bold text-white">Financial Health</Text>
             </View>
-          </View>
-          <View className="mb-6">
-            <Text className="text-sm text-slate-400 mb-1">Total Saved This Month</Text>
-            <View className="flex-row items-baseline gap-2">
-              <Text className="text-4xl font-extrabold text-white">$145.00</Text>
-              <View className="flex-row items-center gap-1 bg-primary/10 px-2 py-0.5 rounded">
-                <TrendingUp size={12} color="#13ec5b" />
-                <Text className="text-sm font-bold text-primary">+12%</Text>
+
+            {/* Progress bar */}
+            <View style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: '#222' }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 }}>
+                <Text style={{ fontFamily: mono, fontSize: 10, color: '#666', letterSpacing: 1 }}>MONTHLY DINING GOAL</Text>
+                <Text style={{ fontFamily: mono, fontSize: 10, color: '#FFF', fontWeight: '700' }}>$145 / $180</Text>
               </View>
+              <View style={{ height: 6, backgroundColor: '#111', borderWidth: 1, borderColor: '#333' }}>
+                <View style={{ height: '100%', width: '80%', backgroundColor: '#FFF' }} />
+              </View>
+              <Text style={{ fontFamily: mono, fontSize: 9, color: '#555', marginTop: 6, letterSpacing: 1 }}>80% OF GOAL REACHED</Text>
             </View>
-          </View>
-          <View className="gap-2 mb-6">
-            <View className="flex-row justify-between">
-              <Text className="text-sm text-slate-300">Monthly Dining Goal</Text>
-              <Text className="text-sm text-slate-300">$145 <Text className="text-slate-500">of $180</Text></Text>
-            </View>
-            <View className="h-3 bg-black/40 rounded-full overflow-hidden">
-              <View className="h-full bg-primary rounded-full" style={{ width: '80%' }} />
-            </View>
-          </View>
-          <View className="flex-row gap-3">
-            <View className="flex-1 bg-black/20 rounded-xl p-3 border border-white/5">
-              <Text className="text-xs text-slate-400 mb-1">Avg Meal Spend</Text>
-              <Text className="text-lg font-bold text-white">$12.50</Text>
-            </View>
-            <View className="flex-1 bg-black/20 rounded-xl p-3 border border-white/5">
-              <Text className="text-xs text-slate-400 mb-1">Deals Used</Text>
-              <Text className="text-lg font-bold text-white">8 <Text className="text-xs font-normal text-slate-400">Coupons</Text></Text>
+
+            {/* Stats row */}
+            <View style={{ flexDirection: 'row' }}>
+              <View style={{ flex: 1, padding: 16, borderRightWidth: 1, borderRightColor: '#222' }}>
+                <Text style={{ fontFamily: mono, fontSize: 9, color: '#555', letterSpacing: 2, marginBottom: 6 }}>AVG MEAL</Text>
+                <Text style={{ fontFamily: mono, fontSize: 22, fontWeight: '900', color: '#FFF' }}>$12.50</Text>
+              </View>
+              <View style={{ flex: 1, padding: 16 }}>
+                <Text style={{ fontFamily: mono, fontSize: 9, color: '#555', letterSpacing: 2, marginBottom: 6 }}>DEALS USED</Text>
+                <Text style={{ fontFamily: mono, fontSize: 22, fontWeight: '900', color: '#FFF' }}>8 <Text style={{ fontSize: 12, color: '#555' }}>COUPONS</Text></Text>
+              </View>
             </View>
           </View>
         </View>
 
-        {/* Vibe Portfolio (Radar Chart) */}
-        <View className="rounded-2xl bg-surface-dark p-6 border border-white/5">
-          <View className="flex-row items-center justify-between mb-6">
-            <View className="flex-row items-center gap-2">
-              <View className="p-2 rounded-lg bg-purple-500/20">
-                <Brain size={20} color="#a855f6" />
-              </View>
-              <Text className="text-base font-bold text-white">Vibe Portfolio</Text>
-            </View>
-            <Text className="text-xs text-slate-400">Based on last 30 visits</Text>
+        {/* [03] VIBE PORTFOLIO */}
+        <View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 }}>
+            <Text style={{ fontFamily: mono, fontSize: 10, color: '#555', letterSpacing: 2 }}>[03]</Text>
+            <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '900', color: '#FFF', textTransform: 'uppercase', letterSpacing: 2 }}>VIBE PORTFOLIO</Text>
+            <View style={{ flex: 1, height: 1, backgroundColor: '#222' }} />
           </View>
-          <View className="items-center py-4">
-            <Svg width={200} height={200} viewBox="0 0 200 200">
-              <G opacity={0.3}>
-                <Polygon points="100,20 176,75 147,164 53,164 24,75" fill="none" stroke="#92c9a4" />
-                <Polygon points="100,60 138,87.5 123.5,132 76.5,132 62,87.5" fill="none" stroke="#92c9a4" />
-                <Polygon points="100,80 119,93.75 111.75,116 88.25,116 81,93.75" fill="none" stroke="#92c9a4" />
-                <Line x1="100" y1="100" x2="100" y2="20" stroke="#92c9a4" strokeDasharray="2,2" />
-                <Line x1="100" y1="100" x2="176" y2="75" stroke="#92c9a4" strokeDasharray="2,2" />
-                <Line x1="100" y1="100" x2="147" y2="164" stroke="#92c9a4" strokeDasharray="2,2" />
-                <Line x1="100" y1="100" x2="53" y2="164" stroke="#92c9a4" strokeDasharray="2,2" />
-                <Line x1="100" y1="100" x2="24" y2="75" stroke="#92c9a4" strokeDasharray="2,2" />
-              </G>
-              <Polygon points="100,30 150,83 135,148 65,148 30,77" fill="rgba(19, 236, 91, 0.2)" stroke="#13ec5b" strokeWidth="2" />
-              <Circle cx="100" cy="30" r="3" fill="#13ec5b" />
-              <Circle cx="150" cy="83" r="3" fill="#13ec5b" />
-              <Circle cx="135" cy="148" r="3" fill="#13ec5b" />
-              <Circle cx="65" cy="148" r="3" fill="#13ec5b" />
-              <Circle cx="30" cy="77" r="3" fill="#13ec5b" />
-            </Svg>
+
+          <View style={{ borderWidth: 1, borderColor: '#333', padding: 20 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Brain size={14} color="#FFF" />
+                <Text style={{ fontFamily: mono, fontSize: 11, fontWeight: '900', color: '#FFF', letterSpacing: 2 }}>TASTE MAP</Text>
+              </View>
+              <Text style={{ fontFamily: mono, fontSize: 9, color: '#555', letterSpacing: 1 }}>LAST 30 VISITS</Text>
+            </View>
+            <View style={{ alignItems: 'center' }}>
+              <Svg width={220} height={220} viewBox="0 0 200 200">
+                {/* Grid rings */}
+                <G opacity={0.25}>
+                  <Polygon points="100,20 176,75 147,164 53,164 24,75" fill="none" stroke="#FFF" strokeWidth="0.5" />
+                  <Polygon points="100,60 138,87.5 123.5,132 76.5,132 62,87.5" fill="none" stroke="#FFF" strokeWidth="0.5" />
+                  <Polygon points="100,80 119,93.75 111.75,116 88.25,116 81,93.75" fill="none" stroke="#FFF" strokeWidth="0.5" />
+                  <Line x1="100" y1="100" x2="100" y2="20" stroke="#FFF" strokeWidth="0.5" strokeDasharray="3,3" />
+                  <Line x1="100" y1="100" x2="176" y2="75" stroke="#FFF" strokeWidth="0.5" strokeDasharray="3,3" />
+                  <Line x1="100" y1="100" x2="147" y2="164" stroke="#FFF" strokeWidth="0.5" strokeDasharray="3,3" />
+                  <Line x1="100" y1="100" x2="53" y2="164" stroke="#FFF" strokeWidth="0.5" strokeDasharray="3,3" />
+                  <Line x1="100" y1="100" x2="24" y2="75" stroke="#FFF" strokeWidth="0.5" strokeDasharray="3,3" />
+                </G>
+                {/* Data polygon */}
+                <Polygon points="100,30 150,83 135,148 65,148 30,77" fill="rgba(255,255,255,0.08)" stroke="#FFF" strokeWidth="1.5" />
+                {/* Corner dots */}
+                <Circle cx="100" cy="30" r="4" fill="#FFF" />
+                <Circle cx="150" cy="83" r="4" fill="#FFF" />
+                <Circle cx="135" cy="148" r="4" fill="#FFF" />
+                <Circle cx="65" cy="148" r="4" fill="#FFF" />
+                <Circle cx="30" cy="77" r="4" fill="#FFF" />
+                {/* Labels */}
+                <SvgText x="100" y="12" textAnchor="middle" fontSize="7" fill="#666" fontFamily="monospace">CASUAL</SvgText>
+                <SvgText x="182" y="74" textAnchor="start" fontSize="7" fill="#666" fontFamily="monospace">FAST</SvgText>
+                <SvgText x="148" y="178" textAnchor="middle" fontSize="7" fill="#666" fontFamily="monospace">GRILL</SvgText>
+                <SvgText x="52" y="178" textAnchor="middle" fontSize="7" fill="#666" fontFamily="monospace">CAFÉ</SvgText>
+                <SvgText x="4" y="74" textAnchor="start" fontSize="7" fill="#666" fontFamily="monospace">FINE</SvgText>
+              </Svg>
+            </View>
           </View>
         </View>
 
-        {/* Quick Actions */}
-        <View className="flex-row gap-4">
-          <Pressable
-            onPress={() => router.push('/scan/capture')}
-            className="flex-1 items-center justify-center gap-2 bg-surface-dark p-4 rounded-2xl border border-white/5"
-          >
-            <View className="w-10 h-10 rounded-full bg-primary/10 items-center justify-center">
-              <QrCode size={20} color="#13ec5b" />
-            </View>
-            <Text className="text-sm font-semibold text-white">Scan Bill</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => router.push('/route/amanzi')}
-            className="flex-1 items-center justify-center gap-2 bg-surface-dark p-4 rounded-2xl border border-white/5"
-          >
-            <View className="w-10 h-10 rounded-full bg-blue-500/10 items-center justify-center">
-              <Car size={20} color="#60a5fa" />
-            </View>
-            <Text className="text-sm font-semibold text-white">Transport</Text>
-          </Pressable>
+        {/* [04] QUICK ACTIONS */}
+        <View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 }}>
+            <Text style={{ fontFamily: mono, fontSize: 10, color: '#555', letterSpacing: 2 }}>[04]</Text>
+            <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '900', color: '#FFF', textTransform: 'uppercase', letterSpacing: 2 }}>QUICK ACCESS</Text>
+            <View style={{ flex: 1, height: 1, backgroundColor: '#222' }} />
+          </View>
+
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Pressable
+              onPress={() => router.push('/scan/capture')}
+              style={{
+                flex: 1, borderWidth: 1, borderColor: '#333', padding: 20,
+                alignItems: 'center', gap: 12,
+                shadowColor: '#FFF', shadowOffset: { width: 4, height: 4 }, shadowOpacity: 1, shadowRadius: 0,
+              }}
+            >
+              <View style={{ borderWidth: 1, borderColor: '#FFF', width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
+                <QrCode size={18} color="#FFF" />
+              </View>
+              <Text style={{ fontFamily: mono, fontSize: 10, fontWeight: '900', color: '#FFF', letterSpacing: 2 }}>SCAN BILL</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => router.push('/route/amanzi')}
+              style={{
+                flex: 1, borderWidth: 1, borderColor: '#333', padding: 20,
+                alignItems: 'center', gap: 12,
+                shadowColor: '#FFF', shadowOffset: { width: 4, height: 4 }, shadowOpacity: 1, shadowRadius: 0,
+              }}
+            >
+              <View style={{ borderWidth: 1, borderColor: '#FFF', width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
+                <Car size={18} color="#FFF" />
+              </View>
+              <Text style={{ fontFamily: mono, fontSize: 10, fontWeight: '900', color: '#FFF', letterSpacing: 2 }}>TRANSPORT</Text>
+            </Pressable>
+          </View>
         </View>
+
       </View>
     </ScrollView>
   );

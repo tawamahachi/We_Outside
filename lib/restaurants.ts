@@ -122,6 +122,35 @@ function asAboutArray(raw: unknown): AboutSection[] | null {
   return raw as AboutSection[];
 }
 
+// ── Pre-compiled regexes (created once at module load) ────────────────────────
+const RE_ZIM       = /zimbabwe|zimbo|sadza|gava|garwe|nyama|mopane|matemba|bota/;
+const RE_AFRO      = /afro.?fusion|fusion|modern african|contemporary african/;
+const RE_PORT      = /portugu|mozambi|piri.?piri|nandos|paula|coimbra|espetada|churrasqueira/;
+const RE_BRAAI     = /braai|shisa.?nyama|mereki|zindoga|chisa|nyama choma/;
+const RE_SUSHI     = /sushi|teppanyaki|japanese|ramen|noodle|sake/;
+const RE_STEAK     = /steakhouse|steak house|smokehouse|butcher|churrasco/;
+const RE_GREEK     = /mediterr|greek|gyros?|souvlaki|hummus|village greek|tavern/;
+const RE_INDIAN    = /indian|curry|masala|tandoor|biryani|bollywood/;
+const RE_THAI      = /thai|pad thai|green curry|tom yum/;
+const RE_CHINESE   = /chinese|dim sum|wok|peking|canton|dragon/;
+const RE_GARDEN    = /garden|amanzi|queen of hearts|outdoor|grounds/;
+const RE_OPENAIR   = /open.?air|al.?fresco|alfresco|rooftop|terrace|veranda|patio/;
+const RE_FINE      = /fine.?dining|victoria 22|la fontaine|upscale|haute cuisine/;
+const RE_PUB       = /pub|jam tree|tin roof|sports bar|grill bar/;
+const RE_LIVEMUSIC = /live.?music|live.?band|entertainment|jazz|music venue|nightclub/;
+const RE_VEGAN     = /vegan|vegetarian|plant.?based|rupal|organic|healthy|spice lounge/;
+const RE_HALAL     = /halal|muslim|islamic|ridgeview|belvedere/;
+const RE_HEALTH    = /organic|organikks|health.?food|wholefoods|superfood|salad bar/;
+const RE_BIZ       = /business|corporate|lunch special|cbd|newlands|boardroom/;
+const RE_SAMLEVY   = /sam.?levy|borrowdale/;
+const RE_ARUNDEL   = /arundel|mount.?pleasant|mt.?pleasant/;
+const RE_AVONDALE  = /avondale|belgravia/;
+const RE_HIGHLAND  = /highland.?park|chisipite/;
+const RE_NEWLANDS  = /newlands|eastlea/;
+const RE_FAMILY_I  = /kids|play.?area|child|family.?friendly|spur/;
+const RE_DATE_I    = /romantic|intimate|date night|couple/;
+const RE_QUICK_I   = /fast.?food|takeaway|take.?away|street.?food|quick.?bite|snack/;
+
 /** Derive vibe tags from category, about data, and restaurant name */
 function deriveVibes(
   category: string | null,
@@ -130,31 +159,75 @@ function deriveVibes(
 ): string[] {
   const vibes: Set<string> = new Set();
   const lowerName = name.toLowerCase();
-
   const cat = (category ?? '').toLowerCase();
+  const combined = `${lowerName} ${cat}`;
+
+  // ── Core vibe ───────────────────────────────────────────────────────────────
   if (cat.includes('bar') || cat.includes('pub') || cat.includes('lounge')) vibes.add('lively');
   if (cat.includes('café') || cat.includes('cafe') || cat.includes('coffee')) vibes.add('cozy');
   if (cat.includes('fast food') || cat.includes('delivery')) vibes.add('casual');
-  if (cat.includes('fine dining')) vibes.add('romantic');
+  if (cat.includes('fine dining')) { vibes.add('romantic'); vibes.add('fine dining'); }
   if (cat.includes('family')) vibes.add('family');
   if (cat.includes('hotel') || cat.includes('resort')) vibes.add('upscale');
 
   if (lowerName.includes('spur') || lowerName.includes('nando')) vibes.add('family');
   if (lowerName.includes('cafe') || lowerName.includes('café') || lowerName.includes('coffee')) vibes.add('cozy');
   if (lowerName.includes('lounge') || lowerName.includes('bar') || lowerName.includes('club')) vibes.add('lively');
-  if (lowerName.includes('grill') || lowerName.includes('steak') || lowerName.includes('bbq')) vibes.add('casual');
-  if (lowerName.includes('garden') || lowerName.includes('terrace')) vibes.add('outdoor');
+  if (lowerName.includes('grill') || lowerName.includes('steak') || lowerName.includes('bbq')) { vibes.add('casual'); vibes.add('steakhouse'); }
+  if (lowerName.includes('garden') || lowerName.includes('terrace')) { vibes.add('outdoor'); vibes.add('garden setting'); }
 
+  // ── 🌍 Cuisine & Specialty ─────────────────────────────────────────────────
+  if (RE_ZIM.test(combined))     vibes.add('traditional zimbabwean');
+  if (RE_AFRO.test(combined))    vibes.add('afro-fusion');
+  if (RE_PORT.test(combined))    vibes.add('portuguese / mozambican');
+  if (RE_BRAAI.test(combined))   vibes.add('braai / shisa nyama');
+  if (RE_SUSHI.test(combined))   vibes.add('sushi & japanese');
+  if (RE_STEAK.test(combined))   vibes.add('steakhouse');
+  if (RE_GREEK.test(combined))   vibes.add('mediterranean / greek');
+  if (RE_INDIAN.test(combined))  vibes.add('indian');
+  if (RE_THAI.test(combined))    vibes.add('thai');
+  if (RE_CHINESE.test(combined)) vibes.add('chinese');
+
+  // ── 🏛️ Vibe & Setting ──────────────────────────────────────────────────────
+  if (RE_GARDEN.test(combined))    vibes.add('garden setting');
+  if (RE_OPENAIR.test(combined))   vibes.add('open air');
+  if (RE_FINE.test(combined))      vibes.add('fine dining');
+  if (RE_PUB.test(combined))       vibes.add('pub & grill');
+  if (RE_LIVEMUSIC.test(combined)) vibes.add('live music');
+
+  // ── 🥗 Lifestyle & Diet ─────────────────────────────────────────────────────
+  if (RE_VEGAN.test(combined))  vibes.add('vegetarian / vegan friendly');
+  if (RE_HALAL.test(combined))  vibes.add('halal');
+  if (RE_HEALTH.test(combined)) vibes.add('health food');
+  if (RE_BIZ.test(combined))    vibes.add('business lunch');
+
+  // ── 📍 Neighborhood Hubs ───────────────────────────────────────────────────
+  if (RE_SAMLEVY.test(combined))  vibes.add('sam levy\'s village');
+  if (RE_ARUNDEL.test(combined))  vibes.add('arundel / mt pleasant');
+  if (RE_AVONDALE.test(combined)) vibes.add('avondale / belgravia');
+  if (RE_HIGHLAND.test(combined)) vibes.add('highland park / chisipite');
+  if (RE_NEWLANDS.test(combined)) vibes.add('newlands / eastlea');
+
+  // ── 💡 Intent / Vibe Filter ────────────────────────────────────────────────
+  if (vibes.has('family') || RE_FAMILY_I.test(combined)) vibes.add('family outing');
+  if (vibes.has('romantic') || vibes.has('fine dining') || vibes.has('garden setting') || RE_DATE_I.test(combined)) vibes.add('date night');
+  if (vibes.has('casual') || RE_QUICK_I.test(combined)) vibes.add('quick bite');
+
+  // About-section enrichment ────────────────────────────────────────────────
   if (about) {
     for (const section of about) {
       for (const opt of section.options ?? []) {
         const n = opt.name.toLowerCase();
         if (opt.enabled) {
           if (n.includes('dine-in')) vibes.add('cozy');
-          if (n.includes('outdoor') || n.includes('rooftop') || n.includes('terrace')) vibes.add('outdoor');
-          if (n.includes('live') || n.includes('music') || n.includes('entertainment')) vibes.add('lively');
-          if (n.includes('romantic') || n.includes('intimate')) vibes.add('romantic');
-          if (n.includes('family') || n.includes('kids') || n.includes('child')) vibes.add('family');
+          if (n.includes('outdoor') || n.includes('rooftop') || n.includes('terrace')) { vibes.add('outdoor'); vibes.add('open air'); }
+          if (n.includes('live') || n.includes('music') || n.includes('entertainment')) { vibes.add('lively'); vibes.add('live music'); }
+          if (n.includes('romantic') || n.includes('intimate')) { vibes.add('romantic'); vibes.add('date night'); }
+          if (n.includes('family') || n.includes('kids') || n.includes('child')) { vibes.add('family'); vibes.add('family outing'); }
+          if (n.includes('vegan') || n.includes('vegetarian')) vibes.add('vegetarian / vegan friendly');
+          if (n.includes('halal')) vibes.add('halal');
+          if (n.includes('organic') || n.includes('health')) vibes.add('health food');
+          if (n.includes('garden') || n.includes('garden setting')) vibes.add('garden setting');
         }
       }
     }
