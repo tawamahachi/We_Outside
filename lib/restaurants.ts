@@ -279,24 +279,26 @@ export async function getAllRestaurants(): Promise<RestaurantListItem[]> {
     return _listCache ?? [];
   }
 
-  _listCache = data.map((r) => {
-    const about = asAboutArray(r.about);
-    const vibes = deriveVibes(r.category, about, r.name);
-    return {
-      id: r.id,
-      name: r.name,
-      slug: r.slug,
-      location: r.location ?? 'Harare',
-      description: r.category ?? 'Restaurant',
-      rating: r.rating ?? 4.0,
-      priceLevel: r.price_level ?? '$$',
-      image: r.image ?? placeholderImage(r.slug),
-      trending: r.trending ?? false,
-      estimatedTaxi: Math.round(3 + Math.random() * 7), // placeholder until real routing
-      costPerPerson: r.cost_per_person ?? 15,
-      vibes,
-    };
-  });
+  _listCache = data
+    .filter(r => Number(r.menu_item_count || 0) > 0)
+    .map((r) => {
+      const about = asAboutArray(r.about);
+      const vibes = deriveVibes(r.category, about, r.name);
+      return {
+        id: r.id,
+        name: r.name,
+        slug: r.slug,
+        location: r.location ?? 'Harare',
+        description: r.category ?? 'Restaurant',
+        rating: r.rating ?? 4.0,
+        priceLevel: r.price_level ?? '$$',
+        image: r.image ?? placeholderImage(r.slug),
+        trending: r.trending ?? false,
+        estimatedTaxi: Math.round(3 + Math.random() * 7), // placeholder until real routing
+        costPerPerson: r.cost_per_person ?? 15,
+        vibes,
+      };
+    });
   _listCacheTime = Date.now();
   return _listCache;
 }
@@ -450,17 +452,27 @@ export async function getRestaurantBySlug(slug: string): Promise<RestaurantDetai
 
 /** Get all locations with coordinates for the interactive map. Now async. */
 export async function getMapLocations(): Promise<MapLocation[]> {
+  // First get valid menus directly from the list view since map view lacks the count
+  const { data: menuCounts, error: countErr } = await supabase
+    .from('restaurant_list_view')
+    .select('slug, menu_item_count');
+
   const { data, error } = await supabase
     .from('map_locations_view')
     .select('*');
 
-  if (error || !data) {
+  if (countErr || error || !data || !menuCounts) {
     console.warn('[restaurants] map query failed', error?.message);
     return [];
   }
 
+  // Find IDs that have menus
+  const validRestaurantSlugs = new Set(
+    menuCounts.filter((r) => Number(r.menu_item_count || 0) > 0).map((r) => r.slug)
+  );
+
   return data
-    .filter((r) => r.latitude != null && r.longitude != null)
+    .filter((r) => r.latitude != null && r.longitude != null && validRestaurantSlugs.has(r.slug))
     .map((r) => ({
       id: r.id,
       name: r.title ?? r.restaurant_name,
