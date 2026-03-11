@@ -60,24 +60,32 @@ async function getMenuContextForRestaurant(restaurantName: string): Promise<{ na
 
   if (!rest) return { name: restaurantName, menu: '', address: 'Harare', category: 'Restaurant', rating: null, reviewCount: 0 };
 
-  const { data: loc } = await supabase
-    .from('locations')
-    .select('address, category, review_rating, review_count')
-    .eq('restaurant_id', rest.id)
-    .order('review_count', { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const [
+    { data: locData },
+    { data: catsData },
+    { data: itemsData }
+  ] = await Promise.all([
+    supabase
+      .from('locations')
+      .select('address, category, review_rating, review_count')
+      .eq('restaurant_id', (rest as any)?.id)
+      .order('review_count', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    supabase
+      .from('menu_categories')
+      .select('id, name, sort_order')
+      .eq('restaurant_id', (rest as any)?.id)
+      .order('sort_order'),
+    supabase
+      .from('menu_items')
+      .select('name, price, category_id')
+      .eq('restaurant_id', (rest as any)?.id)
+  ]);
 
-  const { data: cats } = await supabase
-    .from('menu_categories')
-    .select('id, name, sort_order')
-    .eq('restaurant_id', rest.id)
-    .order('sort_order');
-
-  const { data: items } = await supabase
-    .from('menu_items')
-    .select('name, price, category_id')
-    .eq('restaurant_id', rest.id);
+  const loc = locData as any;
+  const cats = catsData as any[];
+  const items = itemsData as any[];
 
   // Build human-readable menu text
   const catMap = new Map<string, string[]>();
@@ -95,7 +103,7 @@ async function getMenuContextForRestaurant(restaurantName: string): Promise<{ na
   }).join('\n');
 
   return {
-    name: rest.name,
+    name: (rest as any).name,
     menu: menuText,
     address: loc?.address ?? 'Harare',
     category: loc?.category ?? 'Restaurant',
@@ -106,11 +114,13 @@ async function getMenuContextForRestaurant(restaurantName: string): Promise<{ na
 
 async function buildVenueContext(): Promise<string> {
   // Fetch top 40 restaurants by review count for richer AI context
-  const { data: restaurants } = await supabase
+  const { data: restaurantsData } = await supabase
     .from('restaurant_list_view')
     .select('name, location, category, rating, review_count')
     .order('review_count', { ascending: false })
     .limit(40);
+
+  const restaurants = restaurantsData as any[];
 
   if (!restaurants?.length) return 'No venue data available.';
 
@@ -140,6 +150,7 @@ export async function generateAIPlans(
   transport: string,
   people: number = 2,
   stops: number = 2,
+  cuisine?: string,
 ): Promise<AIPlan[]> {
   const apiKey = getApiKey();
   if (!apiKey) throw new Error('Gemini API key not found. Please set EXPO_PUBLIC_GEMINI_API_KEY in your .env.local file.');
@@ -163,6 +174,7 @@ Constraints:
 - Area: ${location || 'Any area in Harare'}
 - Vibe: ${vibe || 'Relaxed'}
 - Transport: ${transport || 'Own car'}
+${cuisine ? `- Cuisines/Countries: ${cuisine} (PRIORITIZE restaurants that serve these cuisines if matching venues are found)` : ''}
 
 REAL venues (ONLY use these):
 
@@ -228,6 +240,7 @@ Return EXACTLY 3 options. total_estimated_spend ≤ $${budget} for each. Provide
       contents: prompt,
       config: {
         temperature: 0.85,
+        responseMimeType: "application/json"
       },
     });
   } catch (apiErr: any) {
@@ -244,19 +257,9 @@ Return EXACTLY 3 options. total_estimated_spend ≤ $${budget} for each. Provide
     throw new Error('AI service error. Please try again in a moment.');
   }
 
-  let text = response.text ?? '';
-
-  // Strip <think> tags (for DeepSeek compatibility)
-  text = text.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
-
-  // Extract JSON object from response
-  let jsonStr = text;
-  const jsonMatch = text.match(/\{[\s\S]*\}/);
-  if (jsonMatch) jsonStr = jsonMatch[0];
-
   let parsed: AIPlansResponse;
   try {
-    parsed = JSON.parse(jsonStr);
+    parsed = JSON.parse(response.text || '{}');
   } catch {
     throw new Error('AI returned invalid format. Please try again.');
   }
@@ -346,7 +349,10 @@ combo_total must NOT include is_extra items. is_extra items are optional add-on 
     response = await ai.models.generateContent({
       model: 'gemini-2.5-flash',
       contents: prompt,
-      config: { temperature: 0.7 },
+      config: { 
+        temperature: 0.7,
+        responseMimeType: "application/json"
+      },
     });
   } catch (apiErr: any) {
     const msg = apiErr?.message ?? '';
@@ -359,16 +365,9 @@ combo_total must NOT include is_extra items. is_extra items are optional add-on 
     throw new Error('AI service error. Try again.');
   }
 
-  let text = response.text ?? '';
-  text = text.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
-
-  let jsonStr = text;
-  const jsonMatch = text.match(/\{[\s\S]*\}/);
-  if (jsonMatch) jsonStr = jsonMatch[0];
-
   let parsed: { combos: MealOption[] };
   try {
-    parsed = JSON.parse(jsonStr);
+    parsed = JSON.parse(response.text || '{}');
   } catch {
     throw new Error('AI returned invalid format. Please try again.');
   }
@@ -508,7 +507,10 @@ Return EXACTLY 3 ideas. Each must have EXACTLY ${stops} stop${stops !== 1 ? 's' 
     response = await ai.models.generateContent({
       model: 'gemini-2.5-flash',
       contents: prompt,
-      config: { temperature: 0.9 },
+      config: { 
+        temperature: 0.9,
+        responseMimeType: "application/json"
+      },
     });
   } catch (apiErr: any) {
     const msg = apiErr?.message ?? '';
@@ -521,16 +523,9 @@ Return EXACTLY 3 ideas. Each must have EXACTLY ${stops} stop${stops !== 1 ? 's' 
     throw new Error('AI service error. Try again.');
   }
 
-  let text = response.text ?? '';
-  text = text.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
-
-  let jsonStr = text;
-  const jsonMatch = text.match(/\{[\s\S]*\}/);
-  if (jsonMatch) jsonStr = jsonMatch[0];
-
   let parsed: { ideas: DateIdea[] };
   try {
-    parsed = JSON.parse(jsonStr);
+    parsed = JSON.parse(response.text || '{}');
   } catch {
     throw new Error('AI returned invalid format. Please try again.');
   }

@@ -1,46 +1,156 @@
 import { useState, useEffect } from 'react';
-import { View, Text, ScrollView, Pressable, Platform } from 'react-native';
+import { View, Text, ScrollView, Pressable, Platform, Modal, ActivityIndicator } from 'react-native';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { Flame, Star, Heart, Tent, Wine, Coffee, Music, Utensils, Users, MapPin, User } from 'lucide-react-native';
+import { Flame, Star, Heart, Tent, Wine, Coffee, Music, Utensils, Users, MapPin, User, X } from 'lucide-react-native';
+import Animated, { 
+  useSharedValue, 
+  useAnimatedStyle, 
+  withSpring, 
+  withRepeat, 
+  withTiming, 
+  withSequence,
+  FadeInDown
+} from 'react-native-reanimated';
 import { getAllRestaurants, type RestaurantListItem } from '@/lib/restaurants';
+import { generateRestaurantCombos, type MealOption } from '@/lib/ai-planner';
 import Slider from '@react-native-community/slider';
+import { getWeeklySeed, seededRandom } from '@/lib/utils';
 
 const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
 
-const VIBE_CHIPS = ['COZY', 'LIVELY', 'ROMANTIC', 'CHAOTIC', 'OUTDOOR', 'FAMILY', 'UPSCALE'];
-
-const STYLE_OPTIONS = [
-  { label: 'QUICK GRAB', sub: 'Immediate / Low Latency' },
-  { label: 'FINE DINING', sub: 'Extended / High Fidelity' },
-  { label: 'HIDDEN GEM', sub: 'Encrypted / Local Only' },
+const VIBE_CHIPS = [
+  'COZY', 'LIVELY', 'ROMANTIC', 'CHAOTIC', 'OUTDOOR', 'FAMILY', 'UPSCALE',
+  'QUICK GRAB', 'FINE DINING', 'HIDDEN GEM'
 ];
 
-const BUDGET_LABELS: Record<number, string> = {
-  1: '$20',
-  2: '$50',
-  3: '$100',
-  4: '$200',
-};
+const CUISINE_CHIPS = [
+  'CHINESE', 'THAI', 'INDIAN', 'MEXICAN', 
+  'PORTUGUESE', 'JAPANESE', 'GREEK', 'TURKISH'
+];
+
+
+const AnimatedPressableBase = Animated.createAnimatedComponent(Pressable);
+
+function AnimatedPressable(props: any) {
+  const scale = useSharedValue(1);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }]
+  }));
+
+  return (
+    <AnimatedPressableBase
+      {...props}
+      onPressIn={() => { scale.value = withSpring(0.95); }}
+      onPressOut={() => { scale.value = withSpring(1); }}
+      style={[props.style, animatedStyle]}
+    >
+      {props.children}
+    </AnimatedPressableBase>
+  );
+}
 
 export default function HomeScreen() {
   const router = useRouter();
-  const [budgetLevel, setBudgetLevel] = useState(2);
-  const [selectedVibe, setSelectedVibe] = useState('COZY');
+  const [budgetAmount, setBudgetAmount] = useState(50);
+  const [selectedVibes, setSelectedVibes] = useState<string[]>(['COZY']);
   const [peopleCount, setPeopleCount] = useState(2);
-  const [selectedStyle, setSelectedStyle] = useState('QUICK GRAB');
+  const [selectedCuisines, setSelectedCuisines] = useState<string[]>([]);
 
-  const [trending, setTrending] = useState<RestaurantListItem[]>([]);
+  const [suggestions, setSuggestions] = useState<RestaurantListItem[]>([]);
+  const [pregeneratedCombos, setPregeneratedCombos] = useState<Record<string, MealOption[]>>({});
+  
+  // Modal State
+  const [modalVisible, setModalVisible] = useState(false);
+  const [selectedRestaurant, setSelectedRestaurant] = useState<RestaurantListItem | null>(null);
+  const [loadingCombos, setLoadingCombos] = useState(false);
+  const [combos, setCombos] = useState<MealOption[]>([]);
+
+  // Animations
+  const headerOpacity = useSharedValue(0);
+  const pulseScale = useSharedValue(1);
 
   useEffect(() => {
+    // Header fade in on mount
+    headerOpacity.value = withTiming(1, { duration: 1000 });
+    
+    // Master Plan button continuous pulse
+    pulseScale.value = withRepeat(
+      withSequence(
+        withTiming(1.02, { duration: 1000 }),
+        withTiming(1, { duration: 1000 })
+      ),
+      -1,
+      true
+    );
+
     getAllRestaurants().then((data) => {
-      setTrending(data.filter(r => r.trending).slice(0, 5));
+      // Get 5 restaurants rotating weekly
+      const seed = getWeeklySeed();
+      const rand = seededRandom(seed);
+      const shuffled = [...data].sort(() => 0.5 - rand());
+      setSuggestions(shuffled.slice(0, 5));
     });
   }, []);
 
-  const budgetValue = { 1: 20, 2: 50, 3: 100, 4: 200 }[budgetLevel] ?? 50;
-  const vibeParam = selectedVibe.toLowerCase();
-  const planUrl = `/plan?budget=${budgetValue}&vibe=${vibeParam}&people=${peopleCount}&stops=3`;
+  useEffect(() => {
+    if (suggestions.length === 0) return;
+    
+    let isActive = true;
+    const fetchCombos = async () => {
+      for (const r of suggestions) {
+        if (!isActive) break;
+        // Skip if already generated for this exact state (would need compound key or just rely on clearing state if needed, but simple is fine for now)
+        try {
+          const generated = await generateRestaurantCombos(r.name, budgetAmount, peopleCount);
+          if (isActive) {
+            setPregeneratedCombos(prev => ({ ...prev, [r.id]: generated }));
+          }
+        } catch (error) {
+          console.error(`Failed to pregenerate combos for ${r.name}:`, error);
+        }
+      }
+    };
+
+    // Reset combos when parameters change
+    setPregeneratedCombos({});
+    fetchCombos();
+
+    return () => { isActive = false; };
+  }, [suggestions, budgetAmount, peopleCount]);
+
+  const handleRestaurantPress = async (restaurant: RestaurantListItem) => {
+    setSelectedRestaurant(restaurant);
+    setModalVisible(true);
+    
+    if (pregeneratedCombos[restaurant.id]) {
+      setCombos(pregeneratedCombos[restaurant.id]);
+      setLoadingCombos(false);
+      return;
+    }
+
+    setLoadingCombos(true);
+    setCombos([]);
+
+    try {
+      const generatedCombos = await generateRestaurantCombos(
+        restaurant.name,
+        budgetAmount,
+        peopleCount
+      );
+      setCombos(generatedCombos);
+      setPregeneratedCombos(prev => ({ ...prev, [restaurant.id]: generatedCombos }));
+    } catch (error) {
+      console.error('Failed to generate combos:', error);
+    } finally {
+      setLoadingCombos(false);
+    }
+  };
+
+  const vibeParam = selectedVibes.join(',').toLowerCase();
+  const cuisineParam = selectedCuisines.join(',').toLowerCase();
+  const planUrl = `/plan?budget=${budgetAmount}&vibe=${vibeParam}&people=${peopleCount}&stops=3&cuisine=${cuisineParam}`;
 
   return (
     <ScrollView
@@ -48,14 +158,14 @@ export default function HomeScreen() {
       contentContainerStyle={{ paddingBottom: 120 }}
     >
       {/* ── Header ── */}
-      <View style={{ paddingTop: 60, paddingBottom: 8, alignItems: 'center' }}>
+      <Animated.View style={[{ paddingTop: 60, paddingBottom: 8, alignItems: 'center' }, { opacity: headerOpacity }]}>
         <Text style={{ fontFamily: mono, fontSize: 42, fontWeight: '900', color: '#FFFFFF', letterSpacing: -2, textTransform: 'uppercase' }}>
           WE OUTSIDE
         </Text>
         <Text style={{ fontFamily: mono, fontSize: 10, color: '#555', letterSpacing: 4, marginTop: 4 }}>
-          DISCOVERY ENGINE // VER 1.0.42
+          DISCOVERY ENGINE // VER 2.0.0
         </Text>
-      </View>
+      </Animated.View>
 
       {/* ── [01] Budget ── */}
       <View style={{ paddingHorizontal: 16, marginTop: 32 }}>
@@ -65,15 +175,15 @@ export default function HomeScreen() {
         <View style={{ borderWidth: 1, borderColor: '#FFFFFF', padding: 20, backgroundColor: '#000' }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
             <Text style={{ fontFamily: mono, fontSize: 28, fontWeight: '900', color: '#FFFFFF' }}>
-              {BUDGET_LABELS[budgetLevel]}
+              ${budgetAmount}
             </Text>
           </View>
           <Slider
-            minimumValue={1}
-            maximumValue={4}
-            step={1}
-            value={budgetLevel}
-            onValueChange={setBudgetLevel}
+            minimumValue={10}
+            maximumValue={300}
+            step={5}
+            value={budgetAmount}
+            onValueChange={setBudgetAmount}
             minimumTrackTintColor="#666"
             maximumTrackTintColor="#333"
             thumbTintColor="#FFFFFF"
@@ -95,7 +205,7 @@ export default function HomeScreen() {
           {[1, 2, 3, 4, 5].map(n => {
             const active = peopleCount === n;
             return (
-              <Pressable
+              <AnimatedPressable
                 key={n}
                 onPress={() => setPeopleCount(n)}
                 style={{
@@ -115,7 +225,7 @@ export default function HomeScreen() {
                 }}>
                   {n === 5 ? '5+' : String(n)}
                 </Text>
-              </Pressable>
+              </AnimatedPressable>
             );
           })}
         </View>
@@ -128,11 +238,13 @@ export default function HomeScreen() {
         </Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
           {VIBE_CHIPS.map(vibe => {
-            const active = selectedVibe === vibe;
+            const active = selectedVibes.includes(vibe);
             return (
-              <Pressable
+              <AnimatedPressable
                 key={vibe}
-                onPress={() => setSelectedVibe(vibe)}
+                onPress={() => setSelectedVibes(prev => 
+                  prev.includes(vibe) ? prev.filter(v => v !== vibe) : [...prev, vibe]
+                )}
                 style={{
                   borderWidth: 1,
                   borderColor: '#FFFFFF',
@@ -149,75 +261,61 @@ export default function HomeScreen() {
                 }}>
                   {vibe}
                 </Text>
-              </Pressable>
+              </AnimatedPressable>
             );
           })}
         </View>
       </View>
 
-      {/* ── [04] Select Style ── */}
+      {/* ── [04] Cuisines & Countries ── */}
       <View style={{ paddingHorizontal: 16, marginTop: 32 }}>
         <Text style={{ fontFamily: mono, fontSize: 24, color: '#FFFFFF', textTransform: 'uppercase', marginBottom: 12 }}>
-          [04] Select Style
+          [04] Cuisines & Countries
         </Text>
-        <View style={{ gap: 12 }}>
-          {STYLE_OPTIONS.map(opt => {
-            const active = selectedStyle === opt.label;
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+          {CUISINE_CHIPS.map(cuisine => {
+            const active = selectedCuisines.includes(cuisine);
             return (
-              <Pressable
-                key={opt.label}
-                onPress={() => setSelectedStyle(opt.label)}
+              <AnimatedPressable
+                key={cuisine}
+                onPress={() => setSelectedCuisines(prev => 
+                  prev.includes(cuisine) ? prev.filter(c => c !== cuisine) : [...prev, cuisine]
+                )}
                 style={{
                   borderWidth: 1,
                   borderColor: '#FFFFFF',
-                  padding: 16,
+                  paddingHorizontal: 14,
+                  paddingVertical: 6,
                   backgroundColor: active ? '#FFFFFF' : '#000000',
-                  flexDirection: 'row',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
                 }}
               >
-                <View>
-                  <Text style={{
-                    fontFamily: mono,
-                    fontSize: 16,
-                    fontWeight: '700',
-                    color: active ? '#000000' : '#FFFFFF',
-                    textTransform: 'uppercase',
-                  }}>
-                    {opt.label}
-                  </Text>
-                  <Text style={{
-                    fontFamily: mono,
-                    fontSize: 10,
-                    color: active ? 'rgba(0,0,0,0.5)' : 'rgba(255,255,255,0.4)',
-                    textTransform: 'uppercase',
-                    marginTop: 2,
-                  }}>
-                    {opt.sub}
-                  </Text>
-                </View>
                 <Text style={{
-                  fontSize: 18,
+                  fontFamily: mono,
+                  fontSize: 12,
+                  fontWeight: '700',
                   color: active ? '#000000' : '#FFFFFF',
                 }}>
-                  {active ? '■' : '□'}
+                  {cuisine}
                 </Text>
-              </Pressable>
+              </AnimatedPressable>
             );
           })}
         </View>
       </View>
 
-      {/* ── Trending (retro cards) ── */}
-      {trending.length > 0 && (
+      {/* ── Suggestions (randomized cards) ── */}
+      {suggestions.length > 0 && (
         <View style={{ marginTop: 40, paddingHorizontal: 16 }}>
           <Text style={{ fontFamily: mono, fontSize: 24, color: '#FFFFFF', textTransform: 'uppercase', marginBottom: 12 }}>
-            [05] Trending Now
+            [05] Suggestions
           </Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
-            {trending.map((r) => (
-              <Pressable key={r.id} onPress={() => router.push(`/restaurant/${r.slug}`)}>
+            {suggestions.map((r, i) => (
+              <AnimatedPressable 
+                key={r.id} 
+                entering={FadeInDown.delay(i * 100).springify()}
+                onPress={() => handleRestaurantPress(r)}
+              >
                 <View style={{ width: 180, borderWidth: 1, borderColor: '#FFFFFF', backgroundColor: '#000' }}>
                   <Image source={{ uri: r.image }} style={{ width: '100%', height: 110 }} contentFit="cover" />
                   <View style={{ padding: 10, borderTopWidth: 1, borderTopColor: '#FFFFFF' }}>
@@ -233,7 +331,7 @@ export default function HomeScreen() {
                     </View>
                   </View>
                 </View>
-              </Pressable>
+              </AnimatedPressable>
             ))}
           </ScrollView>
         </View>
@@ -241,7 +339,7 @@ export default function HomeScreen() {
 
       {/* ── Generate Master Plan ── */}
       <View style={{ paddingHorizontal: 16, marginTop: 40 }}>
-        <Pressable
+        <AnimatedPressable
           onPress={() => router.push(planUrl as any)}
           style={{
             borderWidth: 2,
@@ -249,6 +347,7 @@ export default function HomeScreen() {
             paddingVertical: 18,
             backgroundColor: '#FFFFFF',
             alignItems: 'center',
+            transform: [{ scale: pulseScale }]
           }}
         >
           <Text style={{
@@ -261,7 +360,7 @@ export default function HomeScreen() {
           }}>
             GENERATE MASTER PLAN _
           </Text>
-        </Pressable>
+        </AnimatedPressable>
       </View>
 
       {/* ── Footer ── */}
@@ -273,6 +372,107 @@ export default function HomeScreen() {
           Proprietary Interface // (C) 2026 WE OUTSIDE INC.
         </Text>
       </View>
+
+      {/* ── Combo Popup Modal ── */}
+      <Modal
+        animationType="slide"
+        transparent={true}
+        visible={modalVisible}
+        onRequestClose={() => setModalVisible(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.85)', justifyContent: 'flex-end' }}>
+          <View style={{
+            backgroundColor: '#000000',
+            borderTopWidth: 2,
+            borderLeftWidth: 2,
+            borderRightWidth: 2,
+            borderColor: '#FFFFFF',
+            padding: 24,
+            height: '85%',
+          }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+              <View>
+                <Text style={{ fontFamily: mono, fontSize: 10, color: '#666', textTransform: 'uppercase', marginBottom: 4 }}>
+                  AI SUGGESTIONS // ${budgetAmount}
+                </Text>
+                <Text style={{ fontFamily: mono, fontSize: 24, fontWeight: '900', color: '#FFFFFF', textTransform: 'uppercase' }}>
+                  {selectedRestaurant?.name}
+                </Text>
+              </View>
+              <Pressable onPress={() => setModalVisible(false)} style={{ padding: 8 }}>
+                <X color="#FFFFFF" size={24} />
+              </Pressable>
+            </View>
+
+            {loadingCombos ? (
+              <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', gap: 16 }}>
+                <ActivityIndicator size="large" color="#FFFFFF" />
+                <Text style={{ fontFamily: mono, fontSize: 12, color: '#FFFFFF', textTransform: 'uppercase', letterSpacing: 2 }}>
+                  CALCULATING OPTIMAL COMBOS...
+                </Text>
+              </View>
+            ) : combos.length > 0 ? (
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 24, paddingBottom: 40 }}>
+                {combos.map((combo, idx) => (
+                  <View key={idx} style={{ borderWidth: 1, borderColor: '#333', padding: 16 }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
+                      <Text style={{ fontFamily: mono, fontSize: 16, fontWeight: '700', color: '#FFFFFF', textTransform: 'uppercase', flex: 1 }}>
+                        {combo.combo_name}
+                      </Text>
+                      <Text style={{ fontFamily: mono, fontSize: 16, fontWeight: '900', color: '#FFFFFF' }}>
+                        ${combo.combo_total.toFixed(2)}
+                      </Text>
+                    </View>
+
+                    <View style={{ gap: 8 }}>
+                      {combo.items.map((item, itemIdx) => (
+                        <View key={itemIdx} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                          <Text style={{ 
+                            fontFamily: mono, 
+                            fontSize: 12, 
+                            color: item.is_extra ? '#666' : '#CCC',
+                            flex: 1,
+                            paddingRight: 8
+                          }}>
+                            {item.is_extra ? '+ SUGGESTED: ' : '- '}{item.dish}
+                          </Text>
+                          <Text style={{ fontFamily: mono, fontSize: 12, color: item.is_extra ? '#666' : '#CCC' }}>
+                            ${item.price.toFixed(2)}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                ))}
+                
+                <Pressable
+                  onPress={() => {
+                    setModalVisible(false);
+                    if (selectedRestaurant) router.push(`/restaurant/${selectedRestaurant.slug}`);
+                  }}
+                  style={{
+                    borderWidth: 1,
+                    borderColor: '#FFFFFF',
+                    paddingVertical: 16,
+                    alignItems: 'center',
+                    marginTop: 8
+                  }}
+                >
+                  <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '700', color: '#FFFFFF', textTransform: 'uppercase' }}>
+                    VIEW FULL MENU -]
+                  </Text>
+                </Pressable>
+              </ScrollView>
+            ) : (
+              <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+                <Text style={{ fontFamily: mono, fontSize: 12, color: '#666', textTransform: 'uppercase' }}>
+                  NO COMBOS FOUND FOR THIS BUDGET.
+                </Text>
+              </View>
+            )}
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }

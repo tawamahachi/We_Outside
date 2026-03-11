@@ -5,6 +5,16 @@ import {
   ArrowLeft, Sparkles, RefreshCw, Clock, MapPin,
   DollarSign, Lightbulb, Utensils, Check, ChevronRight,
 } from 'lucide-react-native';
+import Animated, { 
+  useSharedValue, 
+  useAnimatedStyle, 
+  withSpring, 
+  withRepeat, 
+  withTiming, 
+  withSequence,
+  FadeInDown,
+  FadeIn
+} from 'react-native-reanimated';
 import {
   generateAIPlans,
   type AIPlan,
@@ -12,6 +22,27 @@ import {
 } from '@/lib/ai-planner';
 
 const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
+
+const AnimatedPressableBase = Animated.createAnimatedComponent(Pressable);
+
+function AnimatedPressable(props: any) {
+  const scale = useSharedValue(1);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }]
+  }));
+
+  return (
+    <AnimatedPressableBase
+      {...props}
+      onPressIn={() => { scale.value = withSpring(0.95); }}
+      onPressOut={() => { scale.value = withSpring(1); }}
+      style={[props.style, animatedStyle]}
+    >
+      {props.children}
+    </AnimatedPressableBase>
+  );
+}
 
 export default function PlanScreen() {
   const router = useRouter();
@@ -22,6 +53,7 @@ export default function PlanScreen() {
   const transport = (params.transport as string) || 'Own car';
   const people = Number(params.people) || 2;
   const stops = Number(params.stops) || 2;
+  const cuisine = (params.cuisine as string) || '';
 
   const [state, setState] = useState<'generating' | 'picking' | 'viewing' | 'error'>('generating');
   const [plans, setPlans] = useState<AIPlan[]>([]);
@@ -37,7 +69,7 @@ export default function PlanScreen() {
     setError('');
     setSelectedIdx(null);
     try {
-      const result = await generateAIPlans(budget, vibe, location, transport, people, stops);
+      const result = await generateAIPlans(budget, vibe, location, transport, people, stops, cuisine);
       setPlans(result);
       setState('picking');
     } catch (err: any) {
@@ -50,15 +82,21 @@ export default function PlanScreen() {
   if (state === 'generating') {
     return (
       <View style={{ flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 }}>
-        <View style={{ borderWidth: 1, borderColor: '#FFF', padding: 32, alignItems: 'center', width: '100%', backgroundColor: '#000' }}>
+        <Animated.View 
+          entering={FadeIn.duration(1000)}
+          style={{ borderWidth: 1, borderColor: '#FFF', padding: 32, alignItems: 'center', width: '100%', backgroundColor: '#000' }}
+        >
           <ActivityIndicator size="large" color="#FFFFFF" style={{ marginBottom: 20 }} />
           <Text style={{ fontFamily: mono, fontSize: 18, color: '#FFF', textTransform: 'uppercase', letterSpacing: 4, textAlign: 'center' }}>
             GENERATING...
           </Text>
           <Text style={{ fontFamily: mono, fontSize: 11, color: '#666', marginTop: 8, textAlign: 'center' }}>
-            Crafting 3 routes for ${budget} budget
+            Fetching context...
           </Text>
-        </View>
+          <Text style={{ fontFamily: mono, fontSize: 11, color: '#666', marginTop: 4, textAlign: 'center' }}>
+            Crafting 3 distinct routes...
+          </Text>
+        </Animated.View>
       </View>
     );
   }
@@ -113,8 +151,9 @@ export default function PlanScreen() {
 
           {/* Option Cards */}
           {plans.map((plan, idx) => (
-            <Pressable
+            <AnimatedPressable
               key={idx}
+              entering={FadeInDown.delay(idx * 150).springify()}
               onPress={() => { setSelectedIdx(idx); setState('viewing'); }}
               style={{ marginHorizontal: 16, marginBottom: 16 }}
             >
@@ -170,7 +209,7 @@ export default function PlanScreen() {
                   </Text>
                 </View>
               </View>
-            </Pressable>
+            </AnimatedPressable>
           ))}
         </ScrollView>
       </View>
@@ -326,7 +365,7 @@ export default function PlanScreen() {
         borderTopWidth: 1,
         borderTopColor: '#FFF',
       }}>
-        <Pressable
+        <AnimatedPressable
           onPress={() => router.back()}
           style={{
             backgroundColor: '#FFF',
@@ -339,7 +378,7 @@ export default function PlanScreen() {
           <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '900', color: '#000', textTransform: 'uppercase', letterSpacing: 4 }}>
             [ SAVE PLAN ]
           </Text>
-        </Pressable>
+        </AnimatedPressable>
       </View>
     </View>
   );

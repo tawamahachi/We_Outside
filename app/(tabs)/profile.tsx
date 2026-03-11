@@ -235,42 +235,7 @@ export default function ProfileScreen() {
           )}
         </View>
 
-        {/* [05] QUICK ACCESS */}
-        <View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 }}>
-            <Text style={{ fontFamily: mono, fontSize: 10, color: '#555', letterSpacing: 2 }}>[05]</Text>
-            <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '900', color: '#FFF', textTransform: 'uppercase', letterSpacing: 2 }}>QUICK ACCESS</Text>
-            <View style={{ flex: 1, height: 1, backgroundColor: '#222' }} />
-          </View>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Pressable
-              onPress={() => router.push('/scan/capture')}
-              style={{
-                flex: 1, borderWidth: 1, borderColor: '#333', padding: 20,
-                alignItems: 'center', gap: 12,
-                shadowColor: '#FFF', shadowOffset: { width: 4, height: 4 }, shadowOpacity: 1, shadowRadius: 0,
-              }}
-            >
-              <View style={{ borderWidth: 1, borderColor: '#FFF', width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
-                <QrCode size={18} color="#FFF" />
-              </View>
-              <Text style={{ fontFamily: mono, fontSize: 10, fontWeight: '900', color: '#FFF', letterSpacing: 2 }}>SCAN BILL</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => router.push('/route/amanzi')}
-              style={{
-                flex: 1, borderWidth: 1, borderColor: '#333', padding: 20,
-                alignItems: 'center', gap: 12,
-                shadowColor: '#FFF', shadowOffset: { width: 4, height: 4 }, shadowOpacity: 1, shadowRadius: 0,
-              }}
-            >
-              <View style={{ borderWidth: 1, borderColor: '#FFF', width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
-                <Car size={18} color="#FFF" />
-              </View>
-              <Text style={{ fontFamily: mono, fontSize: 10, fontWeight: '900', color: '#FFF', letterSpacing: 2 }}>TRANSPORT</Text>
-            </Pressable>
-          </View>
-        </View>
+
 
       </View>
     </ScrollView>
