@@ -10,15 +10,15 @@ export default function TabLayout() {
       screenOptions={{
         headerShown: false,
         tabBarStyle: {
-          backgroundColor: '#000000',
-          borderTopColor: '#FFFFFF',
+          backgroundColor: '#F4F1EA',
+          borderTopColor: '#D2C9B3',
           borderTopWidth: 1,
           height: 70,
           paddingBottom: 10,
           paddingTop: 8,
         },
-        tabBarActiveTintColor: '#FFFFFF',
-        tabBarInactiveTintColor: '#666666',
+        tabBarActiveTintColor: '#3D3830',
+        tabBarInactiveTintColor: '#7A756B',
         tabBarLabelStyle: {
           fontSize: 9,
           fontWeight: '700',
@@ -33,8 +33,8 @@ export default function TabLayout() {
         options={{
           title: 'DISCOVER',
           tabBarIcon: ({ color, focused }) => (
-            <View style={{ borderWidth: 1, borderColor: focused ? '#FFF' : '#333', padding: 6, backgroundColor: focused ? '#FFF' : '#000' }}>
-              <Compass color={focused ? '#000' : color} size={18} />
+            <View style={{ borderWidth: 1, borderColor: focused ? '#8BA390' : '#D2C9B3', padding: 6, backgroundColor: focused ? '#8BA390' : '#F4F1EA' }}>
+              <Compass color={focused ? '#F4F1EA' : color} size={18} />
             </View>
           ),
         }}
@@ -44,8 +44,8 @@ export default function TabLayout() {
         options={{
           title: 'MAP',
           tabBarIcon: ({ color, focused }) => (
-            <View style={{ borderWidth: 1, borderColor: focused ? '#FFF' : '#333', padding: 6, backgroundColor: focused ? '#FFF' : '#000' }}>
-              <Map color={focused ? '#000' : color} size={18} />
+            <View style={{ borderWidth: 1, borderColor: focused ? '#8BA390' : '#D2C9B3', padding: 6, backgroundColor: focused ? '#8BA390' : '#F4F1EA' }}>
+              <Map color={focused ? '#F4F1EA' : color} size={18} />
             </View>
           ),
         }}
@@ -55,8 +55,8 @@ export default function TabLayout() {
         options={{
           title: 'PROFILE',
           tabBarIcon: ({ color, focused }) => (
-            <View style={{ borderWidth: 1, borderColor: focused ? '#FFF' : '#333', padding: 6, backgroundColor: focused ? '#FFF' : '#000' }}>
-              <User color={focused ? '#000' : color} size={18} />
+            <View style={{ borderWidth: 1, borderColor: focused ? '#8BA390' : '#D2C9B3', padding: 6, backgroundColor: focused ? '#8BA390' : '#F4F1EA' }}>
+              <User color={focused ? '#F4F1EA' : color} size={18} />
             </View>
           ),
         }}

@@ -9,12 +9,12 @@ export default function RootLayout() {
   return (
     <ErrorBoundary>
       <AuthProvider>
-        <View style={{ flex: 1, backgroundColor: '#000000' }}>
+        <View style={{ flex: 1, backgroundColor: '#F4F1EA' }}>
           <StatusBar style="light" />
           <Stack
             screenOptions={{
               headerShown: false,
-              contentStyle: { backgroundColor: '#000000' },
+              contentStyle: { backgroundColor: '#F4F1EA' },
               animation: 'slide_from_right',
             }}
           />

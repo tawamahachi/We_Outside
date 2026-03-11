@@ -9,16 +9,18 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        primary: "#13ec5b",
-        "primary-dark": "#0ea640",
-        "background-light": "#f6f8f6",
-        "background-dark": "#112217",
-        "accent-red": "#ce1126",
-        "accent-yellow": "#fcd116",
-        "card-dark": "#193322",
-        "surface-dark": "#1a2f23",
-        "surface-light": "#ffffff",
-        "text-muted": "#92c9a4",
+        primary: "#8BA390",
+        "primary-dark": "#718976",
+        "background-light": "#f4f1ea",
+        "background-dark": "#e8e2d1",
+        "accent-red": "#d6a278",
+        "accent-yellow": "#d2c9b3",
+        "card-dark": "#e8e2d1",
+        "surface-dark": "#d2c9b3",
+        "surface-light": "#f4f1ea",
+        "text-muted": "#7a756b",
+        "text-main": "#3d3830",
+        "border-main": "#d2c9b3"
       },
     },
   },
