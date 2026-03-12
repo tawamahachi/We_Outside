@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { View, Text, ScrollView, Pressable, Platform, Modal, ActivityIndicator } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { Flame, Star, Heart, Tent, Wine, Coffee, Music, Utensils, Users, MapPin, User, X } from 'lucide-react-native';
@@ -101,13 +102,27 @@ export default function HomeScreen() {
     
     let isActive = true;
     const fetchCombos = async () => {
+      const weekSeed = getWeeklySeed();
+      
       for (const r of suggestions) {
         if (!isActive) break;
-        // Skip if already generated for this exact state (would need compound key or just rely on clearing state if needed, but simple is fine for now)
+        
+        const cacheKey = `combos_${weekSeed}_${r.id}_${budgetAmount}_${peopleCount}`;
+        
         try {
+          const cached = await AsyncStorage.getItem(cacheKey);
+          if (cached) {
+            const parsed = JSON.parse(cached);
+            if (isActive) {
+              setPregeneratedCombos(prev => ({ ...prev, [r.id]: parsed }));
+            }
+            continue;
+          }
+          
           const generated = await generateRestaurantCombos(r.name, budgetAmount, peopleCount);
           if (isActive) {
             setPregeneratedCombos(prev => ({ ...prev, [r.id]: generated }));
+            AsyncStorage.setItem(cacheKey, JSON.stringify(generated)).catch(e => console.error('Cache save error:', e));
           }
         } catch (error) {
           console.error(`Failed to pregenerate combos for ${r.name}:`, error);
@@ -136,6 +151,18 @@ export default function HomeScreen() {
     setCombos([]);
 
     try {
+      const weekSeed = getWeeklySeed();
+      const cacheKey = `combos_${weekSeed}_${restaurant.id}_${budgetAmount}_${peopleCount}`;
+      
+      const cached = await AsyncStorage.getItem(cacheKey);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        setCombos(parsed);
+        setPregeneratedCombos(prev => ({ ...prev, [restaurant.id]: parsed }));
+        setLoadingCombos(false);
+        return;
+      }
+
       const generatedCombos = await generateRestaurantCombos(
         restaurant.name,
         budgetAmount,
@@ -143,6 +170,7 @@ export default function HomeScreen() {
       );
       setCombos(generatedCombos);
       setPregeneratedCombos(prev => ({ ...prev, [restaurant.id]: generatedCombos }));
+      AsyncStorage.setItem(cacheKey, JSON.stringify(generatedCombos)).catch(e => console.error('Cache save error:', e));
     } catch (error) {
       console.error('Failed to generate combos:', error);
     } finally {
