@@ -16,6 +16,7 @@ import { getAllRestaurants, type RestaurantListItem } from '@/lib/restaurants';
 import { generateRestaurantCombos, type MealOption } from '@/lib/ai-planner';
 import Slider from '@react-native-community/slider';
 import { getWeeklySeed, seededRandom } from '@/lib/utils';
+import { useTheme } from '@/context/ThemeContext';
 
 const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
 
@@ -52,6 +53,7 @@ function AnimatedPressable(props: any) {
 }
 
 export default function HomeScreen() {
+  const { colors, isDark } = useTheme();
   const router = useRouter();
   const [budgetAmount, setBudgetAmount] = useState(50);
   const [selectedVibes, setSelectedVibes] = useState<string[]>(['COZY']);
@@ -154,27 +156,27 @@ export default function HomeScreen() {
 
   return (
     <ScrollView
-      style={{ flex: 1, backgroundColor: '#F4F1EA' }}
+      style={{ flex: 1, backgroundColor: colors.background }}
       contentContainerStyle={{ paddingBottom: 120 }}
     >
       {/* ── Header ── */}
       <Animated.View style={[{ paddingTop: 60, paddingBottom: 8, alignItems: 'center' }, { opacity: headerOpacity }]}>
-        <Text style={{ fontFamily: mono, fontSize: 42, fontWeight: '900', color: '#3D3830', letterSpacing: -2, textTransform: 'uppercase' }}>
+        <Text style={{ fontFamily: mono, fontSize: 42, fontWeight: '900', color: colors.textPrimary, letterSpacing: -2, textTransform: 'uppercase' }}>
           WE OUTSIDE
         </Text>
-        <Text style={{ fontFamily: mono, fontSize: 10, color: '#7A756B', letterSpacing: 4, marginTop: 4 }}>
+        <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, letterSpacing: 4, marginTop: 4 }}>
           DISCOVERY ENGINE // VER 2.0.0
         </Text>
       </Animated.View>
 
       {/* ── [01] Budget ── */}
       <View style={{ paddingHorizontal: 16, marginTop: 32 }}>
-        <Text style={{ fontFamily: mono, fontSize: 24, color: '#3D3830', textTransform: 'uppercase', marginBottom: 12 }}>
+        <Text style={{ fontFamily: mono, fontSize: 24, color: colors.textPrimary, textTransform: 'uppercase', marginBottom: 12 }}>
           [01] Set the Budget
         </Text>
-        <View style={{ borderWidth: 1, borderColor: '#3D3830', padding: 20, backgroundColor: '#F4F1EA' }}>
+        <View style={{ borderWidth: 1, borderColor: colors.textPrimary, padding: 20, backgroundColor: colors.background }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-            <Text style={{ fontFamily: mono, fontSize: 28, fontWeight: '900', color: '#3D3830' }}>
+            <Text style={{ fontFamily: mono, fontSize: 28, fontWeight: '900', color: colors.textPrimary }}>
               ${budgetAmount}
             </Text>
           </View>
@@ -184,21 +186,21 @@ export default function HomeScreen() {
             step={5}
             value={budgetAmount}
             onValueChange={setBudgetAmount}
-            minimumTrackTintColor="#7A756B"
-            maximumTrackTintColor="#D2C9B3"
-            thumbTintColor="#3D3830"
+            minimumTrackTintColor={colors.textSecondary}
+            maximumTrackTintColor={colors.border}
+            thumbTintColor={colors.textPrimary}
             style={{ width: '100%', height: 30 }}
           />
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
-            <Text style={{ fontFamily: mono, fontSize: 10, color: '#7A756B' }}>$ (BROKE)</Text>
-            <Text style={{ fontFamily: mono, fontSize: 10, color: '#7A756B' }}>$$$ (BALLIN')</Text>
+            <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary }}>$ (BROKE)</Text>
+            <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary }}>$$$ (BALLIN')</Text>
           </View>
         </View>
       </View>
 
       {/* ── [02] Party Size ── */}
       <View style={{ paddingHorizontal: 16, marginTop: 32 }}>
-        <Text style={{ fontFamily: mono, fontSize: 24, color: '#3D3830', textTransform: 'uppercase', marginBottom: 12 }}>
+        <Text style={{ fontFamily: mono, fontSize: 24, color: colors.textPrimary, textTransform: 'uppercase', marginBottom: 12 }}>
           [02] Party Size
         </Text>
         <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -212,8 +214,8 @@ export default function HomeScreen() {
                   flex: 1,
                   paddingVertical: 12,
                   borderWidth: 1,
-                  borderColor: '#3D3830',
-                  backgroundColor: active ? '#8BA390' : '#F4F1EA',
+                  borderColor: colors.textPrimary,
+                  backgroundColor: active ? colors.primary : colors.background,
                   alignItems: 'center',
                 }}
               >
@@ -221,7 +223,7 @@ export default function HomeScreen() {
                   fontFamily: mono,
                   fontSize: 18,
                   fontWeight: '700',
-                  color: active ? '#F4F1EA' : '#3D3830',
+                  color: active ? colors.background : colors.textPrimary,
                 }}>
                   {n === 5 ? '5+' : String(n)}
                 </Text>
@@ -233,7 +235,7 @@ export default function HomeScreen() {
 
       {/* ── [03] Choose the Vibe ── */}
       <View style={{ paddingHorizontal: 16, marginTop: 32 }}>
-        <Text style={{ fontFamily: mono, fontSize: 24, color: '#3D3830', textTransform: 'uppercase', marginBottom: 12 }}>
+        <Text style={{ fontFamily: mono, fontSize: 24, color: colors.textPrimary, textTransform: 'uppercase', marginBottom: 12 }}>
           [03] Choose the Vibe
         </Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
@@ -247,17 +249,17 @@ export default function HomeScreen() {
                 )}
                 style={{
                   borderWidth: 1,
-                  borderColor: '#3D3830',
+                  borderColor: colors.textPrimary,
                   paddingHorizontal: 14,
                   paddingVertical: 6,
-                  backgroundColor: active ? '#8BA390' : '#F4F1EA',
+                  backgroundColor: active ? colors.primary : colors.background,
                 }}
               >
                 <Text style={{
                   fontFamily: mono,
                   fontSize: 12,
                   fontWeight: '700',
-                  color: active ? '#F4F1EA' : '#3D3830',
+                  color: active ? colors.background : colors.textPrimary,
                 }}>
                   {vibe}
                 </Text>
@@ -269,7 +271,7 @@ export default function HomeScreen() {
 
       {/* ── [04] Cuisines & Countries ── */}
       <View style={{ paddingHorizontal: 16, marginTop: 32 }}>
-        <Text style={{ fontFamily: mono, fontSize: 24, color: '#3D3830', textTransform: 'uppercase', marginBottom: 12 }}>
+        <Text style={{ fontFamily: mono, fontSize: 24, color: colors.textPrimary, textTransform: 'uppercase', marginBottom: 12 }}>
           [04] Cuisines & Countries
         </Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
@@ -283,17 +285,17 @@ export default function HomeScreen() {
                 )}
                 style={{
                   borderWidth: 1,
-                  borderColor: '#3D3830',
+                  borderColor: colors.textPrimary,
                   paddingHorizontal: 14,
                   paddingVertical: 6,
-                  backgroundColor: active ? '#8BA390' : '#F4F1EA',
+                  backgroundColor: active ? colors.primary : colors.background,
                 }}
               >
                 <Text style={{
                   fontFamily: mono,
                   fontSize: 12,
                   fontWeight: '700',
-                  color: active ? '#F4F1EA' : '#3D3830',
+                  color: active ? colors.background : colors.textPrimary,
                 }}>
                   {cuisine}
                 </Text>
@@ -306,7 +308,7 @@ export default function HomeScreen() {
       {/* ── Suggestions (randomized cards) ── */}
       {suggestions.length > 0 && (
         <View style={{ marginTop: 40, paddingHorizontal: 16 }}>
-          <Text style={{ fontFamily: mono, fontSize: 24, color: '#3D3830', textTransform: 'uppercase', marginBottom: 12 }}>
+          <Text style={{ fontFamily: mono, fontSize: 24, color: colors.textPrimary, textTransform: 'uppercase', marginBottom: 12 }}>
             [05] Suggestions
           </Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
@@ -316,18 +318,18 @@ export default function HomeScreen() {
                 entering={FadeInDown.delay(i * 100).springify()}
                 onPress={() => handleRestaurantPress(r)}
               >
-                <View style={{ width: 180, borderWidth: 1, borderColor: '#3D3830', backgroundColor: '#F4F1EA' }}>
+                <View style={{ width: 180, borderWidth: 1, borderColor: colors.textPrimary, backgroundColor: colors.background }}>
                   <Image source={{ uri: r.image }} style={{ width: '100%', height: 110 }} contentFit="cover" />
-                  <View style={{ padding: 10, borderTopWidth: 1, borderTopColor: '#3D3830' }}>
-                    <Text style={{ fontFamily: mono, fontSize: 12, fontWeight: '700', color: '#3D3830', textTransform: 'uppercase' }} numberOfLines={1}>
+                  <View style={{ padding: 10, borderTopWidth: 1, borderTopColor: colors.textPrimary }}>
+                    <Text style={{ fontFamily: mono, fontSize: 12, fontWeight: '700', color: colors.textPrimary, textTransform: 'uppercase' }} numberOfLines={1}>
                       {r.name}
                     </Text>
-                    <Text style={{ fontFamily: mono, fontSize: 10, color: '#7A756B', marginTop: 2 }} numberOfLines={1}>
+                    <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, marginTop: 2 }} numberOfLines={1}>
                       {r.location}
                     </Text>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 }}>
-                      <Text style={{ fontFamily: mono, fontSize: 16, fontWeight: '900', color: '#3D3830' }}>{r.rating.toFixed(1)}</Text>
-                      <Text style={{ fontFamily: mono, fontSize: 10, color: '#7A756B' }}>{r.priceLevel}</Text>
+                      <Text style={{ fontFamily: mono, fontSize: 16, fontWeight: '900', color: colors.textPrimary }}>{r.rating.toFixed(1)}</Text>
+                      <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary }}>{r.priceLevel}</Text>
                     </View>
                   </View>
                 </View>
@@ -343,9 +345,9 @@ export default function HomeScreen() {
           onPress={() => router.push(planUrl as any)}
           style={{
             borderWidth: 2,
-            borderColor: '#3D3830',
+            borderColor: colors.textPrimary,
             paddingVertical: 18,
-            backgroundColor: '#3D3830',
+            backgroundColor: colors.textPrimary,
             alignItems: 'center',
             transform: [{ scale: pulseScale }]
           }}
@@ -354,7 +356,7 @@ export default function HomeScreen() {
             fontFamily: mono,
             fontSize: 22,
             fontWeight: '900',
-            color: '#F4F1EA',
+            color: colors.background,
             textTransform: 'uppercase',
             letterSpacing: 4,
           }}>
@@ -365,10 +367,10 @@ export default function HomeScreen() {
 
       {/* ── Footer ── */}
       <View style={{ alignItems: 'center', marginTop: 48, paddingHorizontal: 16 }}>
-        <View style={{ borderWidth: 1, borderColor: '#D2C9B3', paddingHorizontal: 12, paddingVertical: 4, marginBottom: 8 }}>
-          <Text style={{ fontFamily: mono, fontSize: 9, color: '#7A756B' }}>ID: 0x4F2A // STATUS: STANDBY</Text>
+        <View style={{ borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, paddingVertical: 4, marginBottom: 8 }}>
+          <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textSecondary }}>ID: 0x4F2A // STATUS: STANDBY</Text>
         </View>
-        <Text style={{ fontFamily: mono, fontSize: 8, color: '#D2C9B3', letterSpacing: 2, textTransform: 'uppercase' }}>
+        <Text style={{ fontFamily: mono, fontSize: 8, color: colors.border, letterSpacing: 2, textTransform: 'uppercase' }}>
           Proprietary Interface // (C) 2026 WE OUTSIDE INC.
         </Text>
       </View>
@@ -380,46 +382,46 @@ export default function HomeScreen() {
         visible={modalVisible}
         onRequestClose={() => setModalVisible(false)}
       >
-        <View style={{ flex: 1, backgroundColor: 'rgba(244, 241, 234, 0.95)', justifyContent: 'flex-end' }}>
+        <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' }}>
           <View style={{
-            backgroundColor: '#F4F1EA',
+            backgroundColor: colors.background,
             borderTopWidth: 2,
             borderLeftWidth: 2,
             borderRightWidth: 2,
-            borderColor: '#3D3830',
+            borderColor: colors.textPrimary,
             padding: 24,
             height: '85%',
           }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
               <View>
-                <Text style={{ fontFamily: mono, fontSize: 10, color: '#7A756B', textTransform: 'uppercase', marginBottom: 4 }}>
+                <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, textTransform: 'uppercase', marginBottom: 4 }}>
                   AI SUGGESTIONS // ${budgetAmount}
                 </Text>
-                <Text style={{ fontFamily: mono, fontSize: 24, fontWeight: '900', color: '#3D3830', textTransform: 'uppercase' }}>
+                <Text style={{ fontFamily: mono, fontSize: 24, fontWeight: '900', color: colors.textPrimary, textTransform: 'uppercase' }}>
                   {selectedRestaurant?.name}
                 </Text>
               </View>
               <Pressable onPress={() => setModalVisible(false)} style={{ padding: 8 }}>
-                <X color="#3D3830" size={24} />
+                <X color={colors.textPrimary} size={24} />
               </Pressable>
             </View>
 
             {loadingCombos ? (
               <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', gap: 16 }}>
-                <ActivityIndicator size="large" color="#3D3830" />
-                <Text style={{ fontFamily: mono, fontSize: 12, color: '#3D3830', textTransform: 'uppercase', letterSpacing: 2 }}>
+                <ActivityIndicator size="large" color={colors.textPrimary} />
+                <Text style={{ fontFamily: mono, fontSize: 12, color: colors.textPrimary, textTransform: 'uppercase', letterSpacing: 2 }}>
                   CALCULATING OPTIMAL COMBOS...
                 </Text>
               </View>
             ) : combos.length > 0 ? (
               <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 24, paddingBottom: 40 }}>
                 {combos.map((combo, idx) => (
-                  <View key={idx} style={{ borderWidth: 1, borderColor: '#D2C9B3', padding: 16 }}>
+                  <View key={idx} style={{ borderWidth: 1, borderColor: colors.border, padding: 16 }}>
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
-                      <Text style={{ fontFamily: mono, fontSize: 16, fontWeight: '700', color: '#3D3830', textTransform: 'uppercase', flex: 1 }}>
+                      <Text style={{ fontFamily: mono, fontSize: 16, fontWeight: '700', color: colors.textPrimary, textTransform: 'uppercase', flex: 1 }}>
                         {combo.combo_name}
                       </Text>
-                      <Text style={{ fontFamily: mono, fontSize: 16, fontWeight: '900', color: '#3D3830' }}>
+                      <Text style={{ fontFamily: mono, fontSize: 16, fontWeight: '900', color: colors.textPrimary }}>
                         ${combo.combo_total.toFixed(2)}
                       </Text>
                     </View>
@@ -430,13 +432,13 @@ export default function HomeScreen() {
                           <Text style={{ 
                             fontFamily: mono, 
                             fontSize: 12, 
-                            color: item.is_extra ? '#7A756B' : '#3D3830',
+                            color: item.is_extra ? colors.textSecondary : colors.textPrimary,
                             flex: 1,
                             paddingRight: 8
                           }}>
                             {item.is_extra ? '+ SUGGESTED: ' : '- '}{item.dish}
                           </Text>
-                          <Text style={{ fontFamily: mono, fontSize: 12, color: item.is_extra ? '#7A756B' : '#3D3830' }}>
+                          <Text style={{ fontFamily: mono, fontSize: 12, color: item.is_extra ? colors.textSecondary : colors.textPrimary }}>
                             ${item.price.toFixed(2)}
                           </Text>
                         </View>
@@ -452,20 +454,20 @@ export default function HomeScreen() {
                   }}
                   style={{
                     borderWidth: 1,
-                    borderColor: '#3D3830',
+                    borderColor: colors.textPrimary,
                     paddingVertical: 16,
                     alignItems: 'center',
                     marginTop: 8
                   }}
                 >
-                  <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '700', color: '#3D3830', textTransform: 'uppercase' }}>
+                  <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '700', color: colors.textPrimary, textTransform: 'uppercase' }}>
                     VIEW FULL MENU -]
                   </Text>
                 </Pressable>
               </ScrollView>
             ) : (
               <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-                <Text style={{ fontFamily: mono, fontSize: 12, color: '#7A756B', textTransform: 'uppercase' }}>
+                <Text style={{ fontFamily: mono, fontSize: 12, color: colors.textSecondary, textTransform: 'uppercase' }}>
                   NO COMBOS FOUND FOR THIS BUDGET.
                 </Text>
               </View>

@@ -1,24 +1,27 @@
 import { Tabs } from 'expo-router';
 import { Compass, User, Map } from 'lucide-react-native';
 import { Platform, View } from 'react-native';
+import { useTheme } from '@/context/ThemeContext';
 
 const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
 
 export default function TabLayout() {
+  const { colors } = useTheme();
+
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarStyle: {
-          backgroundColor: '#F4F1EA',
-          borderTopColor: '#D2C9B3',
+          backgroundColor: colors.background,
+          borderTopColor: colors.border,
           borderTopWidth: 1,
           height: 70,
           paddingBottom: 10,
           paddingTop: 8,
         },
-        tabBarActiveTintColor: '#3D3830',
-        tabBarInactiveTintColor: '#7A756B',
+        tabBarActiveTintColor: colors.textPrimary,
+        tabBarInactiveTintColor: colors.textSecondary,
         tabBarLabelStyle: {
           fontSize: 9,
           fontWeight: '700',
@@ -33,8 +36,8 @@ export default function TabLayout() {
         options={{
           title: 'DISCOVER',
           tabBarIcon: ({ color, focused }) => (
-            <View style={{ borderWidth: 1, borderColor: focused ? '#8BA390' : '#D2C9B3', padding: 6, backgroundColor: focused ? '#8BA390' : '#F4F1EA' }}>
-              <Compass color={focused ? '#F4F1EA' : color} size={18} />
+            <View style={{ borderWidth: 1, borderColor: focused ? colors.primary : colors.border, padding: 6, backgroundColor: focused ? colors.primary : colors.background }}>
+              <Compass color={focused ? colors.background : color} size={18} />
             </View>
           ),
         }}
@@ -44,8 +47,8 @@ export default function TabLayout() {
         options={{
           title: 'MAP',
           tabBarIcon: ({ color, focused }) => (
-            <View style={{ borderWidth: 1, borderColor: focused ? '#8BA390' : '#D2C9B3', padding: 6, backgroundColor: focused ? '#8BA390' : '#F4F1EA' }}>
-              <Map color={focused ? '#F4F1EA' : color} size={18} />
+            <View style={{ borderWidth: 1, borderColor: focused ? colors.primary : colors.border, padding: 6, backgroundColor: focused ? colors.primary : colors.background }}>
+              <Map color={focused ? colors.background : color} size={18} />
             </View>
           ),
         }}
@@ -55,8 +58,8 @@ export default function TabLayout() {
         options={{
           title: 'PROFILE',
           tabBarIcon: ({ color, focused }) => (
-            <View style={{ borderWidth: 1, borderColor: focused ? '#8BA390' : '#D2C9B3', padding: 6, backgroundColor: focused ? '#8BA390' : '#F4F1EA' }}>
-              <User color={focused ? '#F4F1EA' : color} size={18} />
+            <View style={{ borderWidth: 1, borderColor: focused ? colors.primary : colors.border, padding: 6, backgroundColor: focused ? colors.primary : colors.background }}>
+              <User color={focused ? colors.background : color} size={18} />
             </View>
           ),
         }}
