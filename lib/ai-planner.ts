@@ -189,6 +189,7 @@ export async function generateRestaurantCombos(
   restaurantName: string,
   budget: number,
   people: number = 2,
+  preselectedItems: string[] = [],
 ): Promise<MealOption[]> {
   // Fetch the restaurant's menu from Supabase
   const ctx = await getMenuContextForRestaurant(restaurantName);
@@ -203,7 +204,8 @@ export async function generateRestaurantCombos(
       budget,
       people,
       resolvedName,
-      menuContext
+      menuContext,
+      preselectedItems
     }
   });
 

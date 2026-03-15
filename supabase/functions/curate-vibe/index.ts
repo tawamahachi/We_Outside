@@ -99,10 +99,15 @@ Respond with ONLY valid JSON (no markdown, no explanation):
 Return EXACTLY 3 options. total_estimated_spend ≤ $${budget} for each. Provide 2-3 meal_options per stop. combo_total must NOT include is_extra items.`;
 
     } else if (action === "generateRestaurantCombos") {
-      const { resolvedName, budget, people, menuContext } = payload;
+      const { resolvedName, budget, people, menuContext, preselectedItems } = payload;
       const peopleLabel = people === 1 ? '1 person' : `${people} people`;
-      prompt = `You are an EXECUTIVE MENU DESIGNER — the kind who architects tasting menus for luxury restaurants. Given the full menu below for "${resolvedName}", design ALL viable curated meal combos for ${peopleLabel} within a $${budget} budget.
+      let preselectedText = "";
+      if (preselectedItems && preselectedItems.length > 0) {
+        preselectedText = `\nPRESELECTED ITEMS (MUST INCLUDE):\n- ${preselectedItems.join('\\n- ')}\n\nCrucially, you MUST build the generated combos AROUND these preselected items. Create meals that suit them, and include the preselected items in the combos. Make sure the total cost (including preselected items) stays within the $${budget} budget constraint.`;
+      }
 
+      prompt = `You are an EXECUTIVE MENU DESIGNER — the kind who architects tasting menus for luxury restaurants. Given the full menu below for "${resolvedName}", design ALL viable curated meal combos for ${peopleLabel} within a $${budget} budget.
+${preselectedText}
 Your culinary philosophy:
 - Every combo tells a STORY through course progression: light → rich, subtle → bold
 - Flavour PAIRING is non-negotiable: balance textures (crispy vs creamy), temperatures, and sauce variety
@@ -132,6 +137,7 @@ MENU DESIGN RULES:
    - If the budget can afford a drink, include it normally with "is_extra": false (or omit the field).
    - If the budget is too tight for a proper drink, STILL suggest the best-matching drink from the menu but mark it with "is_extra": true. The combo_total should reflect ONLY the non-extra items.
    - Extra suggestions (is_extra: true items) must cost at most 40% of the budget ($${Math.round(budget * 0.4)}).
+8. PRESELECTED ITEMS: If any preselected items are listed above, YOU MUST include them in the generated combos. Design the rest of the meal to perfectly compliment these preselected items. Ensure everything fits within the budget.
 
 Respond with ONLY valid JSON (no markdown):
 {

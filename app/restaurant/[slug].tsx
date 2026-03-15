@@ -25,6 +25,7 @@ export default function RestaurantDetailScreen() {
   const [combos, setCombos] = useState<MealOption[]>([]);
   const [comboError, setComboError] = useState('');
   const [menuPage, setMenuPage] = useState(0);
+  const [selectedMenuItems, setSelectedMenuItems] = useState<string[]>([]);
   const ITEMS_PER_PAGE = 20;
 
   useEffect(() => {
@@ -32,6 +33,7 @@ export default function RestaurantDetailScreen() {
       getRestaurantBySlug(slug).then((data) => {
         setRestaurant(data);
         setMenuPage(0);
+        setSelectedMenuItems([]);
         setLoading(false);
       });
       checkSaved(slug as string).then(setSaved);
@@ -50,7 +52,7 @@ export default function RestaurantDetailScreen() {
     setCombos([]);
     setComboError('');
     try {
-      const results = await generateRestaurantCombos(restaurant.name, comboBudget, comboPeople);
+      const results = await generateRestaurantCombos(restaurant.name, comboBudget, comboPeople, selectedMenuItems);
       setCombos(results);
       setComboState('ready');
     } catch (e: any) {
@@ -193,27 +195,43 @@ export default function RestaurantDetailScreen() {
                 <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary }}>{restaurant.menu.length} ITEMS</Text>
               </View>
               <View style={{ gap: 0 }}>
-                {restaurant.menu.slice(menuPage * ITEMS_PER_PAGE, (menuPage + 1) * ITEMS_PER_PAGE).map((item, idx) => (
-                  <View
-                    key={`menu-${idx}`}
-                    style={{
-                      flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-                      paddingVertical: 10, paddingHorizontal: 12,
-                      borderBottomWidth: 1, borderBottomColor: '#1a1a1a',
-                      ...(idx === 0 ? { borderTopWidth: 1, borderTopColor: colors.border } : {}),
-                    }}
-                  >
-                    <View style={{ flex: 1, marginRight: 12 }}>
-                      <Text style={{ fontFamily: mono, fontSize: 12, color: colors.textPrimary, fontWeight: '700' }} numberOfLines={1}>{item.name}</Text>
-                      {item.description ? (
-                        <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textSecondary, marginTop: 2 }} numberOfLines={1}>{item.description}</Text>
-                      ) : null}
-                    </View>
-                    {item.price > 0 && (
-                      <Text style={{ fontFamily: mono, fontSize: 12, fontWeight: '900', color: colors.textPrimary }}>${item.price.toFixed(2)}</Text>
-                    )}
-                  </View>
-                ))}
+                {restaurant.menu.slice(menuPage * ITEMS_PER_PAGE, (menuPage + 1) * ITEMS_PER_PAGE).map((item, idx) => {
+                  const isSelected = selectedMenuItems.includes(item.name);
+                  return (
+                    <Pressable
+                      key={`menu-${idx}`}
+                      onPress={() => {
+                        if (isSelected) {
+                          setSelectedMenuItems(prev => prev.filter(n => n !== item.name));
+                        } else {
+                          setSelectedMenuItems(prev => [...prev, item.name]);
+                        }
+                      }}
+                      style={{
+                        flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+                        paddingVertical: 10, paddingHorizontal: 12,
+                        borderBottomWidth: 1, borderBottomColor: '#1a1a1a',
+                        backgroundColor: isSelected ? 'rgba(255, 255, 255, 0.05)' : 'transparent',
+                        ...(idx === 0 ? { borderTopWidth: 1, borderTopColor: colors.border } : {}),
+                      }}
+                    >
+                      <View style={{ flex: 1, marginRight: 12 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          <View style={{ width: 12, height: 12, borderWidth: 1, borderColor: colors.textPrimary, backgroundColor: isSelected ? colors.textPrimary : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                            {isSelected && <Text style={{ fontFamily: mono, fontSize: 8, color: colors.background, fontWeight: '900', lineHeight: 10 }}>✓</Text>}
+                          </View>
+                          <Text style={{ fontFamily: mono, fontSize: 12, color: colors.textPrimary, fontWeight: '700' }} numberOfLines={1}>{item.name}</Text>
+                        </View>
+                        {item.description ? (
+                          <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textSecondary, marginTop: 4, marginLeft: 18 }} numberOfLines={1}>{item.description}</Text>
+                        ) : null}
+                      </View>
+                      {item.price > 0 && (
+                        <Text style={{ fontFamily: mono, fontSize: 12, fontWeight: '900', color: colors.textPrimary }}>${item.price.toFixed(2)}</Text>
+                      )}
+                    </Pressable>
+                  );
+                })}
               </View>
               {restaurant.menu.length > ITEMS_PER_PAGE && (
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 16 }}>
@@ -279,6 +297,16 @@ export default function RestaurantDetailScreen() {
               <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '900', color: colors.textPrimary, textTransform: 'uppercase', letterSpacing: 2 }}>MEAL COMBOS</Text>
               <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
             </View>
+
+            {/* Preselected Items Indicator */}
+            {selectedMenuItems.length > 0 && (
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textPrimary, letterSpacing: 1 }}>{selectedMenuItems.length} ITEM(S) PRESELECTED</Text>
+                <Pressable onPress={() => setSelectedMenuItems([])}>
+                  <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, textDecorationLine: 'underline' }}>CLEAR</Text>
+                </Pressable>
+              </View>
+            )}
 
             {/* Budget Slider */}
             <View style={{ borderWidth: 1, borderColor: colors.border, padding: 16, marginBottom: 8 }}>
