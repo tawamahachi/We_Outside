@@ -141,7 +141,7 @@ export default function PlanScreen() {
                 SELECT ROUTE
               </Text>
               <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary }}>
-                ${budget} · {people === 1 ? '1 PLAYER' : `${people} PLAYERS`} · {stops} STOPS
+                ${budget} · {people === 1 ? '1 PLAYER' : `${people} PLAYERS`} · {stops === 1 ? '1 STOP' : `${stops} STOPS`}
               </Text>
             </View>
             <Pressable onPress={generate} style={{ borderWidth: 1, borderColor: colors.textPrimary, padding: 8 }}>

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { View, Text, ScrollView, Pressable, Platform, Modal, ActivityIndicator } from 'react-native';
+import { View, Text, ScrollView, Pressable, Platform, Modal, ActivityIndicator, Switch } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
@@ -59,6 +59,7 @@ export default function HomeScreen() {
   const [budgetAmount, setBudgetAmount] = useState(50);
   const [selectedVibes, setSelectedVibes] = useState<string[]>(['COZY']);
   const [peopleCount, setPeopleCount] = useState(2);
+  const [isMultiLocation, setIsMultiLocation] = useState(false);
   const [selectedCuisines, setSelectedCuisines] = useState<string[]>([]);
 
   const [suggestions, setSuggestions] = useState<RestaurantListItem[]>([]);
@@ -103,11 +104,13 @@ export default function HomeScreen() {
     let isActive = true;
     const fetchCombos = async () => {
       const weekSeed = getWeeklySeed();
+      const pregenBudget = 25;
+      const pregenPeople = 1;
       
       for (const r of suggestions) {
         if (!isActive) break;
         
-        const cacheKey = `combos_${weekSeed}_${r.id}_${budgetAmount}_${peopleCount}`;
+        const cacheKey = `combos_${weekSeed}_${r.id}_${pregenBudget}_${pregenPeople}`;
         
         try {
           const cached = await AsyncStorage.getItem(cacheKey);
@@ -119,7 +122,7 @@ export default function HomeScreen() {
             continue;
           }
           
-          const generated = await generateRestaurantCombos(r.name, budgetAmount, peopleCount);
+          const generated = await generateRestaurantCombos(r.name, pregenBudget, pregenPeople);
           if (isActive) {
             setPregeneratedCombos(prev => ({ ...prev, [r.id]: generated }));
             AsyncStorage.setItem(cacheKey, JSON.stringify(generated)).catch(e => console.error('Cache save error:', e));
@@ -135,7 +138,7 @@ export default function HomeScreen() {
     fetchCombos();
 
     return () => { isActive = false; };
-  }, [suggestions, budgetAmount, peopleCount]);
+  }, [suggestions]);
 
   const handleRestaurantPress = async (restaurant: RestaurantListItem) => {
     setSelectedRestaurant(restaurant);
@@ -152,7 +155,9 @@ export default function HomeScreen() {
 
     try {
       const weekSeed = getWeeklySeed();
-      const cacheKey = `combos_${weekSeed}_${restaurant.id}_${budgetAmount}_${peopleCount}`;
+      const pregenBudget = 25;
+      const pregenPeople = 1;
+      const cacheKey = `combos_${weekSeed}_${restaurant.id}_${pregenBudget}_${pregenPeople}`;
       
       const cached = await AsyncStorage.getItem(cacheKey);
       if (cached) {
@@ -165,8 +170,8 @@ export default function HomeScreen() {
 
       const generatedCombos = await generateRestaurantCombos(
         restaurant.name,
-        budgetAmount,
-        peopleCount
+        pregenBudget,
+        pregenPeople
       );
       setCombos(generatedCombos);
       setPregeneratedCombos(prev => ({ ...prev, [restaurant.id]: generatedCombos }));
@@ -180,7 +185,8 @@ export default function HomeScreen() {
 
   const vibeParam = selectedVibes.join(',').toLowerCase();
   const cuisineParam = selectedCuisines.join(',').toLowerCase();
-  const planUrl = `/plan?budget=${budgetAmount}&vibe=${vibeParam}&people=${peopleCount}&stops=3&cuisine=${cuisineParam}`;
+  const stopsParam = isMultiLocation ? 3 : 1;
+  const planUrl = `/plan?budget=${budgetAmount}&vibe=${vibeParam}&people=${peopleCount}&stops=${stopsParam}&cuisine=${cuisineParam}`;
 
   return (
     <ScrollView
@@ -228,9 +234,23 @@ export default function HomeScreen() {
 
       {/* ── [02] Party Size ── */}
       <View style={{ paddingHorizontal: 16, marginTop: 32 }}>
-        <Text style={{ fontFamily: mono, fontSize: 24, color: colors.textPrimary, textTransform: 'uppercase', marginBottom: 12 }}>
-          [02] Party Size
-        </Text>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+          <Text style={{ fontFamily: mono, fontSize: 24, color: colors.textPrimary, textTransform: 'uppercase' }}>
+            [02] Party Size
+          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textPrimary, textTransform: 'uppercase' }}>
+              Multi-Stop
+            </Text>
+            <Switch
+              value={isMultiLocation}
+              onValueChange={setIsMultiLocation}
+              trackColor={{ false: colors.border, true: colors.textPrimary }}
+              thumbColor={colors.background}
+              ios_backgroundColor={colors.border}
+            />
+          </View>
+        </View>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           {[1, 2, 3, 4, 5].map(n => {
             const active = peopleCount === n;
@@ -423,7 +443,7 @@ export default function HomeScreen() {
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
               <View>
                 <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, textTransform: 'uppercase', marginBottom: 4 }}>
-                  AI SUGGESTIONS // ${budgetAmount}
+                  AI SUGGESTIONS // $25 (1 PERSON)
                 </Text>
                 <Text style={{ fontFamily: mono, fontSize: 24, fontWeight: '900', color: colors.textPrimary, textTransform: 'uppercase' }}>
                   {selectedRestaurant?.name}

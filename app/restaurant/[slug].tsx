@@ -24,11 +24,14 @@ export default function RestaurantDetailScreen() {
   const [comboState, setComboState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [combos, setCombos] = useState<MealOption[]>([]);
   const [comboError, setComboError] = useState('');
+  const [menuPage, setMenuPage] = useState(0);
+  const ITEMS_PER_PAGE = 20;
 
   useEffect(() => {
     if (slug) {
       getRestaurantBySlug(slug).then((data) => {
         setRestaurant(data);
+        setMenuPage(0);
         setLoading(false);
       });
       checkSaved(slug as string).then(setSaved);
@@ -190,7 +193,7 @@ export default function RestaurantDetailScreen() {
                 <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary }}>{restaurant.menu.length} ITEMS</Text>
               </View>
               <View style={{ gap: 0 }}>
-                {restaurant.menu.slice(0, 20).map((item, idx) => (
+                {restaurant.menu.slice(menuPage * ITEMS_PER_PAGE, (menuPage + 1) * ITEMS_PER_PAGE).map((item, idx) => (
                   <View
                     key={`menu-${idx}`}
                     style={{
@@ -212,10 +215,26 @@ export default function RestaurantDetailScreen() {
                   </View>
                 ))}
               </View>
-              {restaurant.menu.length > 20 && (
-                <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, textAlign: 'center', marginTop: 8 }}>
-                  + {restaurant.menu.length - 20} MORE ITEMS
-                </Text>
+              {restaurant.menu.length > ITEMS_PER_PAGE && (
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 16 }}>
+                  <Pressable
+                    onPress={() => setMenuPage(p => Math.max(0, p - 1))}
+                    disabled={menuPage === 0}
+                    style={{ borderWidth: 1, borderColor: colors.textPrimary, paddingHorizontal: 16, paddingVertical: 8, opacity: menuPage === 0 ? 0.3 : 1 }}
+                  >
+                    <Text style={{ fontFamily: mono, fontSize: 10, fontWeight: '900', color: colors.textPrimary, letterSpacing: 2 }}>PREV</Text>
+                  </Pressable>
+                  <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, letterSpacing: 2 }}>
+                    PAGE {menuPage + 1} OF {Math.ceil(restaurant.menu.length / ITEMS_PER_PAGE)}
+                  </Text>
+                  <Pressable
+                    onPress={() => setMenuPage(p => Math.min(Math.ceil(restaurant.menu.length / ITEMS_PER_PAGE) - 1, p + 1))}
+                    disabled={menuPage >= Math.ceil(restaurant.menu.length / ITEMS_PER_PAGE) - 1}
+                    style={{ borderWidth: 1, borderColor: colors.textPrimary, backgroundColor: colors.textPrimary, paddingHorizontal: 16, paddingVertical: 8, opacity: menuPage >= Math.ceil(restaurant.menu.length / ITEMS_PER_PAGE) - 1 ? 0.3 : 1 }}
+                  >
+                    <Text style={{ fontFamily: mono, fontSize: 10, fontWeight: '900', color: colors.background, letterSpacing: 2 }}>NEXT</Text>
+                  </Pressable>
+                </View>
               )}
             </View>
           )}
