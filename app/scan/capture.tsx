@@ -4,10 +4,9 @@ import { useRouter } from 'expo-router';
 import { ArrowLeft, Camera, Upload, Zap } from 'lucide-react-native';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { GoogleGenAI } from '@google/genai';
 
-function getGeminiKey(): string | null {
-  return process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? null;
+function getDeepseekKey(): string | null {
+  return process.env.EXPO_PUBLIC_DEEPSEEK_API_KEY ?? null;
 }
 
 export interface ScannedItem {
@@ -58,30 +57,29 @@ export default function ScanCaptureScreen() {
   const analyzeMenu = async () => {
     if (!image || !imageBase64) return;
 
-    const apiKey = getGeminiKey();
+    const apiKey = getDeepseekKey();
     if (!apiKey) {
-      Alert.alert('Configuration Error', 'Gemini API key not set. Add EXPO_PUBLIC_GEMINI_API_KEY to your .env');
+      Alert.alert('Configuration Error', 'Deepseek API key not set. Add EXPO_PUBLIC_DEEPSEEK_API_KEY to your .env');
       return;
     }
 
     setAnalyzing(true);
     try {
-      const ai = new GoogleGenAI({ apiKey });
-
-      const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              {
-                inlineData: {
-                  mimeType: 'image/jpeg',
-                  data: imageBase64,
-                },
-              },
-              {
-                text: `You are a menu OCR assistant for a Harare, Zimbabwe restaurant guide app. 
+      const response = await fetch('https://api.deepseek.com/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${apiKey}`
+        },
+        body: JSON.stringify({
+          model: 'deepseek-chat',
+          messages: [
+            {
+              role: 'user',
+              content: [
+                {
+                  type: 'text',
+                  text: `You are a menu OCR assistant for a Harare, Zimbabwe restaurant guide app. 
 Analyze this menu image and extract every item with its price.
 
 Return ONLY valid JSON with this exact structure (no markdown, no explanation):
@@ -96,15 +94,28 @@ Rules:
 - Prices are in USD. If you see ZWL prices (thousands), divide by roughly 5000 to get USD.
 - If a price is unclear, use 0.
 - Categorize each item as Main, Starter, Side, Drink, or Dessert.
-- Include ALL items you can read, even partially.`,
-              },
-            ],
-          },
-        ],
+- Include ALL items you can read, even partially.`
+                },
+                {
+                  type: 'image_url',
+                  image_url: {
+                    url: `data:image/jpeg;base64,${imageBase64}`
+                  }
+                }
+              ]
+            }
+          ],
+          response_format: { type: 'json_object' }
+        })
       });
 
-      const raw = response.text?.replace(/```json\n?|```\n?/g, '').trim() ?? '';
-      const parsed = JSON.parse(raw);
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error?.message || 'Deepseek API Error');
+      }
+
+      const raw = data.choices?.[0]?.message?.content?.replace(/```json\n?|```\n?/g, '').trim() ?? '';
+      const parsed = JSON.parse(raw || '{}');
 
       // Navigate to results screen with the extracted data
       router.push({
@@ -115,7 +126,7 @@ Rules:
         },
       });
     } catch (err: any) {
-      console.error('[scan] Gemini OCR error:', err);
+      console.error('[scan] Deepseek OCR error:', err);
       Alert.alert('Analysis Failed', 'Could not extract menu items. Try a clearer photo.');
     } finally {
       setAnalyzing(false);

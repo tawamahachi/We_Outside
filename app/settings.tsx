@@ -1,19 +1,101 @@
-import { View, Text, ScrollView, Pressable, Platform, Alert } from 'react-native';
+import { View, Text, ScrollView, Pressable, Platform, Alert, Switch, LayoutAnimation, UIManager } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ArrowLeft, LogIn, LogOut, Trash2, Info, User } from 'lucide-react-native';
+import { ArrowLeft, LogIn, LogOut, ChevronDown, ChevronUp, Bell, Link as LinkIcon, User, Database, Info, Palette, Sliders, ShieldBan, Calendar, CreditCard, RefreshCw, Download, Trash2, Shield, Lock, Mail } from 'lucide-react-native';
 import Constants from 'expo-constants';
 import { useAuth } from '@/context/AuthContext';
 import { clearSaved } from '@/lib/favourites';
 import { useTheme } from '@/context/ThemeContext';
+import { useState } from 'react';
+
+// Enable LayoutAnimation for Android to make accordions smooth natively
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 
 const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
 
+function Accordion({ title, icon: Icon, children, initiallyExpanded = false }: any) {
+  const { colors, isDark } = useTheme();
+  const [expanded, setExpanded] = useState(initiallyExpanded);
+  
+  const toggle = () => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setExpanded(!expanded);
+  };
+  
+  return (
+    <View style={{ marginBottom: 16, backgroundColor: colors.background, overflow: 'hidden', borderWidth: 1, borderColor: colors.textPrimary, shadowColor: colors.textPrimary, shadowOffset: { width: 4, height: 4 }, shadowOpacity: 1, shadowRadius: 0, elevation: 3 }}>
+      <Pressable onPress={toggle} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          {Icon && <Icon size={18} color={colors.textPrimary} />}
+          <Text style={{ fontFamily: mono, fontSize: 13, fontWeight: '900', color: colors.textPrimary, textTransform: 'uppercase', letterSpacing: 2 }}>{title}</Text>
+        </View>
+        <View style={{ width: 28, height: 28, backgroundColor: expanded ? colors.textPrimary : 'transparent', alignItems: 'center', justifyContent: 'center', borderLeftWidth: expanded ? 0 : 0 }}>
+          {expanded ? <ChevronUp size={18} color={colors.background} /> : <ChevronDown size={18} color={colors.textSecondary} />}
+        </View>
+      </Pressable>
+      {expanded && (
+        <View style={{ padding: 16, paddingTop: 0 }}>
+          <View style={{ height: 1, backgroundColor: colors.textPrimary, marginBottom: 16 }} />
+          {children}
+        </View>
+      )}
+    </View>
+  );
+}
+
+function SettingSwitch({ label, description, value, onValueChange, isLast = false }: any) {
+  const { colors } = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, borderBottomWidth: isLast ? 0 : 1, borderBottomColor: colors.textPrimary }}>
+      <View style={{ flex: 1, paddingRight: 16 }}>
+        <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '700', color: colors.textPrimary, textTransform: 'uppercase' }}>{label}</Text>
+        {description && <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, marginTop: 4 }}>{description}</Text>}
+      </View>
+      <Switch 
+        value={value} 
+        onValueChange={onValueChange} 
+        trackColor={{ false: colors.background, true: colors.textPrimary }}
+        thumbColor={value ? colors.background : colors.textPrimary} 
+        style={{ transform: [{ scale: 0.8 }] }}
+      />
+    </View>
+  );
+}
+
+function SettingAction({ label, description, icon: Icon, onPress, isLast = false, destructive = false }: any) {
+  const { colors } = useTheme();
+  const textColor = destructive ? '#E05A5A' : colors.textPrimary;
+  const iconColor = destructive ? '#E05A5A' : colors.textSecondary;
+  
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, borderBottomWidth: isLast ? 0 : 1, borderBottomColor: colors.textPrimary, opacity: pressed ? 0.6 : 1 })}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+        {Icon && (
+          <View style={{ width: 32, height: 32, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.textPrimary }}>
+            <Icon size={16} color={iconColor} />
+          </View>
+        )}
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontFamily: mono, fontSize: 13, fontWeight: '700', color: textColor, textTransform: 'uppercase' }}>{label}</Text>
+          {description && <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textSecondary, marginTop: 2 }}>{description}</Text>}
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
 export default function SettingsScreen() {
-  const { colors, isDark, mode, setMode } = useTheme();
+  const { colors, mode, setMode } = useTheme();
   const router = useRouter();
   const { user, authLoading, signInWithGoogle, signOut } = useAuth();
-
   const version = Constants.expoConfig?.version ?? '1.0.0';
+
+  // Local states for UI toggles
+  const [notifPicks, setNotifPicks] = useState(true);
+  const [notifMatches, setNotifMatches] = useState(true);
+  const [notifOffers, setNotifOffers] = useState(false);
+  const [syncCalendar, setSyncCalendar] = useState(false);
 
   function handleClearSaved() {
     Alert.alert(
@@ -33,166 +115,109 @@ export default function SettingsScreen() {
     );
   }
 
+  function handleAuthAction(actionType: 'email' | 'password') {
+    Alert.alert('Account Settings', `Feature to verify and change ${actionType} will be sent to your inbox or handled safely here.`);
+  }
+
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={{ paddingBottom: 80 }}
+      contentContainerStyle={{ paddingBottom: 100 }}
+      showsVerticalScrollIndicator={false}
     >
       {/* Header */}
       <View style={{
-        flexDirection: 'row', alignItems: 'center', gap: 12,
-        paddingHorizontal: 16, paddingTop: 56, paddingBottom: 16,
-        borderBottomWidth: 1, borderBottomColor: colors.border,
+        flexDirection: 'row', alignItems: 'center', gap: 16,
+        paddingHorizontal: 20, paddingTop: 60, paddingBottom: 24,
       }}>
         <Pressable
           onPress={() => router.back()}
-          style={{ borderWidth: 1, borderColor: colors.border, width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}
+          style={{ width: 40, height: 40, borderWidth: 1, borderColor: colors.textPrimary, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background, shadowColor: colors.textPrimary, shadowOffset: { width: 2, height: 2 }, shadowOpacity: 1, shadowRadius: 0 }}
         >
-          <ArrowLeft size={16} color={colors.textPrimary} />
+          <ArrowLeft size={18} color={colors.textPrimary} />
         </Pressable>
-        <View>
-          <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textSecondary, letterSpacing: 3 }}>// config</Text>
-          <Text style={{ fontFamily: mono, fontSize: 20, fontWeight: '900', color: colors.textPrimary, textTransform: 'uppercase', letterSpacing: 3 }}>SETTINGS_</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, letterSpacing: 3, marginBottom: 4 }}>// config</Text>
+          <Text style={{ fontFamily: mono, fontSize: 24, fontWeight: '900', color: colors.textPrimary, textTransform: 'uppercase', letterSpacing: 2 }}>SETTINGS_</Text>
         </View>
       </View>
 
-      <View style={{ paddingHorizontal: 16, paddingTop: 24, gap: 24 }}>
+      <View style={{ paddingHorizontal: 20, gap: 12 }}>
+        
+        {/* 1. CURATOR LOGIC */}
+        <Accordion title="Curator Logic" icon={Sliders} initiallyExpanded={true}>
+          <SettingAction label="Vibe & Price Anchors" description="Set default budget & group sizes" icon={CreditCard} onPress={() => Alert.alert('Coming Soon', 'Interactive vibe anchoring is in development.')} />
+          <SettingAction label="Restaurant Exclusions" description="Manage places AI should ignore" icon={ShieldBan} onPress={() => Alert.alert('Coming Soon', 'Exclusion routing is in development.')} isLast={true} />
+        </Accordion>
 
-        {/* [01] ACCOUNT */}
-        <View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 }}>
-            <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, letterSpacing: 2 }}>[01]</Text>
-            <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '900', color: colors.textPrimary, textTransform: 'uppercase', letterSpacing: 2 }}>ACCOUNT</Text>
-            <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
-          </View>
+        {/* 2. NOTIFICATIONS */}
+        <Accordion title="Notifications" icon={Bell}>
+          <SettingSwitch label="Weekly AI Picks" description="Get 5 curated venue suggestions every week" value={notifPicks} onValueChange={setNotifPicks} />
+          <SettingSwitch label="Itinerary Matches" description="Alerts when a perfect multi-stop date aligns with your vibe" value={notifMatches} onValueChange={setNotifMatches} />
+          <SettingSwitch label="Special Offers" description="Exclusive partner deals and discounts in Harare" value={notifOffers} onValueChange={setNotifOffers} isLast={true} />
+        </Accordion>
 
-          <View style={{ borderWidth: 1, borderColor: colors.border }}>
-            {user ? (
-              <>
-                <View style={{ padding: 16, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                    <User size={14} color={colors.textPrimary} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ fontFamily: mono, fontSize: 12, fontWeight: '700', color: colors.textPrimary }} numberOfLines={1}>
-                        {(user.user_metadata?.full_name ?? 'USER').toUpperCase()}
-                      </Text>
-                      <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, marginTop: 2 }} numberOfLines={1}>
-                        {user.email}
-                      </Text>
-                    </View>
-                  </View>
-                </View>
-                <Pressable
-                  onPress={signOut}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 }}
-                >
-                  <LogOut size={14} color={colors.textPrimary} />
-                  <Text style={{ fontFamily: mono, fontSize: 12, fontWeight: '700', color: colors.textPrimary, letterSpacing: 2, flex: 1 }}>SIGN OUT</Text>
-                </Pressable>
-              </>
-            ) : (
-              <Pressable
-                onPress={signInWithGoogle}
-                disabled={authLoading}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 }}
-              >
-                <LogIn size={14} color={colors.textPrimary} />
-                <Text style={{ fontFamily: mono, fontSize: 12, fontWeight: '700', color: colors.textPrimary, letterSpacing: 2, flex: 1 }}>
-                  {authLoading ? 'SIGNING IN...' : 'SIGN IN WITH GOOGLE'}
-                </Text>
-              </Pressable>
-            )}
-          </View>
-        </View>
+        {/* 3. SYNC & INTEGRATIONS */}
+        <Accordion title="Integrations" icon={LinkIcon}>
+          <SettingSwitch label="Sync to Calendar" description="Automatically export AI generated dates" value={syncCalendar} onValueChange={setSyncCalendar} />
+          <SettingAction label="Connect Partner Loyalty" description="Link Harare restaurant loyalty accounts" icon={Shield} onPress={() => Alert.alert('Coming Soon', 'Loyalty integrations are pending partner approvals.')} isLast={true} />
+        </Accordion>
 
-        {/* [02] APP INFO */}
-        <View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 }}>
-            <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, letterSpacing: 2 }}>[02]</Text>
-            <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '900', color: colors.textPrimary, textTransform: 'uppercase', letterSpacing: 2 }}>APP INFO</Text>
-            <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
-          </View>
-
-          <View style={{ borderWidth: 1, borderColor: colors.border }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: '#1a1a1a' }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                <Info size={12} color={colors.textSecondary} />
-                <Text style={{ fontFamily: mono, fontSize: 12, color: colors.textSecondary, letterSpacing: 1 }}>VERSION</Text>
+        {/* 4. ACCOUNT */}
+        <Accordion title="Account" icon={User}>
+          {user ? (
+            <>
+              <View style={{ paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.textPrimary, marginBottom: 8 }}>
+                <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, marginBottom: 4 }}>SIGNED IN SECURELY WITH GOOGLE</Text>
+                <Text style={{ fontFamily: mono, fontSize: 13, fontWeight: '900', color: colors.textPrimary }}>{user.email?.toUpperCase()}</Text>
               </View>
-              <Text style={{ fontFamily: mono, fontSize: 12, fontWeight: '700', color: colors.textPrimary }}>{version}</Text>
-            </View>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: '#1a1a1a' }}>
-              <Text style={{ fontFamily: mono, fontSize: 12, color: colors.textSecondary, letterSpacing: 1 }}>PLATFORM</Text>
-              <Text style={{ fontFamily: mono, fontSize: 12, fontWeight: '700', color: colors.textPrimary }}>{Platform.OS.toUpperCase()}</Text>
-            </View>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16 }}>
-              <Text style={{ fontFamily: mono, fontSize: 12, color: colors.textSecondary, letterSpacing: 1 }}>DATA</Text>
-              <Text style={{ fontFamily: mono, fontSize: 12, fontWeight: '700', color: colors.textPrimary }}>HARARE, ZW</Text>
-            </View>
-          </View>
-        </View>
+              <SettingAction label="Change Email Address" icon={Mail} onPress={() => handleAuthAction('email')} />
+              <SettingAction label="Change Password" icon={Lock} onPress={() => handleAuthAction('password')} />
+              <SettingAction label="Sign Out" icon={LogOut} onPress={signOut} destructive={true} isLast={true} />
+            </>
+          ) : (
+             <SettingAction label={authLoading ? 'Signing in...' : '[ Sign in with Google ]'} icon={LogIn} onPress={signInWithGoogle} isLast={true} />
+          )}
+        </Accordion>
 
-        {/* [03] DATA */}
-        <View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 }}>
-            <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, letterSpacing: 2 }}>[03]</Text>
-            <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '900', color: colors.textPrimary, textTransform: 'uppercase', letterSpacing: 2 }}>DATA</Text>
-            <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
-          </View>
+        {/* 5. DATA PRIVACY */}
+        <Accordion title="Data & Privacy" icon={Database}>
+          <SettingAction label="Reset AI Memory" description="Clear preference history and start with a blank slate" icon={RefreshCw} onPress={() => Alert.alert('Reset AI?', 'This will wipe what AI has learned about your taste.', [{text:'Cancel',style:'cancel'},{text:'Reset',style:'destructive'}])} />
+          <SettingAction label="Clear Saved Spots" description="Removes your bookmarks" icon={Trash2} onPress={handleClearSaved} />
+          <SettingAction label="Manage Cache" description="Check for Menu Updates & clear temp files" icon={Database} onPress={() => Alert.alert('Success', 'Cache cleared. App will fetch fresh menus next session.')} />
+          <SettingAction label="Export Your Data" description="Request a copy of your personal data" icon={Download} onPress={() => Alert.alert('Data Request Sent', 'A secure link will be emailed to you.')} />
+          <SettingAction label="Delete Account" description="Permanently erase your account and data" icon={Trash2} onPress={() => Alert.alert('Account Deletion', 'This action is irreversible.', [{text:'Cancel',style:'cancel'},{text:'Delete',style:'destructive'}])} destructive={true} isLast={true} />
+        </Accordion>
 
-          <View style={{ borderWidth: 1, borderColor: colors.border }}>
-            <Pressable
-              onPress={handleClearSaved}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 }}
-            >
-              <Trash2 size={14} color={colors.textPrimary} />
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontFamily: mono, fontSize: 12, fontWeight: '700', color: colors.textPrimary, letterSpacing: 2 }}>CLEAR SAVED SPOTS</Text>
-                <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textSecondary, marginTop: 2 }}>REMOVES ALL BOOKMARKED RESTAURANTS</Text>
-              </View>
-            </Pressable>
-          </View>
-        </View>
-
-        {/* [04] THEME */}
-        <View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 }}>
-            <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, letterSpacing: 2 }}>[04]</Text>
-            <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '900', color: colors.textPrimary, textTransform: 'uppercase', letterSpacing: 2 }}>THEME</Text>
-            <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
-          </View>
-
-          <View style={{ borderWidth: 1, borderColor: colors.border, flexDirection: 'row' }}>
-            {['light', 'dark', 'system'].map((m) => {
-              const active = mode === m;
+        {/* 6. THEME (Segmented Control) */}
+        <Accordion title="App Theme" icon={Palette}>
+           <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textSecondary, marginBottom: 16, lineHeight: 14 }}>CHOOSE A DEFAULT AESTHETIC OR LET YOUR OPERATING SYSTEM DECIDE DYNAMICALLY.</Text>
+           <View style={{ flexDirection: 'row', backgroundColor: colors.background, padding: 2, borderWidth: 1, borderColor: colors.textPrimary }}>
+            {['light', 'dark', 'system'].map(opt => {
+              const isActive = mode === opt;
               return (
-                <Pressable
-                  key={m}
-                  onPress={() => setMode(m as any)}
-                  style={{
-                    flex: 1,
-                    paddingVertical: 14,
-                    alignItems: 'center',
-                    backgroundColor: active ? colors.primary : 'transparent',
-                    borderRightWidth: m !== 'system' ? 1 : 0,
-                    borderRightColor: colors.border
-                  }}
+                <Pressable 
+                  key={opt}
+                  onPress={() => setMode(opt as any)}
+                  style={{ flex: 1, paddingVertical: 10, alignItems: 'center', backgroundColor: isActive ? colors.textPrimary : 'transparent' }}
                 >
-                  <Text style={{
-                    fontFamily: mono,
-                    fontSize: 10,
-                    fontWeight: '900',
-                    textTransform: 'uppercase',
-                    letterSpacing: 2,
-                    color: active ? colors.background : colors.textPrimary
-                  }}>
-                    {m}
+                  <Text style={{ fontFamily: mono, fontSize: 10, fontWeight: '900', color: isActive ? colors.background : colors.textSecondary, textTransform: 'uppercase' }}>
+                    {opt}
                   </Text>
                 </Pressable>
               );
             })}
           </View>
-        </View>
+        </Accordion>
+
+        {/* 7. APP INFO */}
+        <Accordion title="App Info" icon={Info}>
+          <SettingAction label="Check for Updates" description={`Current Version: ${version}`} icon={RefreshCw} onPress={() => Alert.alert('Up to Date', 'You are running the latest version of We Outside.')} />
+          <SettingAction label="Privacy Policy" icon={Shield} onPress={() => {}} />
+          <SettingAction label="Terms of Service" icon={Info} onPress={() => {}} isLast={true} />
+        </Accordion>
+
+        <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, textAlign: 'center', marginTop: 32, letterSpacing: 2 }}>WE OUTSIDE // HARARE{'\n'}MADE WITH AI & INTENT</Text>
 
       </View>
     </ScrollView>

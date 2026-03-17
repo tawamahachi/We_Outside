@@ -1,29 +1,52 @@
-import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { GoogleGenAI } from "npm:@google/genai";
+import "@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "@supabase/supabase-js";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-Deno.serve(async (req) => {
+Deno.serve(async (req: any) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
   }
 
+  // Health check for testing deployment
+  if (req.url.endsWith('/health')) {
+     return new Response(JSON.stringify({ status: 'ok', time: new Date().toISOString() }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+     });
+  }
+
   try {
-    const geminiApiKey = Deno.env.get('GEMINI_API_KEY');
-    if (!geminiApiKey) {
-      throw new Error('GEMINI_API_KEY environment variable is missing.');
+    const deepseekApiKey = Deno.env.get('DEEPSEEK_API_KEY');
+    if (!deepseekApiKey) {
+      console.error('DEEPSEEK_API_KEY is missing');
+      throw new Error('DEEPSEEK_API_KEY environment variable is missing.');
     }
 
-    const ai = new GoogleGenAI({ apiKey: geminiApiKey });
+    // Initialize Supabase client for cache reading/writing
+    const supabaseUrl = Deno.env.get('SUPABASE_URL') || Deno.env.get('DB_URL') || '';
+    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || Deno.env.get('DB_KEY') || '';
+    
+    if (!supabaseUrl || !supabaseServiceKey) {
+       console.error('Supabase configuration missing (URL or Service Key)');
+    }
+    
+    const supabase = createClient(supabaseUrl, supabaseServiceKey);
+    
     const payload = await req.json();
     const { action } = payload;
+    console.log(`Action: ${action}, payload keys: ${Object.keys(payload)}`);
     let prompt = "";
+    let cacheKey = "";
 
     if (action === "generateAIPlans") {
       const { budget, vibe, location, transport, people, stops, cuisine, venueContext } = payload;
+      
+      // Compute deterministic cache key
+      cacheKey = `generateAIPlans|budget:${budget}|vibe:${vibe || ''}|loc:${location || ''}|trans:${transport || ''}|ppl:${people}|stops:${stops}|cuis:${cuisine || ''}`;
+      
       const peopleLabel = people === 1 ? '1 person' : `${people} people`;
       prompt = `You are an EXECUTIVE MENU DESIGNER and local lifestyle curator in Harare, Zimbabwe — the kind who architects tasting menus for luxury restaurants. Create 3 DISTINCT date plan options that showcase your mastery of flavour pairing, course progression, and value extraction.
 
@@ -45,7 +68,7 @@ ${cuisine ? `- Cuisines/Countries: ${cuisine} (PRIORITIZE restaurants that serve
 
 REAL venues (ONLY use these):
 
-${venueContext}
+${payload.venueContext}
 
 MENU DESIGN RULES:
 1. Budget is a HARD cap — include transport, tips (15%), all costs for ${peopleLabel}.
@@ -99,7 +122,12 @@ Respond with ONLY valid JSON (no markdown, no explanation):
 Return EXACTLY 3 options. total_estimated_spend ≤ $${budget} for each. Provide 2-3 meal_options per stop. combo_total must NOT include is_extra items.`;
 
     } else if (action === "generateRestaurantCombos") {
-      const { resolvedName, budget, people, menuContext, preselectedItems } = payload;
+      const { resolvedName, budget, people, preselectedItems } = payload;
+      
+      // Compute deterministic cache key
+      const preselectsStr = preselectedItems ? preselectedItems.sort().join(',') : '';
+      cacheKey = `generateRestaurantCombos|name:${resolvedName}|budget:${budget}|ppl:${people}|presel:${preselectsStr}`;
+
       const peopleLabel = people === 1 ? '1 person' : `${people} people`;
       let preselectedText = "";
       if (preselectedItems && preselectedItems.length > 0) {
@@ -115,7 +143,7 @@ Your culinary philosophy:
 - Each combo should read like a mini TASTING MENU, not a random assortment
 
 FULL MENU:
-${menuContext}
+${payload.menuContext}
 
 MENU DESIGN RULES:
 1. Budget cap: $${budget} for ${peopleLabel}. Include 15% tip in combo_total.
@@ -153,7 +181,13 @@ Respond with ONLY valid JSON (no markdown):
 combo_total must NOT include is_extra items. is_extra items are optional add-on suggestions shown separately.`;
 
     } else if (action === "generateDateIdeas") {
-      const { stops, budget, people, venueBlocks } = payload;
+      const { stops, budget, people } = payload;
+      
+      // Hash or stringify venue block info so exact same venues + budget reuses cache
+      // A simple hash of venue count is enough for uniqueness along with budget
+      const venueCount = (payload.venueBlocks.match(/---/g) || []).length;
+      cacheKey = `generateDateIdeas|stops:${stops}|budget:${budget}|ppl:${people}|venues:${venueCount}`;
+
       const peopleLabel = people === 1 ? '1 person' : `${people} people`;
       const stopsLabel = stops === 1 ? '1 stop' : `${stops} stops`;
       prompt = `You are an EXECUTIVE MENU DESIGNER and lifestyle curator in Harare, Zimbabwe — the kind who designs tasting menus for luxury restaurants. Your job: architect ${stops === 1 ? 'a single unforgettable dining experience' : `a ${stopsLabel} date itinerary`} using ONLY the venues below.
@@ -172,7 +206,7 @@ CONSTRAINTS:
 
 AVAILABLE VENUES:
 
-${venueBlocks}
+${payload.venueBlocks}
 
 MENU DESIGN RULES:
 1. For each stop, design 2-3 meal_options — each should be a DISTINCT dining concept:
@@ -225,21 +259,84 @@ Return EXACTLY 3 ideas. Each must have EXACTLY ${stops} stop${stops !== 1 ? 's' 
       return new Response(JSON.stringify({ error: "Invalid action" }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' }});
     }
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: prompt,
-      config: {
-        responseMimeType: 'application/json',
+    // --- CACHE CHECK (Step 2) ---
+    if (cacheKey) {
+      console.log(`Checking cache for key: ${cacheKey}`);
+      // Only get results less than 30 days old
+      const thirtyDaysAgo = new Date();
+      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+      
+      const { data: cached, error: cacheErr } = await supabase
+        .from('ai_plans_cache')
+        .select('response_data')
+        .eq('cache_key', cacheKey)
+        .gte('created_at', thirtyDaysAgo.toISOString())
+        .maybeSingle();
+        
+      if (!cacheErr && cached && cached.response_data) {
+        console.log(`Cache HIT! Returning saved data for ${cacheKey}`);
+        return new Response(JSON.stringify({ data: cached.response_data }), {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json', 'X-Cache': 'HIT' },
+          status: 200,
+        });
+      }
+      console.log(`Cache MISS for ${cacheKey}. Hitting Deepseek API...`);
+    }
+
+    // Native fetch call to Deepseek API
+    const deepseekUrl = `https://api.deepseek.com/chat/completions`;
+    console.log("Calling Deepseek via REST API...");
+    
+    const deepseekResponse = await fetch(deepseekUrl, {
+      method: 'POST',
+      headers: { 
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${deepseekApiKey}`
       },
+      body: JSON.stringify({
+        model: "deepseek-chat",
+        messages: [{ role: "user", content: prompt }],
+        response_format: { type: "json_object" },
+        temperature: 0.7
+      })
     });
 
-    const parsedResponse = JSON.parse(response.text || '{}');
+    if (!deepseekResponse.ok) {
+       const errText = await deepseekResponse.text();
+       console.error("Deepseek API Error:", errText);
+       throw new Error(`Deepseek API returned ${deepseekResponse.status} ${deepseekResponse.statusText}`);
+    }
+
+    const deepseekData = await deepseekResponse.json();
+    const rawText = deepseekData.choices?.[0]?.message?.content || '{}';
+    
+    // Clean up response if Deepseek returns code blocks
+    const cleanText = rawText.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
+    const parsedResponse = JSON.parse(cleanText || '{}');
+
+    // --- CACHE SAVE (Step 3) ---
+    if (cacheKey && Object.keys(parsedResponse).length > 0) {
+      // Background insert to not delay the response to the user
+      // Fire and forget (upsert in case of race condition)
+      supabase
+        .from('ai_plans_cache')
+        .upsert({ 
+          cache_key: cacheKey, 
+          action: action, 
+          response_data: parsedResponse,
+          created_at: new Date().toISOString() 
+        }, { onConflict: 'cache_key' })
+        .then(({ error }: { error: any }) => {
+          if (error) console.error("Failed to write to cache:", error);
+          else console.log(`Successfully cached ${cacheKey}`);
+        });
+    }
 
     return new Response(JSON.stringify({ data: parsedResponse }), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      headers: { ...corsHeaders, 'Content-Type': 'application/json', 'X-Cache': 'MISS' },
       status: 200,
     });
-  } catch (error) {
+  } catch (error: any) {
     console.error('Edge Function Error:', error);
     return new Response(JSON.stringify({ error: error.message }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

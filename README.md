@@ -15,6 +15,6 @@ View your app in AI Studio: https://ai.studio/apps/cc84681b-a2a3-4fc2-89e5-f2e19
 
 1. Install dependencies:
    `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
+2. Set the `DEEPSEEK_API_KEY` in [.env.local](.env.local) to your Deepseek API key
 3. Run the app:
    `npm run dev`

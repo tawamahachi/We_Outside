@@ -1,5 +1,5 @@
 /**
- * AI-powered date planner using Gemini via Supabase Edge Functions.
+ * AI-powered date planner using Deepseek via Supabase Edge Functions.
  * Uses the recommended Harare lifestyle expert prompt with
  * financial accuracy, geographical logic, and local context.
  */

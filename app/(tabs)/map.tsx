@@ -261,9 +261,6 @@ export default function InteractiveMapScreen() {
 
       {/* Header Badge */}
       <View style={{ position: 'absolute', top: 48, left: 16, flexDirection: 'row', alignItems: 'center', gap: 8, zIndex: 20 }}>
-        <View style={{ borderWidth: 1, borderColor: colors.textPrimary, backgroundColor: colors.background, paddingHorizontal: 12, paddingVertical: 6 }}>
-          <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '900', color: colors.textPrimary, letterSpacing: 2 }}>WE OUTSIDE</Text>
-        </View>
         {userLocation && (
           <View style={{ borderWidth: 1, borderColor: colors.textPrimary, backgroundColor: colors.background, paddingHorizontal: 8, paddingVertical: 4 }}>
             <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textPrimary, letterSpacing: 2 }}>GPS: ACTIVE</Text>
@@ -419,6 +416,11 @@ export default function InteractiveMapScreen() {
                       {previewLoc.type.toUpperCase()}
                     </Text>
                     <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary }}>{previewLoc.price}</Text>
+                    <Pressable onPress={() => router.push(`/restaurant/${previewLoc.slug}`)}>
+                      <Text style={{ fontFamily: mono, fontSize: 10, color: colors.background, backgroundColor: colors.textPrimary, borderWidth: 1, borderColor: colors.textPrimary, paddingHorizontal: 6, paddingVertical: 2, letterSpacing: 1, overflow: 'hidden' }}>
+                        MENU &rarr;
+                      </Text>
+                    </Pressable>
                   </View>
                 </View>
                 <Pressable onPress={() => setPreviewLoc(null)} style={{ borderWidth: 1, borderColor: colors.textPrimary, padding: 4 }}>

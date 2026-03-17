@@ -1,6 +1,6 @@
 import { View, Text, ScrollView, Pressable, Platform, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Settings, MapPin, Zap, Wallet, TrendingUp, Brain, QrCode, Car, LogIn, LogOut, Heart, ChevronRight } from 'lucide-react-native';
+import { Settings, MapPin, Zap, Brain, LogIn, LogOut, Heart, ChevronRight, Star, Map, Car } from 'lucide-react-native';
 import { useState, useEffect, useCallback } from 'react';
 import { Image } from 'expo-image';
 import Svg, { Polygon, Circle, Line, G, Text as SvgText } from 'react-native-svg';
@@ -9,6 +9,7 @@ import { getSaved } from '@/lib/favourites';
 import { useTheme } from '@/context/ThemeContext';
 
 const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
+// We omit fontFamily for data text to fall back to SF Pro / Roboto natively.
 
 interface SavedEntry { slug: string; name: string; savedAt: string; }
 
@@ -26,199 +27,175 @@ export default function ProfileScreen() {
     loadSaved();
   }, [loadSaved]);
 
+  const Card = ({ children, style }: any) => (
+    <View style={[{
+      backgroundColor: colors.background,
+      padding: 20,
+      borderWidth: 1,
+      borderColor: colors.textPrimary,
+      shadowColor: colors.textPrimary,
+      shadowOffset: { width: 4, height: 4 },
+      shadowOpacity: 1,
+      shadowRadius: 0,
+    }, style]}>
+      {children}
+    </View>
+  );
+
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
       contentContainerStyle={{ paddingBottom: 120 }}
+      showsVerticalScrollIndicator={false}
     >
       {/* Header */}
       <View style={{
         flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-        paddingHorizontal: 16, paddingTop: 56, paddingBottom: 16,
-        borderBottomWidth: 1, borderBottomColor: colors.border,
+        paddingHorizontal: 20, paddingTop: 60, paddingBottom: 20,
       }}>
         <View style={{ flex: 1 }}>
-          <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textSecondary, letterSpacing: 3, textTransform: 'uppercase' }}>// user</Text>
-          <Text style={{ fontFamily: mono, fontSize: 20, fontWeight: '900', color: colors.textPrimary, textTransform: 'uppercase', letterSpacing: 3 }}>PROFILE_</Text>
+          <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, letterSpacing: 3, textTransform: 'uppercase', marginBottom: 4 }}>// user</Text>
+          <Text style={{ fontFamily: mono, fontSize: 24, fontWeight: '900', color: colors.textPrimary, textTransform: 'uppercase', letterSpacing: 2 }}>PROFILE_</Text>
         </View>
         <Pressable
           onPress={() => router.push('/settings')}
-          style={{ width: 36, height: 36, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' }}
+          style={{ width: 40, height: 40, borderWidth: 1, borderColor: colors.textPrimary, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background, shadowColor: colors.textPrimary, shadowOffset: { width: 2, height: 2 }, shadowOpacity: 1, shadowRadius: 0 }}
         >
-          <Settings size={16} color={colors.textPrimary} />
+          <Settings size={18} color={colors.textPrimary} />
         </Pressable>
       </View>
 
-      <View style={{ paddingHorizontal: 16, paddingTop: 24, gap: 24 }}>
+      <View style={{ paddingHorizontal: 20, gap: 24 }}>
 
-        {/* [01] IDENTITY */}
+        {/* IDENTITY */}
         <View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 }}>
-            <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, letterSpacing: 2 }}>[01]</Text>
-            <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '900', color: colors.textPrimary, textTransform: 'uppercase', letterSpacing: 2 }}>IDENTITY</Text>
-            <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
-          </View>
-
           {authLoading ? (
-            <View style={{ borderWidth: 1, borderColor: colors.border, padding: 40, alignItems: 'center' }}>
+            <Card style={{ alignItems: 'center', padding: 40 }}>
               <ActivityIndicator color={colors.textPrimary} />
-              <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, marginTop: 12, letterSpacing: 2 }}>AUTHENTICATING...</Text>
-            </View>
+              <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, marginTop: 16, letterSpacing: 2 }}>AUTHENTICATING...</Text>
+            </Card>
           ) : user ? (
-            <View style={{ borderWidth: 1, borderColor: colors.border, padding: 20, shadowColor: colors.textPrimary, shadowOffset: { width: 4, height: 4 }, shadowOpacity: 1, shadowRadius: 0 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-                <View style={{ borderWidth: 2, borderColor: colors.textPrimary, width: 80, height: 80, overflow: 'hidden' }}>
+            <Card>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 20 }}>
+                {/* Avatar */}
+                <View style={{
+                  width: 80, height: 80, overflow: 'hidden',
+                  borderWidth: 2, borderColor: colors.textPrimary,
+                  backgroundColor: colors.background
+                }}>
                   <Image
                     source={{ uri: user.user_metadata?.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.user_metadata?.full_name ?? 'U')}&background=ffffff&color=000000&bold=true` }}
-                    style={{ width: 80, height: 80 }}
+                    style={{ width: '100%', height: '100%' }}
                     contentFit="cover"
                   />
                 </View>
+                {/* Info */}
                 <View style={{ flex: 1 }}>
-                  <Text style={{ fontFamily: mono, fontSize: 16, fontWeight: '900', color: colors.textPrimary, textTransform: 'uppercase', letterSpacing: 1 }} numberOfLines={1}>
-                    {(user.user_metadata?.full_name ?? user.email ?? 'USER').toUpperCase()}
+                  <Text style={{ fontFamily: mono, fontSize: 18, fontWeight: '900', color: colors.textPrimary, textTransform: 'uppercase' }} numberOfLines={1}>
+                    {user.user_metadata?.full_name ?? 'User'}
                   </Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
-                    <MapPin size={10} color={colors.textSecondary} />
-                    <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary }}>HARARE, ZW</Text>
-                  </View>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8, borderWidth: 1, borderColor: colors.textPrimary, paddingHorizontal: 8, paddingVertical: 4, alignSelf: 'flex-start' }}>
-                    <Zap size={10} color={colors.textPrimary} />
-                    <Text style={{ fontFamily: mono, fontSize: 9, fontWeight: '900', color: colors.textPrimary, letterSpacing: 2 }}>MEMBER</Text>
+                  <Text style={{ fontFamily: mono, fontSize: 11, color: colors.textSecondary, marginTop: 2 }}>
+                    @{user.email?.split('@')[0] ?? 'user'}
+                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10, borderWidth: 1, borderColor: colors.textPrimary, backgroundColor: colors.textPrimary, alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 4 }}>
+                    <Zap size={10} color={colors.background} />
+                    <Text style={{ fontFamily: mono, fontSize: 9, fontWeight: '900', color: colors.background, letterSpacing: 1 }}>HARARE CONNOISSEUR</Text>
                   </View>
                 </View>
               </View>
-              <View style={{ marginTop: 12, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 12 }}>
-                <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textSecondary, letterSpacing: 1 }}>{user.email}</Text>
+
+              <View style={{ flexDirection: 'row', marginTop: 24, paddingTop: 20, borderTopWidth: 1, borderTopColor: colors.textPrimary, justifyContent: 'space-around' }}>
+                 <View style={{ alignItems: 'center' }}>
+                    <Text style={{ fontFamily: mono, fontSize: 22, fontWeight: '900', color: colors.textPrimary }}>LVL 4</Text>
+                    <Text style={{ fontFamily: mono, fontSize: 8, color: colors.textSecondary, letterSpacing: 1, marginTop: 4 }}>RANK</Text>
+                 </View>
+                 <View style={{ width: 1, backgroundColor: colors.textPrimary }} />
+                 <View style={{ alignItems: 'center' }}>
+                    <Text style={{ fontFamily: mono, fontSize: 22, fontWeight: '900', color: colors.textPrimary }}>12</Text>
+                    <Text style={{ fontFamily: mono, fontSize: 8, color: colors.textSecondary, letterSpacing: 1, marginTop: 4 }}>REVIEWS</Text>
+                 </View>
+                 <View style={{ width: 1, backgroundColor: colors.textPrimary }} />
+                 <View style={{ alignItems: 'center' }}>
+                    <Text style={{ fontFamily: mono, fontSize: 22, fontWeight: '900', color: colors.textPrimary }}>{saved.length}</Text>
+                    <Text style={{ fontFamily: mono, fontSize: 8, color: colors.textSecondary, letterSpacing: 1, marginTop: 4 }}>SAVED</Text>
+                 </View>
               </View>
-              <Pressable
-                onPress={signOut}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.border }}
-              >
-                <LogOut size={12} color={colors.textSecondary} />
-                <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, letterSpacing: 2 }}>LOG OUT</Text>
-              </Pressable>
-            </View>
+            </Card>
           ) : (
-            <View style={{ borderWidth: 1, borderColor: colors.border, padding: 32, alignItems: 'center' }}>
-              <View style={{ borderWidth: 1, borderColor: colors.textPrimary, width: 56, height: 56, alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>
+            <Card style={{ alignItems: 'center', padding: 32 }}>
+              <View style={{ width: 56, height: 56, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center', marginBottom: 16, borderWidth: 1, borderColor: colors.textPrimary }}>
                 <LogIn size={24} color={colors.textPrimary} />
               </View>
-              <Text style={{ fontFamily: mono, fontSize: 16, fontWeight: '900', color: colors.textPrimary, textTransform: 'uppercase', letterSpacing: 3, marginBottom: 8 }}>JOIN THE GUIDE</Text>
+              <Text style={{ fontFamily: mono, fontSize: 16, fontWeight: '900', color: colors.textPrimary, textTransform: 'uppercase', letterSpacing: 2, marginBottom: 8 }}>JOIN THE GUIDE</Text>
               <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, textAlign: 'center', lineHeight: 16, marginBottom: 20 }}>
-                SIGN IN TO SAVE SPOTS{'\n'}& UNLOCK MEMBER FEATURES.
+                SIGN IN TO SAVE SPOTS, UNLOCK MEMBER FEATURES, AND BUILD YOUR VIBE PORTFOLIO.
               </Text>
               <Pressable
                 onPress={signInWithGoogle}
-                style={{ borderWidth: 1, borderColor: colors.textPrimary, backgroundColor: colors.textPrimary, paddingHorizontal: 24, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 10 }}
+                style={{ backgroundColor: colors.textPrimary, paddingHorizontal: 24, paddingVertical: 12, borderWidth: 1, borderColor: colors.textPrimary, flexDirection: 'row', alignItems: 'center', gap: 10, width: '100%', justifyContent: 'center' }}
               >
-                <Text style={{ fontFamily: mono, fontSize: 11, fontWeight: '900', color: colors.background, letterSpacing: 3 }}>[ SIGN IN WITH GOOGLE ]</Text>
+                <Text style={{ fontFamily: mono, fontSize: 11, fontWeight: '900', color: colors.background, letterSpacing: 2 }}>[ SIGN IN WITH GOOGLE ]</Text>
               </Pressable>
-            </View>
+            </Card>
           )}
         </View>
 
-        {/* [02] SPENDING */}
+        {/* VIBE INSIGHTS (TASTE MAP) */}
         <View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 }}>
-            <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, letterSpacing: 2 }}>[02]</Text>
-            <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '900', color: colors.textPrimary, textTransform: 'uppercase', letterSpacing: 2 }}>SPENDING</Text>
-            <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16 }}>
+             <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '900', color: colors.textPrimary, textTransform: 'uppercase', letterSpacing: 2 }}>VIBE INSIGHTS_</Text>
+             <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
           </View>
 
-          <View style={{ borderWidth: 1, borderColor: colors.border, overflow: 'hidden' }}>
-            <View style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-              <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textSecondary, letterSpacing: 3, marginBottom: 8 }}>TOTAL SAVED THIS MONTH</Text>
-              <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 12 }}>
-                <Text style={{ fontFamily: mono, fontSize: 40, fontWeight: '900', color: colors.textPrimary, lineHeight: 44 }}>$145.00</Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderColor: colors.textPrimary, paddingHorizontal: 6, paddingVertical: 3, marginBottom: 4 }}>
-                  <TrendingUp size={10} color={colors.textPrimary} />
-                  <Text style={{ fontFamily: mono, fontSize: 10, fontWeight: '900', color: colors.textPrimary }}>+12%</Text>
-                </View>
-              </View>
+          <Card style={{ padding: 0, overflow: 'hidden' }}>
+            {/* Radar Chart Section */}
+            <View style={{ padding: 24, alignItems: 'center' }}>
+               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 20, alignSelf: 'flex-start' }}>
+                 <Brain size={16} color={colors.textSecondary} />
+                 <Text style={{ fontFamily: mono, fontSize: 11, fontWeight: '900', color: colors.textSecondary, letterSpacing: 2 }}>TASTE MAP (30 VISITS)</Text>
+               </View>
+                <Svg width={220} height={220} viewBox="0 0 200 200">
+                  <G opacity={0.25}>
+                    <Polygon points="100,20 176,75 147,164 53,164 24,75" fill="none" stroke={colors.textPrimary} strokeWidth="0.5" />
+                    <Polygon points="100,60 138,87.5 123.5,132 76.5,132 62,87.5" fill="none" stroke={colors.textPrimary} strokeWidth="0.5" />
+                    <Polygon points="100,80 119,93.75 111.75,116 88.25,116 81,93.75" fill="none" stroke={colors.textPrimary} strokeWidth="0.5" />
+                    <Line x1="100" y1="100" x2="100" y2="20" stroke={colors.textPrimary} strokeWidth="0.5" strokeDasharray="3,3" />
+                    <Line x1="100" y1="100" x2="176" y2="75" stroke={colors.textPrimary} strokeWidth="0.5" strokeDasharray="3,3" />
+                    <Line x1="100" y1="100" x2="147" y2="164" stroke={colors.textPrimary} strokeWidth="0.5" strokeDasharray="3,3" />
+                    <Line x1="100" y1="100" x2="53" y2="164" stroke={colors.textPrimary} strokeWidth="0.5" strokeDasharray="3,3" />
+                    <Line x1="100" y1="100" x2="24" y2="75" stroke={colors.textPrimary} strokeWidth="0.5" strokeDasharray="3,3" />
+                  </G>
+                  <Polygon points="100,30 150,83 135,148 65,148 30,77" fill="rgba(61, 56, 48, 0.08)" stroke={colors.textPrimary} strokeWidth="1.5" />
+                  <Circle cx="100" cy="30" r="4" fill={colors.textPrimary} />
+                  <Circle cx="150" cy="83" r="4" fill={colors.textPrimary} />
+                  <Circle cx="135" cy="148" r="4" fill={colors.textPrimary} />
+                  <Circle cx="65" cy="148" r="4" fill={colors.textPrimary} />
+                  <Circle cx="30" cy="77" r="4" fill={colors.textPrimary} />
+                  <SvgText x="100" y="12" textAnchor="middle" fontSize="7" fill={colors.textSecondary} fontFamily="monospace">CHILL</SvgText>
+                  <SvgText x="182" y="74" textAnchor="start" fontSize="7" fill={colors.textSecondary} fontFamily="monospace">PARTY</SvgText>
+                  <SvgText x="148" y="178" textAnchor="middle" fontSize="7" fill={colors.textSecondary} fontFamily="monospace">DINING</SvgText>
+                  <SvgText x="52" y="178" textAnchor="middle" fontSize="11" fill={colors.textSecondary} fontFamily="monospace">VIEWS</SvgText>
+                  <SvgText x="4" y="74" textAnchor="start" fontSize="7" fill={colors.textSecondary} fontFamily="monospace">STREET</SvgText>
+                </Svg>
             </View>
-            <View style={{ padding: 20, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 }}>
-                <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, letterSpacing: 1 }}>MONTHLY DINING GOAL</Text>
-                <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textPrimary, fontWeight: '700' }}>$145 / $180</Text>
-              </View>
-              <View style={{ height: 6, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}>
-                <View style={{ height: '100%', width: '80%', backgroundColor: colors.textPrimary }} />
-              </View>
-              <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textSecondary, marginTop: 6, letterSpacing: 1 }}>80% OF GOAL REACHED</Text>
-            </View>
-            <View style={{ flexDirection: 'row' }}>
-              <View style={{ flex: 1, padding: 16, borderRightWidth: 1, borderRightColor: colors.border }}>
-                <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textSecondary, letterSpacing: 2, marginBottom: 6 }}>AVG MEAL</Text>
-                <Text style={{ fontFamily: mono, fontSize: 22, fontWeight: '900', color: colors.textPrimary }}>$12.50</Text>
-              </View>
-              <View style={{ flex: 1, padding: 16 }}>
-                <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textSecondary, letterSpacing: 2, marginBottom: 6 }}>DEALS USED</Text>
-                <Text style={{ fontFamily: mono, fontSize: 22, fontWeight: '900', color: colors.textPrimary }}>8 <Text style={{ fontSize: 12, color: colors.textSecondary }}>COUPONS</Text></Text>
-              </View>
-            </View>
-          </View>
+          </Card>
         </View>
 
-        {/* [03] VIBE PORTFOLIO */}
+        {/* INDIVIDUAL SAVED SPOTS */}
         <View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 }}>
-            <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, letterSpacing: 2 }}>[03]</Text>
-            <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '900', color: colors.textPrimary, textTransform: 'uppercase', letterSpacing: 2 }}>VIBE PORTFOLIO</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16 }}>
+            <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '900', color: colors.textPrimary, textTransform: 'uppercase', letterSpacing: 2 }}>SAVED SPOTS_</Text>
             <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
-          </View>
-          <View style={{ borderWidth: 1, borderColor: colors.border, padding: 20 }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Brain size={14} color={colors.textPrimary} />
-                <Text style={{ fontFamily: mono, fontSize: 11, fontWeight: '900', color: colors.textPrimary, letterSpacing: 2 }}>TASTE MAP</Text>
-              </View>
-              <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textSecondary, letterSpacing: 1 }}>LAST 30 VISITS</Text>
-            </View>
-            <View style={{ alignItems: 'center' }}>
-              <Svg width={220} height={220} viewBox="0 0 200 200">
-                <G opacity={0.25}>
-                  <Polygon points="100,20 176,75 147,164 53,164 24,75" fill="none" stroke={colors.textPrimary} strokeWidth="0.5" />
-                  <Polygon points="100,60 138,87.5 123.5,132 76.5,132 62,87.5" fill="none" stroke={colors.textPrimary} strokeWidth="0.5" />
-                  <Polygon points="100,80 119,93.75 111.75,116 88.25,116 81,93.75" fill="none" stroke={colors.textPrimary} strokeWidth="0.5" />
-                  <Line x1="100" y1="100" x2="100" y2="20" stroke={colors.textPrimary} strokeWidth="0.5" strokeDasharray="3,3" />
-                  <Line x1="100" y1="100" x2="176" y2="75" stroke={colors.textPrimary} strokeWidth="0.5" strokeDasharray="3,3" />
-                  <Line x1="100" y1="100" x2="147" y2="164" stroke={colors.textPrimary} strokeWidth="0.5" strokeDasharray="3,3" />
-                  <Line x1="100" y1="100" x2="53" y2="164" stroke={colors.textPrimary} strokeWidth="0.5" strokeDasharray="3,3" />
-                  <Line x1="100" y1="100" x2="24" y2="75" stroke={colors.textPrimary} strokeWidth="0.5" strokeDasharray="3,3" />
-                </G>
-                <Polygon points="100,30 150,83 135,148 65,148 30,77" fill="rgba(61, 56, 48, 0.08)" stroke={colors.textPrimary} strokeWidth="1.5" />
-                <Circle cx="100" cy="30" r="4" fill={colors.textPrimary} />
-                <Circle cx="150" cy="83" r="4" fill={colors.textPrimary} />
-                <Circle cx="135" cy="148" r="4" fill={colors.textPrimary} />
-                <Circle cx="65" cy="148" r="4" fill={colors.textPrimary} />
-                <Circle cx="30" cy="77" r="4" fill={colors.textPrimary} />
-                <SvgText x="100" y="12" textAnchor="middle" fontSize="7" fill={colors.textSecondary} fontFamily="monospace">CASUAL</SvgText>
-                <SvgText x="182" y="74" textAnchor="start" fontSize="7" fill={colors.textSecondary} fontFamily="monospace">FAST</SvgText>
-                <SvgText x="148" y="178" textAnchor="middle" fontSize="7" fill={colors.textSecondary} fontFamily="monospace">GRILL</SvgText>
-                <SvgText x="52" y="178" textAnchor="middle" fontSize="7" fill={colors.textSecondary} fontFamily="monospace">CAFÉ</SvgText>
-                <SvgText x="4" y="74" textAnchor="start" fontSize="7" fill={colors.textSecondary} fontFamily="monospace">FINE</SvgText>
-              </Svg>
-            </View>
-          </View>
-        </View>
-
-        {/* [04] SAVED SPOTS */}
-        <View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 }}>
-            <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, letterSpacing: 2 }}>[04]</Text>
-            <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '900', color: colors.textPrimary, textTransform: 'uppercase', letterSpacing: 2 }}>SAVED SPOTS</Text>
-            <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
-            <Heart size={12} color={colors.textPrimary} />
           </View>
 
           {saved.length === 0 ? (
-            <View style={{ borderWidth: 1, borderColor: colors.border, padding: 32, alignItems: 'center' }}>
-              <Text style={{ fontFamily: mono, fontSize: 12, fontWeight: '900', color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 2, marginBottom: 6 }}>NO SAVED SPOTS</Text>
-              <Text style={{ fontFamily: mono, fontSize: 10, color: colors.border, textAlign: 'center' }}>TAP THE ♥ ON ANY RESTAURANT TO SAVE IT.</Text>
-            </View>
+            <Card style={{ alignItems: 'center', padding: 32 }}>
+              <Heart size={32} color={colors.border} style={{ marginBottom: 12 }} />
+              <Text style={{ fontSize: 15, fontWeight: '600', color: colors.textSecondary, marginBottom: 4 }}>No saved spots yet</Text>
+              <Text style={{ fontSize: 13, color: colors.textSecondary, textAlign: 'center', lineHeight: 20 }}>Tap the heart icon on any restaurant to save it to your vault.</Text>
+            </Card>
           ) : (
-            <View style={{ borderWidth: 1, borderColor: colors.border }}>
+            <Card style={{ padding: 0, overflow: 'hidden' }}>
               {saved.map((entry, idx) => (
                 <Pressable
                   key={entry.slug}
@@ -233,11 +210,9 @@ export default function ProfileScreen() {
                   <ChevronRight size={14} color={colors.textSecondary} />
                 </Pressable>
               ))}
-            </View>
+            </Card>
           )}
         </View>
-
-
 
       </View>
     </ScrollView>

@@ -90,11 +90,8 @@ export default function HomeScreen() {
     );
 
     getAllRestaurants().then((data) => {
-      // Get 5 restaurants rotating weekly
-      const seed = getWeeklySeed();
-      const rand = seededRandom(seed);
-      const shuffled = [...data].sort(() => 0.5 - rand());
-      setSuggestions(shuffled.slice(0, 5));
+      // Consistent suggestions for all users (no randomization)
+      setSuggestions(data.slice(0, 5));
     });
   }, []);
 
