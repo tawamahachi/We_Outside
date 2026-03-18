@@ -71,6 +71,7 @@ REAL venues (ONLY use these):
 ${payload.venueContext}
 
 MENU DESIGN RULES:
+0. STRICT ZERO HALLUCINATION POLICY: You MUST ONLY use items explicitly listed in the provided menu/venues context. Do NOT invent, guess, modify, or assume any dishes, drinks, or prices. Re-verify every selected item against the source text before returning.
 1. Budget is a HARD cap — include transport, tips (15%), all costs for ${peopleLabel}.
 2. Keep venues within 15 min of each other.
 3. Activity text must be SHORT (1-2 sentences max). No essays.
@@ -85,12 +86,11 @@ MENU DESIGN RULES:
 7. Allocate budget INTELLIGENTLY across stops — build anticipation, don't front-load.
 8. Each plan must feel DIFFERENT: vary the venues, cuisines, and vibe.${people === 1 ? ' Tailor for solo dining — cozy, solo-friendly spots.' : ''}
 9. estimated_cost_usd for each stop = the CHEAPEST combo option (user picks which combo).
-10. DRINK RULE — CRITICAL:
-    - Every combo MUST include at least one drink.
-    - If the budget can afford a drink, include it in the combo normally (is_extra: false).
-    - If the budget is too tight for a proper drink, STILL suggest the best-matching drink but mark it with "is_extra": true. The combo_total should reflect ONLY the non-extra items. The extra drink is a recommendation their user can optionally add.
+10. OVER-BUDGET & ADD-ONS RULE:
+    - If the budget is too tight to build a truly complete meal (e.g. food + drink or food + side), STILL suggest the best-matching add-on (like a drink, side, or dessert) but mark it with "is_extra": true so the UI can flag that it exceeds budget.
+    - Items marked "is_extra": true do NOT count towards the strict budget cap or the combo_total. The combo_total MUST reflect ONLY the sum of non-extra items.
     - Extra suggestions (is_extra: true items) must cost at most 40% of the total budget ($${Math.round(budget * 0.4)}).
-    - In the items array, set "is_extra": false for normal items (or omit the field), and "is_extra": true for over-budget drink suggestions.
+    - In the items array, set "is_extra": false for normal items, and "is_extra": true for over-budget suggestions.
 
 Respond with ONLY valid JSON (no markdown, no explanation):
 {
@@ -146,6 +146,7 @@ FULL MENU:
 ${payload.menuContext}
 
 MENU DESIGN RULES:
+0. STRICT ZERO HALLUCINATION POLICY: You MUST ONLY use items explicitly listed in the provided menu/venues context. Do NOT invent, guess, modify, or assume any dishes, drinks, or prices. Re-verify every selected item against the source text before returning.
 1. Budget cap: $${budget} for ${peopleLabel}. Include 15% tip in combo_total.
 2. Design 3-6 combos — each a DISTINCT dining concept:
    • "Tasting Flight" — small plates / starters to share, maximise variety across categories
@@ -160,11 +161,10 @@ MENU DESIGN RULES:
 4. Use REAL dish names and prices from the menu above ONLY. Parse prices carefully ("$5" = 5).
 5. Keep combo_name to 2-3 words that describe the dining CONCEPT.
 6. Order items within each combo in course sequence: drinks/starters first, mains, then desserts.
-7. DRINK RULE — CRITICAL:
-   - Every combo MUST include at least one drink.
-   - If the budget can afford a drink, include it normally with "is_extra": false (or omit the field).
-   - If the budget is too tight for a proper drink, STILL suggest the best-matching drink from the menu but mark it with "is_extra": true. The combo_total should reflect ONLY the non-extra items.
-   - Extra suggestions (is_extra: true items) must cost at most 40% of the budget ($${Math.round(budget * 0.4)}).
+7. OVER-BUDGET & ADD-ONS RULE:
+   - If the budget is too tight to build a truly complete meal, STILL suggest the best-matching add-on (like a drink, side, or dessert) from the menu but mark it with "is_extra": true so the UI can flag that it exceeds budget.
+   - Items marked "is_extra": true do NOT count towards the strict combo_total or the budget cap. The combo_total must reflect ONLY the sum of non-extra items.
+   - Extra suggestions (is_extra: true items) must cost at most 40% of the total budget ($${Math.round(budget * 0.4)}).
 8. PRESELECTED ITEMS: If any preselected items are listed above, YOU MUST include them in the generated combos. Design the rest of the meal to perfectly compliment these preselected items. Ensure everything fits within the budget.
 
 Respond with ONLY valid JSON (no markdown):
@@ -209,6 +209,7 @@ AVAILABLE VENUES:
 ${payload.venueBlocks}
 
 MENU DESIGN RULES:
+0. STRICT ZERO HALLUCINATION POLICY: You MUST ONLY use items explicitly listed in the provided menu/venues context. Do NOT invent, guess, modify, or assume any dishes, drinks, or prices. Re-verify every selected item against the source text before returning.
 1. For each stop, design 2-3 meal_options — each should be a DISTINCT dining concept:
    • "Tasting Flight" — small plates / starters to share, maximise variety
    • "Signature Course" — the restaurant's hero dish with proper sides & a drink
@@ -221,11 +222,10 @@ MENU DESIGN RULES:
 6. "vibe" = 1-2 word mood label: "Romantic", "Chill", "Adventurous", "Street Eats", "Upscale", "Sunset Vibes"
 7. estimated_cost_usd per stop = the cheapest combo option's total.
 8. total_estimated_spend must be ≤ $${budget}.
-9. DRINK RULE — CRITICAL:
-   - Every combo MUST include at least one drink.
-   - If the budget can afford a drink, include it normally with "is_extra": false (or omit the field).
-   - If the budget is too tight for a proper drink, STILL suggest the best-matching drink but mark it with "is_extra": true. The combo_total should reflect ONLY the non-extra items.
-   - Extra suggestions (is_extra: true items) must cost at most 40% of the budget ($${Math.round(budget * 0.4)}).
+9. OVER-BUDGET & ADD-ONS RULE:
+   - If the budget is too tight to build a truly complete meal, STILL suggest the best-matching add-on (like a drink, side, or dessert) from the menu but mark it with "is_extra": true so the UI can flag that it exceeds budget.
+   - Items marked "is_extra": true do NOT count towards the strict combo_total or the budget cap. The combo_total must reflect ONLY the sum of non-extra items.
+   - Extra suggestions (is_extra: true items) must cost at most 40% of the total budget ($${Math.round(budget * 0.4)}).
 
 Respond with ONLY valid JSON (no markdown, no explanation):
 {

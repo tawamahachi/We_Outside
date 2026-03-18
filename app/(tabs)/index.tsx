@@ -487,18 +487,24 @@ export default function HomeScreen() {
 
                     <View style={{ gap: 8 }}>
                       {combo.items.map((item, itemIdx) => (
-                        <View key={itemIdx} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                          <Text style={{ 
-                            fontFamily: mono, 
-                            fontSize: 12, 
-                            color: item.is_extra ? colors.textSecondary : colors.textPrimary,
-                            flex: 1,
-                            paddingRight: 8
-                          }}>
-                            {item.is_extra ? '+ SUGGESTED: ' : '- '}{item.dish}
-                          </Text>
-                          <Text style={{ fontFamily: mono, fontSize: 12, color: item.is_extra ? colors.textSecondary : colors.textPrimary }}>
-                            ${item.price.toFixed(2)}
+                        <View key={itemIdx} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, gap: 4, paddingRight: 8 }}>
+                            {item.is_extra ? (
+                              <Text style={{ fontFamily: mono, fontSize: 8, color: '#f87171', borderWidth: 1, borderColor: '#451a1a', backgroundColor: '#2a0808', paddingHorizontal: 4, paddingVertical: 1 }}>OVER BUDGET</Text>
+                            ) : (
+                              <Text style={{ fontFamily: mono, fontSize: 12, color: colors.textPrimary }}>-</Text>
+                            )}
+                            <Text style={{ 
+                              fontFamily: mono, 
+                              fontSize: 12, 
+                              color: item.is_extra ? '#f87171' : colors.textPrimary,
+                              flex: 1
+                            }}>
+                              {item.dish}
+                            </Text>
+                          </View>
+                          <Text style={{ fontFamily: mono, fontSize: 12, color: item.is_extra ? '#f87171' : colors.textPrimary }}>
+                            {item.is_extra ? '+' : ''}${item.price.toFixed(2)}
                           </Text>
                         </View>
                       ))}

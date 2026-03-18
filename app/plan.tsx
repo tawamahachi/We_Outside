@@ -330,11 +330,18 @@ export default function PlanScreen() {
                           </Text>
                         </View>
                         {opt.items.map((mi, mii) => (
-                          <View key={mii} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 1 }}>
-                            <Text style={{ fontFamily: mono, fontSize: 10, color: mi.is_extra ? colors.textSecondary : '#777', flex: 1 }} numberOfLines={1}>
-                              {mi.is_extra ? '⊕' : '·'} {mi.dish}
-                            </Text>
-                            <Text style={{ fontFamily: mono, fontSize: 10, color: mi.is_extra ? colors.textSecondary : '#777' }}>
+                          <View key={mii} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 1, alignItems: 'center' }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, gap: 4 }}>
+                              {mi.is_extra ? (
+                                <Text style={{ fontFamily: mono, fontSize: 8, color: '#f87171', borderWidth: 1, borderColor: '#451a1a', backgroundColor: '#2a0808', paddingHorizontal: 4, paddingVertical: 1 }}>OVER BUDGET</Text>
+                              ) : (
+                                <Text style={{ fontFamily: mono, fontSize: 10, color: '#777' }}>·</Text>
+                              )}
+                              <Text style={{ fontFamily: mono, fontSize: 10, color: mi.is_extra ? '#f87171' : '#777', flex: 1 }} numberOfLines={1}>
+                                {mi.dish}
+                              </Text>
+                            </View>
+                            <Text style={{ fontFamily: mono, fontSize: 10, color: mi.is_extra ? '#f87171' : '#777' }}>
                               {mi.is_extra ? '+' : ''}${mi.price}
                             </Text>
                           </View>

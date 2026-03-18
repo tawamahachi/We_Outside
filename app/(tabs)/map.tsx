@@ -573,11 +573,11 @@ export default function InteractiveMapScreen() {
                         ))}
                         {combo.items.some(i => i.is_extra) && (
                           <View style={{ marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.border }}>
-                            <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textSecondary, letterSpacing: 1, marginBottom: 4 }}>⊕ ADD-ONS</Text>
+                            <Text style={{ fontFamily: mono, fontSize: 9, color: '#f87171', letterSpacing: 1, marginBottom: 4 }}>+ OVER BUDGET OPTIONAL SUGGESTIONS</Text>
                             {combo.items.filter(i => i.is_extra).map((item, ii) => (
                               <View key={ii} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 2 }}>
-                                <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, flex: 1 }} numberOfLines={1}>⊕ {item.dish}</Text>
-                                <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, fontWeight: '700' }}>+${item.price}</Text>
+                                <Text style={{ fontFamily: mono, fontSize: 10, color: '#f87171', flex: 1 }} numberOfLines={1}>⊕ {item.dish}</Text>
+                                <Text style={{ fontFamily: mono, fontSize: 10, color: '#f87171', fontWeight: '700' }}>+${item.price}</Text>
                               </View>
                             ))}
                           </View>
@@ -774,10 +774,11 @@ export default function InteractiveMapScreen() {
                                       ))}
                                       {mo.items.some(i => i.is_extra) && (
                                         <View style={{ marginTop: 4, paddingTop: 4, borderTopWidth: 1, borderTopColor: colors.border }}>
+                                          <Text style={{ fontFamily: mono, fontSize: 8, color: '#f87171', letterSpacing: 1, marginBottom: 2 }}>OVER BUDGET SUGGESTIONS</Text>
                                           {mo.items.filter(i => i.is_extra).map((item, ii) => (
                                             <View key={ii} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 1 }}>
-                                              <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textSecondary, flex: 1 }} numberOfLines={1}>⊕ {item.dish}</Text>
-                                              <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textSecondary, fontWeight: '700' }}>+${item.price}</Text>
+                                              <Text style={{ fontFamily: mono, fontSize: 9, color: '#f87171', flex: 1 }} numberOfLines={1}>⊕ {item.dish}</Text>
+                                              <Text style={{ fontFamily: mono, fontSize: 9, color: '#f87171', fontWeight: '700' }}>+${item.price}</Text>
                                             </View>
                                           ))}
                                         </View>
