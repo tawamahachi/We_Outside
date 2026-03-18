@@ -122,20 +122,32 @@ Respond with ONLY valid JSON (no markdown, no explanation):
 Return EXACTLY 3 options. total_estimated_spend ≤ $${budget} for each. Provide 2-3 meal_options per stop. combo_total must NOT include is_extra items.`;
 
     } else if (action === "generateRestaurantCombos") {
-      const { resolvedName, budget, people, preselectedItems } = payload;
+      const { resolvedName, budget, people, preselectedItems, previousCombos } = payload;
       
+      let previousDishesStr = '';
+      let previousHistoryText = '';
+      if (previousCombos && Array.isArray(previousCombos) && previousCombos.length > 0) {
+        const dishNames = previousCombos.flatMap((c: any) => c.items?.map((i: any) => i.dish) || []);
+        const uniqueDishes = [...new Set(dishNames)].sort();
+        previousDishesStr = uniqueDishes.join(',').substring(0, 100); // truncate for cache key safety
+        previousHistoryText = `\nPREVIOUSLY SUGGESTED ITEMS (AVOID REPEATING):
+- ${uniqueDishes.join('\n- ')}
+
+Crucially, you MUST try to suggest DIFFERENT menu items from the ones listed above to give the user variety and new choices.`;
+      }
+
       // Compute deterministic cache key
       const preselectsStr = preselectedItems ? preselectedItems.sort().join(',') : '';
-      cacheKey = `generateRestaurantCombos|name:${resolvedName}|budget:${budget}|ppl:${people}|presel:${preselectsStr}`;
+      cacheKey = `generateRestaurantCombos|name:${resolvedName}|budget:${budget}|ppl:${people}|presel:${preselectsStr}|hist:${previousDishesStr}`;
 
       const peopleLabel = people === 1 ? '1 person' : `${people} people`;
       let preselectedText = "";
       if (preselectedItems && preselectedItems.length > 0) {
-        preselectedText = `\nPRESELECTED ITEMS (MUST INCLUDE):\n- ${preselectedItems.join('\\n- ')}\n\nCrucially, you MUST build the generated combos AROUND these preselected items. Create meals that suit them, and include the preselected items in the combos. Make sure the total cost (including preselected items) stays within the $${budget} budget constraint.`;
+        preselectedText = `\nPRESELECTED ITEMS (MUST INCLUDE):\n- ${preselectedItems.join('\n- ')}\n\nCrucially, you MUST build the generated combos AROUND these preselected items. Create meals that suit them, and include the preselected items in the combos. Make sure the total cost (including preselected items) stays within the $${budget} budget constraint.`;
       }
 
       prompt = `You are an EXECUTIVE MENU DESIGNER — the kind who architects tasting menus for luxury restaurants. Given the full menu below for "${resolvedName}", design ALL viable curated meal combos for ${peopleLabel} within a $${budget} budget.
-${preselectedText}
+${preselectedText}${previousHistoryText}
 Your culinary philosophy:
 - Every combo tells a STORY through course progression: light → rich, subtle → bold
 - Flavour PAIRING is non-negotiable: balance textures (crispy vs creamy), temperatures, and sauce variety

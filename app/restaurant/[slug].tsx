@@ -23,6 +23,7 @@ export default function RestaurantDetailScreen() {
   const [comboPeople, setComboPeople] = useState(2);
   const [comboState, setComboState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [combos, setCombos] = useState<MealOption[]>([]);
+  const [previousCombos, setPreviousCombos] = useState<MealOption[]>([]);
   const [comboError, setComboError] = useState('');
   const [menuPage, setMenuPage] = useState(0);
   const [selectedMenuItems, setSelectedMenuItems] = useState<string[]>([]);
@@ -34,6 +35,7 @@ export default function RestaurantDetailScreen() {
         setRestaurant(data);
         setMenuPage(0);
         setSelectedMenuItems([]);
+        setPreviousCombos([]);
         setLoading(false);
       });
       checkSaved(slug as string).then(setSaved);
@@ -52,7 +54,8 @@ export default function RestaurantDetailScreen() {
     setCombos([]);
     setComboError('');
     try {
-      const results = await generateRestaurantCombos(restaurant.name, comboBudget, comboPeople, selectedMenuItems);
+      const results = await generateRestaurantCombos(restaurant.name, comboBudget, comboPeople, selectedMenuItems, previousCombos);
+      setPreviousCombos(prev => [...prev, ...results]);
       setCombos(results);
       setComboState('ready');
     } catch (e: any) {

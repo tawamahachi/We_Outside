@@ -36,9 +36,9 @@ The Forest Café96
 Aroma97
 Afrotopia Café99
 Afropolitan Restaurant100
-Kelly’s Kuttings103
+Kelly's Kuttings103
 Cosmopolitan Restaurant and Bar104
-Vali’s Bakery108
+Vali's Bakery108
 Cobblestone110
 
 
@@ -2608,7 +2608,7 @@ Pork Chop / T-Bone / Country Style Sausage / Chakalaka / Full Chicken / Braai Pa
 Fish: $15.00
 (Note: Pricing for the Starters, the Gelato Bar, Mixers, Ciders, Whiskey, and the main Bar Menu are not listed on the provided pages).
 
-Kelly’s Kuttings
+Kelly's Kuttings
 Here is the detailed menu pricing list for Kelly's Kuttings, organized by meal and category:
 Breakfast (8:30am - 12pm)
 Egg & Bacon Roll: $8.
@@ -2746,7 +2746,7 @@ Chicken and avocado salad: $9.00 / $12.00
 Greek salad: $9.00 / $12.00
 Prawn salad: $9.00 / $12.00
 
-Vali’s Bakery
+Vali's Bakery
 Here is a detailed pricing list based on the menus provided for Vali's Bakery. All prices are listed in USD.
 Burgers (Served with Chips, Salad, and Sweet & Tangy Sauce):
 Beef: $7.00
