@@ -6,6 +6,85 @@
 
 import { supabase } from './supabase';
 
+const _warnedPlannerPaths = new Set<string>();
+
+function warnPlannerOnce(key: string, message: string, detail?: unknown): void {
+  if (_warnedPlannerPaths.has(key)) return;
+  _warnedPlannerPaths.add(key);
+  console.warn(message, detail);
+}
+
+function isLikelyNetworkError(err: unknown): boolean {
+  const msg = String((err as { message?: string })?.message ?? err ?? '').toLowerCase();
+  return (
+    msg.includes('failed to fetch') ||
+    msg.includes('failed to send a request') ||
+    msg.includes('err_name_not_resolved') ||
+    msg.includes('network') ||
+    msg.includes('timeout')
+  );
+}
+
+function buildOfflinePlans(
+  budget: number,
+  people: number,
+  stops: number,
+  vibe: string,
+  location: string,
+): AIPlan[] {
+  const stopCount = Math.max(1, Math.min(5, stops || 2));
+  const perStopBase = Math.max(6, Math.floor(budget / stopCount));
+  const place = location || 'Harare';
+  const vibeLabel = vibe || 'mixed vibe';
+
+  const buildItinerary = (offset: number): ItineraryItem[] => {
+    const timeline = ['12:00', '14:30', '17:00', '19:30', '21:00'];
+    const labels = ['Starter Spot', 'Main Meal', 'Coffee Break', 'Drinks Stop', 'Nightcap'];
+    return Array.from({ length: stopCount }).map((_, idx) => {
+      const perStop = Math.max(5, perStopBase + offset + (idx % 2 === 0 ? 1 : -1));
+      const comboA = Math.max(4, Math.round(perStop * 0.8));
+      const comboB = Math.max(5, Math.round(perStop * 0.95));
+      return {
+        time: timeline[idx] ?? `${12 + idx * 2}:00`,
+        activity: `Curated ${vibeLabel} stop with options sized for ${people} ${people === 1 ? 'person' : 'people'}.`,
+        location: `${labels[idx] ?? `Stop ${idx + 1}`} · ${place}`,
+        estimated_cost_usd: perStop,
+        meal_options: [
+          {
+            combo_name: 'Combo A',
+            combo_total: comboA,
+            items: [
+              { dish: 'Chef pick', price: Math.max(3, Math.round(comboA * 0.6)) },
+              { dish: 'Drink', price: Math.max(1, comboA - Math.max(3, Math.round(comboA * 0.6))) },
+            ],
+          },
+          {
+            combo_name: 'Combo B',
+            combo_total: comboB,
+            items: [
+              { dish: 'Main + side', price: Math.max(4, Math.round(comboB * 0.7)) },
+              { dish: 'Extra', price: Math.max(1, comboB - Math.max(4, Math.round(comboB * 0.7))), is_extra: true },
+            ],
+          },
+        ],
+      };
+    });
+  };
+
+  const optionA = buildItinerary(0);
+  const optionB = buildItinerary(2);
+  const optionC = buildItinerary(-1);
+
+  return [optionA, optionB, optionC].map((itinerary, idx) => ({
+    mode: 'offline' as const,
+    plan_title: ['Balanced Route', 'Experience Route', 'Budget-Smart Route'][idx],
+    tagline: `Offline fallback plan for ${vibeLabel} in ${place}.`,
+    itinerary,
+    total_estimated_spend: itinerary.reduce((sum, i) => sum + i.estimated_cost_usd, 0),
+    pro_tip: 'Live pricing is temporarily unavailable. Totals are estimates until network connectivity is restored.',
+  }));
+}
+
 // ─── Types ───────────────────────────────────────────────────────────────────
 
 export interface MealItem {
@@ -34,6 +113,7 @@ export interface AIPlan {
   itinerary: ItineraryItem[];
   total_estimated_spend: number;
   pro_tip: string;
+  mode?: 'live' | 'offline';
 }
 
 export interface AIPlansResponse {
@@ -146,7 +226,12 @@ export async function generateAIPlans(
   stops: number = 2,
   cuisine?: string,
 ): Promise<AIPlan[]> {
-  const venueContext = await buildVenueContext();
+  let venueContext = '';
+  try {
+    venueContext = await buildVenueContext();
+  } catch (err) {
+    warnPlannerOnce('venue-context-failed', '[ai-planner] venue context unavailable, continuing with fallback context', err);
+  }
 
   const { data, error } = await supabase.functions.invoke('curate-vibe', {
     body: {
@@ -163,24 +248,31 @@ export async function generateAIPlans(
   });
 
   if (error) {
-    console.error('Edge function error:', error);
+    if (isLikelyNetworkError(error)) {
+      warnPlannerOnce('generate-plans-network-failed', '[ai-planner] network issue, using offline plans', error);
+      return buildOfflinePlans(budget, people, stops, vibe, location);
+    }
+    warnPlannerOnce('generate-plans-edge-failed', '[ai-planner] edge function failed', error);
     throw new Error('AI service error. Please try again in a moment.');
   }
 
   const parsed = data?.data as AIPlansResponse;
 
   if (!parsed || !parsed.options || !Array.isArray(parsed.options) || parsed.options.length === 0) {
-    throw new Error('AI returned empty options. Please try again.');
+    warnPlannerOnce('generate-plans-empty', '[ai-planner] empty options from edge function, using offline plans');
+    return buildOfflinePlans(budget, people, stops, vibe, location);
   }
 
   // Validate each plan
   for (const plan of parsed.options) {
     if (!plan.itinerary || !Array.isArray(plan.itinerary) || plan.itinerary.length === 0) {
-      throw new Error('AI returned an incomplete plan. Please try again.');
+      warnPlannerOnce('generate-plans-incomplete', '[ai-planner] incomplete plan from edge function, using offline plans');
+      return buildOfflinePlans(budget, people, stops, vibe, location);
     }
   }
 
   return parsed.options;
+  return parsed.options.map((plan) => ({ ...plan, mode: plan.mode ?? 'live' }));
 }
 
 // ─── Per-Restaurant Meal Combos ──────────────────────────────────────────────
@@ -210,7 +302,7 @@ export async function generateRestaurantCombos(
   });
 
   if (error) {
-    console.error('Edge function error:', error);
+    warnPlannerOnce('restaurant-combos-edge-failed', '[ai-planner] restaurant combos edge function failed', error);
     throw new Error('AI service error. Try again.');
   }
 
@@ -282,7 +374,7 @@ ${ctx.menu || '  No menu data'}`;
   });
 
   if (error) {
-    console.error('Edge function error:', error);
+    warnPlannerOnce('date-ideas-edge-failed', '[ai-planner] date ideas edge function failed', error);
     throw new Error('AI service error. Try again.');
   }
 

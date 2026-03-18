@@ -128,6 +128,7 @@ export default function PlanScreen() {
 
   // ─── Picking from 3 options ─────────────────────────────────
   if (state === 'picking') {
+    const isOfflineMode = plans.some((p) => p.mode === 'offline');
     return (
       <View style={{ flex: 1, backgroundColor: colors.background }}>
         <ScrollView contentContainerStyle={{ paddingBottom: 120 }}>
@@ -150,6 +151,14 @@ export default function PlanScreen() {
           </View>
 
           <View style={{ height: 1, backgroundColor: colors.textPrimary, marginHorizontal: 16, marginBottom: 16 }} />
+
+          {isOfflineMode && (
+            <View style={{ marginHorizontal: 16, marginBottom: 16, borderWidth: 1, borderColor: colors.textPrimary, paddingHorizontal: 12, paddingVertical: 8 }}>
+              <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textPrimary, letterSpacing: 1.5, textTransform: 'uppercase' }}>
+                Offline Estimate Mode
+              </Text>
+            </View>
+          )}
 
           {/* Option Cards */}
           {plans.map((plan, idx) => (
@@ -221,6 +230,7 @@ export default function PlanScreen() {
   // ─── Viewing selected plan (Retro Itinerary) ───────────────
   const plan = plans[selectedIdx!];
   if (!plan) return null;
+  const isOfflinePlan = plan.mode === 'offline';
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -251,6 +261,13 @@ export default function PlanScreen() {
               </Pressable>
             </View>
           </View>
+          {isOfflinePlan && (
+            <View style={{ marginTop: 10, borderWidth: 1, borderColor: colors.textPrimary, paddingHorizontal: 10, paddingVertical: 6, alignSelf: 'flex-start' }}>
+              <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textPrimary, textTransform: 'uppercase', letterSpacing: 1.5 }}>
+                Offline Estimate Mode
+              </Text>
+            </View>
+          )}
         </View>
 
         {/* Itinerary Steps */}

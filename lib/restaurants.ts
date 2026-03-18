@@ -10,6 +10,14 @@
 
 import { supabase } from './supabase';
 
+const _warnedRestaurantPaths = new Set<string>();
+
+function warnRestaurantsOnce(key: string, message: string, detail?: string): void {
+  if (_warnedRestaurantPaths.has(key)) return;
+  _warnedRestaurantPaths.add(key);
+  console.warn(message, detail);
+}
+
 // ─── App-facing types (unchanged — every consumer imports these) ─────────────
 
 export interface RestaurantListItem {
@@ -275,7 +283,11 @@ export async function getAllRestaurants(): Promise<RestaurantListItem[]> {
     .order('trending', { ascending: false });
 
   if (error || !data) {
-    console.warn('[restaurants] list query failed, returning cache or []', error?.message);
+    warnRestaurantsOnce(
+      'list-query-failed',
+      '[restaurants] list query failed, returning cache or []',
+      error?.message
+    );
     return _listCache ?? [];
   }
 
@@ -462,7 +474,11 @@ export async function getMapLocations(): Promise<MapLocation[]> {
     .select('*');
 
   if (countErr || error || !data || !menuCounts) {
-    console.warn('[restaurants] map query failed', error?.message);
+    warnRestaurantsOnce(
+      'map-query-failed',
+      '[restaurants] map query failed',
+      error?.message ?? countErr?.message
+    );
     return [];
   }
 

@@ -5,9 +5,10 @@ import { Search, Star, Navigation, Bookmark, X, Utensils, DollarSign, ChevronDow
 import { getAllRestaurants, getMapLocations, getDistanceKm, type MapLocation, type RestaurantListItem } from '@/lib/restaurants';
 import { generateRestaurantCombos, generateDateIdeas, type MealOption, type DateIdea } from '@/lib/ai-planner';
 import { MapView, Marker } from '@/components/MapView';
-import Slider from '@react-native-community/slider';
+import { WebSafeSlider } from '@/components/WebSafeSlider';
 import * as Location from 'expo-location';
 import { useTheme } from '@/context/ThemeContext';
+import { blurActiveElementWeb } from '@/lib/web-a11y';
 
 const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
 
@@ -144,6 +145,7 @@ export default function InteractiveMapScreen() {
   }
 
   function selectRestaurant(restaurant: RestaurantListItem) {
+    blurActiveElementWeb();
     setSearch(restaurant.name);
     setShowSuggestions(false);
     setPreviewLoc(null);
@@ -188,6 +190,7 @@ export default function InteractiveMapScreen() {
   }
 
   function closeSheet() {
+    blurActiveElementWeb();
     setSelectedRestaurant(null);
     setCombos([]);
     setComboState('idle');
@@ -196,6 +199,7 @@ export default function InteractiveMapScreen() {
   // ─── Date Ideas ───────────────────────────────────────────────────────
 
   function openDateSheet() {
+    blurActiveElementWeb();
     setShowDateSheet(true);
     setDateState('idle');
     setDateIdeas([]);
@@ -203,6 +207,7 @@ export default function InteractiveMapScreen() {
   }
 
   function closeDateSheet() {
+    blurActiveElementWeb();
     setShowDateSheet(false);
     setDateIdeas([]);
     setDateState('idle');
@@ -330,7 +335,7 @@ export default function InteractiveMapScreen() {
                 </Pressable>
               </View>
             </View>
-            <Slider
+            <WebSafeSlider
               minimumValue={0.5}
               maximumValue={15}
               step={0.5}
@@ -476,7 +481,7 @@ export default function InteractiveMapScreen() {
                   <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, letterSpacing: 2 }}>MEAL BUDGET</Text>
                   <Text style={{ fontFamily: mono, fontSize: 28, fontWeight: '900', color: colors.textPrimary }}>${comboBudget}</Text>
                 </View>
-                <Slider
+                <WebSafeSlider
                   minimumValue={5}
                   maximumValue={150}
                   step={5}
@@ -621,7 +626,7 @@ export default function InteractiveMapScreen() {
                   <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, letterSpacing: 2 }}>DATE BUDGET</Text>
                   <Text style={{ fontFamily: mono, fontSize: 28, fontWeight: '900', color: colors.textPrimary }}>${dateBudget}</Text>
                 </View>
-                <Slider
+                <WebSafeSlider
                   minimumValue={10}
                   maximumValue={200}
                   step={5}

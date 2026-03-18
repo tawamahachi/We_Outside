@@ -15,9 +15,10 @@ import Animated, {
 } from 'react-native-reanimated';
 import { getAllRestaurants, type RestaurantListItem } from '@/lib/restaurants';
 import { generateRestaurantCombos, type MealOption } from '@/lib/ai-planner';
-import Slider from '@react-native-community/slider';
+import { WebSafeSlider } from '@/components/WebSafeSlider';
 import { getWeeklySeed, seededRandom } from '@/lib/utils';
 import { useTheme } from '@/context/ThemeContext';
+import { blurActiveElementWeb } from '@/lib/web-a11y';
 
 const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
 
@@ -138,6 +139,7 @@ export default function HomeScreen() {
   }, [suggestions]);
 
   const handleRestaurantPress = async (restaurant: RestaurantListItem) => {
+    blurActiveElementWeb();
     setSelectedRestaurant(restaurant);
     setModalVisible(true);
     
@@ -211,7 +213,7 @@ export default function HomeScreen() {
               ${budgetAmount}
             </Text>
           </View>
-          <Slider
+          <WebSafeSlider
             minimumValue={10}
             maximumValue={300}
             step={5}
@@ -387,7 +389,10 @@ export default function HomeScreen() {
       {/* ── Generate Master Plan ── */}
       <View style={{ paddingHorizontal: 16, marginTop: 40 }}>
         <AnimatedPressable
-          onPress={() => router.push(planUrl as any)}
+          onPress={() => {
+            blurActiveElementWeb();
+            router.push(planUrl as any);
+          }}
           style={{
             borderWidth: 2,
             borderColor: colors.textPrimary,
@@ -425,7 +430,10 @@ export default function HomeScreen() {
         animationType="slide"
         transparent={true}
         visible={modalVisible}
-        onRequestClose={() => setModalVisible(false)}
+        onRequestClose={() => {
+          blurActiveElementWeb();
+          setModalVisible(false);
+        }}
       >
         <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' }}>
           <View style={{
@@ -446,7 +454,13 @@ export default function HomeScreen() {
                   {selectedRestaurant?.name}
                 </Text>
               </View>
-              <Pressable onPress={() => setModalVisible(false)} style={{ padding: 8 }}>
+              <Pressable
+                onPress={() => {
+                  blurActiveElementWeb();
+                  setModalVisible(false);
+                }}
+                style={{ padding: 8 }}
+              >
                 <X color={colors.textPrimary} size={24} />
               </Pressable>
             </View>
@@ -494,6 +508,7 @@ export default function HomeScreen() {
                 
                 <Pressable
                   onPress={() => {
+                    blurActiveElementWeb();
                     setModalVisible(false);
                     if (selectedRestaurant) router.push(`/restaurant/${selectedRestaurant.slug}`);
                   }}
