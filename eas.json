@@ -1,7 +1,6 @@
 {
   "cli": {
-    "version": ">= 14.7.0",
-    "appVersionSource": "remote"
+    "version": ">= 14.0.0"
   },
   "build": {
     "development": {
@@ -19,8 +18,8 @@
     },
     "production": {
       "env": {
-        "EXPO_PUBLIC_SUPABASE_URL": "your_production_supabase_url",
-        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "your_production_supabase_anon_key"
+        "EXPO_PUBLIC_SUPABASE_URL": "your_supabase_url_here",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "your_supabase_anon_key_here"
       }
     }
   },

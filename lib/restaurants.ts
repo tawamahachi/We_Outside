@@ -387,7 +387,7 @@ export async function getRestaurantBySlug(slug: string): Promise<RestaurantDetai
     menu.push({
       name: item.name,
       price: item.price ?? 0,
-      description: catName,
+      description: item.description || '',
       type: item.item_type ?? 'main',
       image: `https://picsum.photos/seed/menu-${menuIdx++}/200/200`,
     });

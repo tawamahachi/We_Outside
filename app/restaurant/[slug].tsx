@@ -226,7 +226,7 @@ export default function RestaurantDetailScreen() {
                           <Text style={{ fontFamily: mono, fontSize: 12, color: colors.textPrimary, fontWeight: '700' }} numberOfLines={1}>{item.name}</Text>
                         </View>
                         {item.description ? (
-                          <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textSecondary, marginTop: 4, marginLeft: 18 }} numberOfLines={1}>{item.description}</Text>
+                          <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, marginTop: 4, marginLeft: 18 }}>{item.description}</Text>
                         ) : null}
                       </View>
                       {item.price > 0 && (
