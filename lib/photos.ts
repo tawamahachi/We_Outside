@@ -1,0 +1,136 @@
+import { supabase } from './supabase';
+
+export interface RestaurantPhoto {
+  id: string;
+  restaurant_id: string;
+  location_id: string | null;
+  user_id: string;
+  image_url: string;
+  storage_path: string;
+  caption: string | null;
+  kind: 'ambiance' | 'dish' | 'hero';
+  menu_item_name: string | null;
+  status: 'pending' | 'approved' | 'rejected';
+  created_at: string;
+  moderated_at: string | null;
+  restaurants?: { name: string; slug: string } | null;
+}
+
+function getFileExtension(uri: string, mimeType?: string | null): string {
+  const fromUri = uri.split('.').pop()?.toLowerCase();
+  if (fromUri && fromUri.length <= 5) return fromUri;
+
+  if (mimeType?.includes('/')) {
+    return mimeType.split('/')[1].toLowerCase();
+  }
+
+  return 'jpg';
+}
+
+async function getCurrentUserId(): Promise<string> {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) {
+    throw new Error('Sign in to upload photos.');
+  }
+  return user.id;
+}
+
+export async function getRestaurantPhotos(restaurantId: string): Promise<RestaurantPhoto[]> {
+  const { data, error } = await (supabase as any)
+    .from('restaurant_photos')
+    .select('*')
+    .eq('restaurant_id', restaurantId)
+    .eq('status', 'approved')
+    .order('created_at', { ascending: false })
+    .limit(24);
+
+  if (error || !data) {
+    throw new Error(error?.message ?? 'Failed to load restaurant photos.');
+  }
+
+  return data as RestaurantPhoto[];
+}
+
+export async function listPendingRestaurantPhotos(): Promise<RestaurantPhoto[]> {
+  const { data, error } = await (supabase as any)
+    .from('restaurant_photos')
+    .select('*, restaurants(name, slug)')
+    .eq('status', 'pending')
+    .order('created_at', { ascending: true });
+
+  if (error || !data) {
+    throw new Error(error?.message ?? 'Failed to load pending photos.');
+  }
+
+  return data as RestaurantPhoto[];
+}
+
+export async function uploadRestaurantPhoto(params: {
+  restaurantId: string;
+  locationId?: string | null;
+  uri: string;
+  mimeType?: string | null;
+  caption?: string;
+  kind?: 'ambiance' | 'dish' | 'hero';
+  menuItemName?: string;
+}): Promise<RestaurantPhoto> {
+  const userId = await getCurrentUserId();
+  const extension = getFileExtension(params.uri, params.mimeType);
+  const storagePath = `${params.restaurantId}/${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${extension}`;
+
+  const response = await fetch(params.uri);
+  const blob = await response.blob();
+
+  const upload = await supabase.storage
+    .from('restaurant-photos')
+    .upload(storagePath, blob, {
+      contentType: params.mimeType ?? blob.type ?? `image/${extension}`,
+      upsert: false,
+    });
+
+  if (upload.error) {
+    throw new Error(upload.error.message ?? 'Failed to upload photo.');
+  }
+
+  const { data: publicUrlData } = supabase.storage
+    .from('restaurant-photos')
+    .getPublicUrl(storagePath);
+
+  const { data, error } = await (supabase as any)
+    .from('restaurant_photos')
+    .insert({
+      restaurant_id: params.restaurantId,
+      location_id: params.locationId ?? null,
+      user_id: userId,
+      image_url: publicUrlData.publicUrl,
+      storage_path: storagePath,
+      caption: params.caption?.trim() || null,
+      kind: params.kind ?? 'ambiance',
+      menu_item_name: params.menuItemName?.trim() || null,
+    })
+    .select('*')
+    .single();
+
+  if (error || !data) {
+    throw new Error(error?.message ?? 'Failed to save photo metadata.');
+  }
+
+  return data as RestaurantPhoto;
+}
+
+export async function moderateRestaurantPhoto(
+  photoId: string,
+  status: 'approved' | 'rejected'
+): Promise<void> {
+  const { error } = await (supabase as any)
+    .from('restaurant_photos')
+    .update({
+      status,
+      moderated_at: new Date().toISOString(),
+    })
+    .eq('id', photoId);
+
+  if (error) {
+    throw new Error(error.message ?? 'Failed to update photo status.');
+  }
+}

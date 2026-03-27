@@ -2,15 +2,15 @@
  * MapView component for NATIVE platforms (iOS/Android).
  * Wraps react-native-maps with user location + radius circle support.
  */
-import React, { forwardRef } from 'react';
+import React, { forwardRef } from "react";
 import RNMapView, {
   Marker as RNMarker,
   Callout as RNCallout,
   Circle as RNCircle,
-} from 'react-native-maps';
-import type { Region, MapPressEvent } from 'react-native-maps';
+} from "react-native-maps";
+import type { Region, MapPressEvent } from "react-native-maps";
 
-export { RNMarker as Marker, RNCallout as Callout };
+export { RNMarker as Marker, RNCallout as Callout, RNCircle as Circle };
 export type { Region, MapPressEvent };
 
 interface NativeMapViewProps extends React.ComponentProps<typeof RNMapView> {
@@ -39,5 +39,5 @@ export const MapView = forwardRef<RNMapView, NativeMapViewProps>(
         )}
       </RNMapView>
     );
-  }
+  },
 );

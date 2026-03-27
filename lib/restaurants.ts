@@ -8,11 +8,15 @@
  * (local dev without a project) so the app never hard-crashes.
  */
 
-import { supabase } from './supabase';
+import { supabase } from "./supabase";
 
 const _warnedRestaurantPaths = new Set<string>();
 
-function warnRestaurantsOnce(key: string, message: string, detail?: string): void {
+function warnRestaurantsOnce(
+  key: string,
+  message: string,
+  detail?: string,
+): void {
   if (_warnedRestaurantPaths.has(key)) return;
   _warnedRestaurantPaths.add(key);
   console.warn(message, detail);
@@ -59,6 +63,7 @@ export interface LocationDetail {
 }
 
 export interface RestaurantDetail {
+  id: string;
   name: string;
   slug: string;
   location: string;
@@ -103,8 +108,10 @@ export interface MapLocation {
  * Haversine distance between two lat/lng points in kilometres.
  */
 export function getDistanceKm(
-  lat1: number, lng1: number,
-  lat2: number, lng2: number
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number,
 ): number {
   const R = 6371;
   const dLat = ((lat2 - lat1) * Math.PI) / 180;
@@ -125,39 +132,60 @@ type AboutSection = {
   options?: Array<{ name: string; enabled: boolean }>;
 };
 
+type LocationImage = {
+  url?: string;
+};
+
 function asAboutArray(raw: unknown): AboutSection[] | null {
   if (!raw || !Array.isArray(raw)) return null;
   return raw as AboutSection[];
 }
 
+function asLocationImages(raw: unknown): string[] {
+  if (!raw || !Array.isArray(raw)) return [];
+
+  const urls = new Set<string>();
+  for (const entry of raw as Array<string | LocationImage>) {
+    if (typeof entry === "string" && entry) urls.add(entry);
+    if (typeof entry === "object" && entry?.url) urls.add(entry.url);
+  }
+  return Array.from(urls);
+}
+
 // ── Pre-compiled regexes (created once at module load) ────────────────────────
-const RE_ZIM       = /zimbabwe|zimbo|sadza|gava|garwe|nyama|mopane|matemba|bota/;
-const RE_AFRO      = /afro.?fusion|fusion|modern african|contemporary african/;
-const RE_PORT      = /portugu|mozambi|piri.?piri|nandos|paula|coimbra|espetada|churrasqueira/;
-const RE_BRAAI     = /braai|shisa.?nyama|mereki|zindoga|chisa|nyama choma/;
-const RE_SUSHI     = /sushi|teppanyaki|japanese|ramen|noodle|sake/;
-const RE_STEAK     = /steakhouse|steak house|smokehouse|butcher|churrasco/;
-const RE_GREEK     = /mediterr|greek|gyros?|souvlaki|hummus|village greek|tavern/;
-const RE_INDIAN    = /indian|curry|masala|tandoor|biryani|bollywood/;
-const RE_THAI      = /thai|pad thai|green curry|tom yum/;
-const RE_CHINESE   = /chinese|dim sum|wok|peking|canton|dragon/;
-const RE_GARDEN    = /garden|amanzi|queen of hearts|outdoor|grounds/;
-const RE_OPENAIR   = /open.?air|al.?fresco|alfresco|rooftop|terrace|veranda|patio/;
-const RE_FINE      = /fine.?dining|victoria 22|la fontaine|upscale|haute cuisine/;
-const RE_PUB       = /pub|jam tree|tin roof|sports bar|grill bar/;
-const RE_LIVEMUSIC = /live.?music|live.?band|entertainment|jazz|music venue|nightclub/;
-const RE_VEGAN     = /vegan|vegetarian|plant.?based|rupal|organic|healthy|spice lounge/;
-const RE_HALAL     = /halal|muslim|islamic|ridgeview|belvedere/;
-const RE_HEALTH    = /organic|organikks|health.?food|wholefoods|superfood|salad bar/;
-const RE_BIZ       = /business|corporate|lunch special|cbd|newlands|boardroom/;
-const RE_SAMLEVY   = /sam.?levy|borrowdale/;
-const RE_ARUNDEL   = /arundel|mount.?pleasant|mt.?pleasant/;
-const RE_AVONDALE  = /avondale|belgravia/;
-const RE_HIGHLAND  = /highland.?park|chisipite/;
-const RE_NEWLANDS  = /newlands|eastlea/;
-const RE_FAMILY_I  = /kids|play.?area|child|family.?friendly|spur/;
-const RE_DATE_I    = /romantic|intimate|date night|couple/;
-const RE_QUICK_I   = /fast.?food|takeaway|take.?away|street.?food|quick.?bite|snack/;
+const RE_ZIM = /zimbabwe|zimbo|sadza|gava|garwe|nyama|mopane|matemba|bota/;
+const RE_AFRO = /afro.?fusion|fusion|modern african|contemporary african/;
+const RE_PORT =
+  /portugu|mozambi|piri.?piri|nandos|paula|coimbra|espetada|churrasqueira/;
+const RE_BRAAI = /braai|shisa.?nyama|mereki|zindoga|chisa|nyama choma/;
+const RE_SUSHI = /sushi|teppanyaki|japanese|ramen|noodle|sake/;
+const RE_STEAK = /steakhouse|steak house|smokehouse|butcher|churrasco/;
+const RE_GREEK = /mediterr|greek|gyros?|souvlaki|hummus|village greek|tavern/;
+const RE_INDIAN = /indian|curry|masala|tandoor|biryani|bollywood/;
+const RE_THAI = /thai|pad thai|green curry|tom yum/;
+const RE_CHINESE = /chinese|dim sum|wok|peking|canton|dragon/;
+const RE_GARDEN = /garden|amanzi|queen of hearts|outdoor|grounds/;
+const RE_OPENAIR =
+  /open.?air|al.?fresco|alfresco|rooftop|terrace|veranda|patio/;
+const RE_FINE = /fine.?dining|victoria 22|la fontaine|upscale|haute cuisine/;
+const RE_PUB = /pub|jam tree|tin roof|sports bar|grill bar/;
+const RE_LIVEMUSIC =
+  /live.?music|live.?band|entertainment|jazz|music venue|nightclub/;
+const RE_VEGAN =
+  /vegan|vegetarian|plant.?based|rupal|organic|healthy|spice lounge/;
+const RE_HALAL = /halal|muslim|islamic|ridgeview|belvedere/;
+const RE_HEALTH =
+  /organic|organikks|health.?food|wholefoods|superfood|salad bar/;
+const RE_BIZ = /business|corporate|lunch special|cbd|newlands|boardroom/;
+const RE_SAMLEVY = /sam.?levy|borrowdale/;
+const RE_ARUNDEL = /arundel|mount.?pleasant|mt.?pleasant/;
+const RE_AVONDALE = /avondale|belgravia/;
+const RE_HIGHLAND = /highland.?park|chisipite/;
+const RE_NEWLANDS = /newlands|eastlea/;
+const RE_FAMILY_I = /kids|play.?area|child|family.?friendly|spur/;
+const RE_DATE_I = /romantic|intimate|date night|couple/;
+const RE_QUICK_I =
+  /fast.?food|takeaway|take.?away|street.?food|quick.?bite|snack/;
 
 /** Derive vibe tags from category, about data, and restaurant name */
 function deriveVibes(
@@ -167,59 +195,93 @@ function deriveVibes(
 ): string[] {
   const vibes: Set<string> = new Set();
   const lowerName = name.toLowerCase();
-  const cat = (category ?? '').toLowerCase();
+  const cat = (category ?? "").toLowerCase();
   const combined = `${lowerName} ${cat}`;
 
   // ── Core vibe ───────────────────────────────────────────────────────────────
-  if (cat.includes('bar') || cat.includes('pub') || cat.includes('lounge')) vibes.add('lively');
-  if (cat.includes('café') || cat.includes('cafe') || cat.includes('coffee')) vibes.add('cozy');
-  if (cat.includes('fast food') || cat.includes('delivery')) vibes.add('casual');
-  if (cat.includes('fine dining')) { vibes.add('romantic'); vibes.add('fine dining'); }
-  if (cat.includes('family')) vibes.add('family');
-  if (cat.includes('hotel') || cat.includes('resort')) vibes.add('upscale');
+  if (cat.includes("bar") || cat.includes("pub") || cat.includes("lounge"))
+    vibes.add("lively");
+  if (cat.includes("café") || cat.includes("cafe") || cat.includes("coffee"))
+    vibes.add("cozy");
+  if (cat.includes("fast food") || cat.includes("delivery"))
+    vibes.add("casual");
+  if (cat.includes("fine dining")) {
+    vibes.add("romantic");
+    vibes.add("fine dining");
+  }
+  if (cat.includes("family")) vibes.add("family");
+  if (cat.includes("hotel") || cat.includes("resort")) vibes.add("upscale");
 
-  if (lowerName.includes('spur') || lowerName.includes('nando')) vibes.add('family');
-  if (lowerName.includes('cafe') || lowerName.includes('café') || lowerName.includes('coffee')) vibes.add('cozy');
-  if (lowerName.includes('lounge') || lowerName.includes('bar') || lowerName.includes('club')) vibes.add('lively');
-  if (lowerName.includes('grill') || lowerName.includes('steak') || lowerName.includes('bbq')) { vibes.add('casual'); vibes.add('steakhouse'); }
-  if (lowerName.includes('garden') || lowerName.includes('terrace')) { vibes.add('outdoor'); vibes.add('garden setting'); }
+  if (lowerName.includes("spur") || lowerName.includes("nando"))
+    vibes.add("family");
+  if (
+    lowerName.includes("cafe") ||
+    lowerName.includes("café") ||
+    lowerName.includes("coffee")
+  )
+    vibes.add("cozy");
+  if (
+    lowerName.includes("lounge") ||
+    lowerName.includes("bar") ||
+    lowerName.includes("club")
+  )
+    vibes.add("lively");
+  if (
+    lowerName.includes("grill") ||
+    lowerName.includes("steak") ||
+    lowerName.includes("bbq")
+  ) {
+    vibes.add("casual");
+    vibes.add("steakhouse");
+  }
+  if (lowerName.includes("garden") || lowerName.includes("terrace")) {
+    vibes.add("outdoor");
+    vibes.add("garden setting");
+  }
 
   // ── 🌍 Cuisine & Specialty ─────────────────────────────────────────────────
-  if (RE_ZIM.test(combined))     vibes.add('traditional zimbabwean');
-  if (RE_AFRO.test(combined))    vibes.add('afro-fusion');
-  if (RE_PORT.test(combined))    vibes.add('portuguese / mozambican');
-  if (RE_BRAAI.test(combined))   vibes.add('braai / shisa nyama');
-  if (RE_SUSHI.test(combined))   vibes.add('sushi & japanese');
-  if (RE_STEAK.test(combined))   vibes.add('steakhouse');
-  if (RE_GREEK.test(combined))   vibes.add('mediterranean / greek');
-  if (RE_INDIAN.test(combined))  vibes.add('indian');
-  if (RE_THAI.test(combined))    vibes.add('thai');
-  if (RE_CHINESE.test(combined)) vibes.add('chinese');
+  if (RE_ZIM.test(combined)) vibes.add("traditional zimbabwean");
+  if (RE_AFRO.test(combined)) vibes.add("afro-fusion");
+  if (RE_PORT.test(combined)) vibes.add("portuguese / mozambican");
+  if (RE_BRAAI.test(combined)) vibes.add("braai / shisa nyama");
+  if (RE_SUSHI.test(combined)) vibes.add("sushi & japanese");
+  if (RE_STEAK.test(combined)) vibes.add("steakhouse");
+  if (RE_GREEK.test(combined)) vibes.add("mediterranean / greek");
+  if (RE_INDIAN.test(combined)) vibes.add("indian");
+  if (RE_THAI.test(combined)) vibes.add("thai");
+  if (RE_CHINESE.test(combined)) vibes.add("chinese");
 
   // ── 🏛️ Vibe & Setting ──────────────────────────────────────────────────────
-  if (RE_GARDEN.test(combined))    vibes.add('garden setting');
-  if (RE_OPENAIR.test(combined))   vibes.add('open air');
-  if (RE_FINE.test(combined))      vibes.add('fine dining');
-  if (RE_PUB.test(combined))       vibes.add('pub & grill');
-  if (RE_LIVEMUSIC.test(combined)) vibes.add('live music');
+  if (RE_GARDEN.test(combined)) vibes.add("garden setting");
+  if (RE_OPENAIR.test(combined)) vibes.add("open air");
+  if (RE_FINE.test(combined)) vibes.add("fine dining");
+  if (RE_PUB.test(combined)) vibes.add("pub & grill");
+  if (RE_LIVEMUSIC.test(combined)) vibes.add("live music");
 
   // ── 🥗 Lifestyle & Diet ─────────────────────────────────────────────────────
-  if (RE_VEGAN.test(combined))  vibes.add('vegetarian / vegan friendly');
-  if (RE_HALAL.test(combined))  vibes.add('halal');
-  if (RE_HEALTH.test(combined)) vibes.add('health food');
-  if (RE_BIZ.test(combined))    vibes.add('business lunch');
+  if (RE_VEGAN.test(combined)) vibes.add("vegetarian / vegan friendly");
+  if (RE_HALAL.test(combined)) vibes.add("halal");
+  if (RE_HEALTH.test(combined)) vibes.add("health food");
+  if (RE_BIZ.test(combined)) vibes.add("business lunch");
 
   // ── 📍 Neighborhood Hubs ───────────────────────────────────────────────────
-  if (RE_SAMLEVY.test(combined))  vibes.add('sam levy\'s village');
-  if (RE_ARUNDEL.test(combined))  vibes.add('arundel / mt pleasant');
-  if (RE_AVONDALE.test(combined)) vibes.add('avondale / belgravia');
-  if (RE_HIGHLAND.test(combined)) vibes.add('highland park / chisipite');
-  if (RE_NEWLANDS.test(combined)) vibes.add('newlands / eastlea');
+  if (RE_SAMLEVY.test(combined)) vibes.add("sam levy's village");
+  if (RE_ARUNDEL.test(combined)) vibes.add("arundel / mt pleasant");
+  if (RE_AVONDALE.test(combined)) vibes.add("avondale / belgravia");
+  if (RE_HIGHLAND.test(combined)) vibes.add("highland park / chisipite");
+  if (RE_NEWLANDS.test(combined)) vibes.add("newlands / eastlea");
 
   // ── 💡 Intent / Vibe Filter ────────────────────────────────────────────────
-  if (vibes.has('family') || RE_FAMILY_I.test(combined)) vibes.add('family outing');
-  if (vibes.has('romantic') || vibes.has('fine dining') || vibes.has('garden setting') || RE_DATE_I.test(combined)) vibes.add('date night');
-  if (vibes.has('casual') || RE_QUICK_I.test(combined)) vibes.add('quick bite');
+  if (vibes.has("family") || RE_FAMILY_I.test(combined))
+    vibes.add("family outing");
+  if (
+    vibes.has("romantic") ||
+    vibes.has("fine dining") ||
+    vibes.has("garden setting") ||
+    RE_DATE_I.test(combined)
+  )
+    vibes.add("date night");
+  if (vibes.has("casual") || RE_QUICK_I.test(combined)) vibes.add("quick bite");
 
   // About-section enrichment ────────────────────────────────────────────────
   if (about) {
@@ -227,26 +289,53 @@ function deriveVibes(
       for (const opt of section.options ?? []) {
         const n = opt.name.toLowerCase();
         if (opt.enabled) {
-          if (n.includes('dine-in')) vibes.add('cozy');
-          if (n.includes('outdoor') || n.includes('rooftop') || n.includes('terrace')) { vibes.add('outdoor'); vibes.add('open air'); }
-          if (n.includes('live') || n.includes('music') || n.includes('entertainment')) { vibes.add('lively'); vibes.add('live music'); }
-          if (n.includes('romantic') || n.includes('intimate')) { vibes.add('romantic'); vibes.add('date night'); }
-          if (n.includes('family') || n.includes('kids') || n.includes('child')) { vibes.add('family'); vibes.add('family outing'); }
-          if (n.includes('vegan') || n.includes('vegetarian')) vibes.add('vegetarian / vegan friendly');
-          if (n.includes('halal')) vibes.add('halal');
-          if (n.includes('organic') || n.includes('health')) vibes.add('health food');
-          if (n.includes('garden') || n.includes('garden setting')) vibes.add('garden setting');
+          if (n.includes("dine-in")) vibes.add("cozy");
+          if (
+            n.includes("outdoor") ||
+            n.includes("rooftop") ||
+            n.includes("terrace")
+          ) {
+            vibes.add("outdoor");
+            vibes.add("open air");
+          }
+          if (
+            n.includes("live") ||
+            n.includes("music") ||
+            n.includes("entertainment")
+          ) {
+            vibes.add("lively");
+            vibes.add("live music");
+          }
+          if (n.includes("romantic") || n.includes("intimate")) {
+            vibes.add("romantic");
+            vibes.add("date night");
+          }
+          if (
+            n.includes("family") ||
+            n.includes("kids") ||
+            n.includes("child")
+          ) {
+            vibes.add("family");
+            vibes.add("family outing");
+          }
+          if (n.includes("vegan") || n.includes("vegetarian"))
+            vibes.add("vegetarian / vegan friendly");
+          if (n.includes("halal")) vibes.add("halal");
+          if (n.includes("organic") || n.includes("health"))
+            vibes.add("health food");
+          if (n.includes("garden") || n.includes("garden setting"))
+            vibes.add("garden setting");
         }
       }
     }
   }
 
-  if (vibes.size === 0) vibes.add('casual');
+  if (vibes.size === 0) vibes.add("casual");
   return Array.from(vibes);
 }
 
 function formatReviewCount(count: number | null): string {
-  if (!count) return 'No reviews';
+  if (!count) return "No reviews";
   if (count >= 1000) return `${(count / 1000).toFixed(1)}k reviews`;
   return `${count} reviews`;
 }
@@ -277,33 +366,33 @@ export function invalidateCache(): void {
 export async function getAllRestaurants(): Promise<RestaurantListItem[]> {
   if (cacheValid()) return _listCache!;
 
-  const { data, error } = await supabase
-    .from('restaurant_list_view')
-    .select('*')
-    .order('trending', { ascending: false });
+  const { data, error } = await (supabase as any)
+    .from("restaurant_list_view")
+    .select("*")
+    .order("trending", { ascending: false });
 
   if (error || !data) {
     warnRestaurantsOnce(
-      'list-query-failed',
-      '[restaurants] list query failed, returning cache or []',
-      error?.message
+      "list-query-failed",
+      "[restaurants] list query failed, returning cache or []",
+      error?.message,
     );
     return _listCache ?? [];
   }
 
   _listCache = data
-    .filter(r => Number(r.menu_item_count || 0) > 0)
-    .map((r) => {
+    .filter((r: any) => Number(r.menu_item_count || 0) > 0)
+    .map((r: any) => {
       const about = asAboutArray(r.about);
       const vibes = deriveVibes(r.category, about, r.name);
       return {
         id: r.id,
         name: r.name,
         slug: r.slug,
-        location: r.location ?? 'Harare',
-        description: r.category ?? 'Restaurant',
+        location: r.location ?? "Harare",
+        description: r.category ?? "Restaurant",
         rating: r.rating ?? 4.0,
-        priceLevel: r.price_level ?? '$$',
+        priceLevel: r.price_level ?? "$$",
         image: r.image ?? placeholderImage(r.slug),
         trending: r.trending ?? false,
         estimatedTaxi: Math.round(3 + Math.random() * 7), // placeholder until real routing
@@ -312,58 +401,70 @@ export async function getAllRestaurants(): Promise<RestaurantListItem[]> {
       };
     });
   _listCacheTime = Date.now();
-  return _listCache;
+  return _listCache ?? [];
 }
 
 /** Get detailed data for a single restaurant by slug. Now async. */
-export async function getRestaurantBySlug(slug: string): Promise<RestaurantDetail | null> {
+export async function getRestaurantBySlug(
+  slug: string,
+): Promise<RestaurantDetail | null> {
   // 1. Fetch restaurant row
-  const { data: rest, error: restErr } = await supabase
-    .from('restaurants')
-    .select('*')
-    .eq('slug', slug)
+  const { data: rest, error: restErr } = await (supabase as any)
+    .from("restaurants")
+    .select("*")
+    .eq("slug", slug)
     .single();
 
   if (restErr || !rest) return null;
 
   // 2. Fetch locations for this restaurant
-  const { data: locs } = await supabase
-    .from('locations')
-    .select('*')
-    .eq('restaurant_id', rest.id)
-    .order('review_count', { ascending: false });
+  const { data: locs } = await (supabase as any)
+    .from("locations")
+    .select("*")
+    .eq("restaurant_id", rest.id)
+    .order("review_count", { ascending: false });
 
   // 3. Fetch menu categories + items
-  const { data: cats } = await supabase
-    .from('menu_categories')
-    .select('id, name, sort_order, source')
-    .eq('restaurant_id', rest.id)
-    .order('sort_order');
+  const { data: cats } = await (supabase as any)
+    .from("menu_categories")
+    .select("id, name, sort_order, source")
+    .eq("restaurant_id", rest.id)
+    .order("sort_order");
 
-  const { data: items } = await supabase
-    .from('menu_items')
-    .select('name, price, description, item_type, category_id')
-    .eq('restaurant_id', rest.id);
+  const { data: items } = await (supabase as any)
+    .from("menu_items")
+    .select("name, price, description, item_type, category_id")
+    .eq("restaurant_id", rest.id);
 
   // 4. Fetch open_hours for the primary location
   const primaryLoc = locs?.[0] ?? null;
-  let openHoursStr = 'Hours not available';
+  let openHoursStr = "Hours not available";
 
   if (primaryLoc) {
-    const { data: hours } = await supabase
-      .from('open_hours')
-      .select('day_of_week, time_ranges')
-      .eq('location_id', primaryLoc.id);
+    const { data: hours } = await (supabase as any)
+      .from("open_hours")
+      .select("day_of_week, time_ranges")
+      .eq("location_id", primaryLoc.id);
 
     if (hours && hours.length > 0) {
-      const dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+      const dayNames = [
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+      ];
       const todayIdx = new Date().getDay() === 0 ? 6 : new Date().getDay() - 1;
-      const todayRow = hours.find((h) => h.day_of_week === todayIdx);
+      const todayRow = hours.find((h: any) => h.day_of_week === todayIdx);
       if (todayRow && todayRow.time_ranges?.length) {
-        openHoursStr = `Today: ${todayRow.time_ranges.join(', ')}`;
+        openHoursStr = `Today: ${todayRow.time_ranges.join(", ")}`;
       } else {
-        const first = hours.sort((a, b) => a.day_of_week - b.day_of_week)[0];
-        openHoursStr = `${dayNames[first.day_of_week]}: ${first.time_ranges?.join(', ') ?? ''}`;
+        const first = hours.sort(
+          (a: any, b: any) => a.day_of_week - b.day_of_week,
+        )[0];
+        openHoursStr = `${dayNames[first.day_of_week]}: ${first.time_ranges?.join(", ") ?? ""}`;
       }
     }
   }
@@ -378,7 +479,7 @@ export async function getRestaurantBySlug(slug: string): Promise<RestaurantDetai
   let menuIdx = 0;
   for (const item of items ?? []) {
     const cat = catMap.get(item.category_id);
-    const catName = cat?.name ?? 'Other';
+    const catName = cat?.name ?? "Other";
 
     // Push display-friendly line into menuFull
     const line = item.price ? `${item.name} $${item.price}` : item.name;
@@ -387,8 +488,8 @@ export async function getRestaurantBySlug(slug: string): Promise<RestaurantDetai
     menu.push({
       name: item.name,
       price: item.price ?? 0,
-      description: item.description || '',
-      type: item.item_type ?? 'main',
+      description: item.description || "",
+      type: item.item_type ?? "main",
       image: `https://picsum.photos/seed/menu-${menuIdx++}/200/200`,
     });
   }
@@ -399,9 +500,9 @@ export async function getRestaurantBySlug(slug: string): Promise<RestaurantDetai
   }));
 
   // 6. Build locations list
-  const locations: LocationDetail[] = (locs ?? []).map((loc) => ({
-    title: loc.title ?? '',
-    address: loc.address ?? '',
+  const locations: LocationDetail[] = (locs ?? []).map((loc: any) => ({
+    title: loc.title ?? "",
+    address: loc.address ?? "",
     lat: loc.latitude,
     lng: loc.longitude,
     phone: loc.phone,
@@ -414,40 +515,48 @@ export async function getRestaurantBySlug(slug: string): Promise<RestaurantDetai
     googleMapsLink: loc.google_maps_link,
   }));
 
-  const images = (locs ?? [])
-    .filter((l) => l.thumbnail)
-    .map((l) => l.thumbnail as string);
+  const imageSet = new Set<string>();
+  for (const loc of locs ?? []) {
+    if (loc.thumbnail) imageSet.add(loc.thumbnail as string);
+    for (const extra of asLocationImages(loc.images)) {
+      imageSet.add(extra);
+    }
+  }
+  const images = Array.from(imageSet);
   if (images.length === 0) images.push(placeholderImage(slug));
 
   const aboutData = asAboutArray(primaryLoc?.about);
   const vibes = deriveVibes(primaryLoc?.category ?? null, aboutData, rest.name);
 
   // Compute cost_per_person from menu prices
-  const prices = (items ?? []).filter((i) => i.price && i.price > 0).map((i) => i.price as number);
-  prices.sort((a, b) => a - b);
+  const prices = (items ?? [])
+    .filter((i: any) => i.price && i.price > 0)
+    .map((i: any) => i.price as number);
+  prices.sort((a: any, b: any) => a - b);
   let costPerPerson = 15;
   if (prices.length > 0) {
     const lo = Math.floor(prices.length * 0.25);
     const hi = Math.ceil(prices.length * 0.75);
     const mid = prices.slice(lo, hi);
     if (mid.length > 0) {
-      const avg = mid.reduce((s, p) => s + p, 0) / mid.length;
+      const avg = mid.reduce((s: any, p: any) => s + p, 0) / mid.length;
       costPerPerson = avg <= 5 ? Math.round(avg * 2) : Math.round(avg);
     }
   }
 
   return {
+    id: rest.id,
     name: rest.name,
     slug: rest.slug,
-    location: primaryLoc?.address ?? primaryLoc?.title ?? 'Harare',
-    address: primaryLoc?.address ?? '',
+    location: primaryLoc?.address ?? primaryLoc?.title ?? "Harare",
+    address: primaryLoc?.address ?? "",
     lat: primaryLoc?.latitude ?? -17.8292,
     lng: primaryLoc?.longitude ?? 31.0522,
     rating: primaryLoc?.review_rating ?? 4.0,
     reviews: formatReviewCount(primaryLoc?.review_count ?? null),
-    priceLevel: costPerPerson <= 8 ? '$' : costPerPerson <= 15 ? '$$' : '$$$',
-    vibe: vibes[0] ?? 'casual',
-    vibeDescription: `A ${vibes.join(' & ')} spot in Harare`,
+    priceLevel: costPerPerson <= 8 ? "$" : costPerPerson <= 15 ? "$$" : "$$$",
+    vibe: vibes[0] ?? "casual",
+    vibeDescription: `A ${vibes.join(" & ")} spot in Harare`,
     image: primaryLoc?.thumbnail ?? placeholderImage(slug),
     images,
     costPerPerson,
@@ -465,37 +574,44 @@ export async function getRestaurantBySlug(slug: string): Promise<RestaurantDetai
 /** Get all locations with coordinates for the interactive map. Now async. */
 export async function getMapLocations(): Promise<MapLocation[]> {
   // First get valid menus directly from the list view since map view lacks the count
-  const { data: menuCounts, error: countErr } = await supabase
-    .from('restaurant_list_view')
-    .select('slug, menu_item_count');
+  const { data: menuCounts, error: countErr } = await (supabase as any)
+    .from("restaurant_list_view")
+    .select("slug, menu_item_count");
 
-  const { data, error } = await supabase
-    .from('map_locations_view')
-    .select('*');
+  const { data, error } = await (supabase as any)
+    .from("map_locations_view")
+    .select("*");
 
   if (countErr || error || !data || !menuCounts) {
     warnRestaurantsOnce(
-      'map-query-failed',
-      '[restaurants] map query failed',
-      error?.message ?? countErr?.message
+      "map-query-failed",
+      "[restaurants] map query failed",
+      error?.message ?? countErr?.message,
     );
     return [];
   }
 
   // Find IDs that have menus
   const validRestaurantSlugs = new Set(
-    menuCounts.filter((r) => Number(r.menu_item_count || 0) > 0).map((r) => r.slug)
+    menuCounts
+      .filter((r: any) => Number(r.menu_item_count || 0) > 0)
+      .map((r: any) => r.slug),
   );
 
   return data
-    .filter((r) => r.latitude != null && r.longitude != null && validRestaurantSlugs.has(r.slug))
-    .map((r) => ({
+    .filter(
+      (r: any) =>
+        r.latitude != null &&
+        r.longitude != null &&
+        validRestaurantSlugs.has(r.slug),
+    )
+    .map((r: any) => ({
       id: r.id,
       name: r.title ?? r.restaurant_name,
       lat: r.latitude as number,
       lng: r.longitude as number,
-      type: r.category ?? 'Restaurant',
-      price: r.price_level ?? '$$',
+      type: r.category ?? "Restaurant",
+      price: r.price_level ?? "$$",
       slug: r.slug,
     }));
 }
@@ -516,36 +632,42 @@ export interface MealSet {
 
 export interface PlanStop {
   stopNumber: number;
-  role: 'cafe' | 'lunch' | 'dinner' | 'drinks' | 'dessert';
+  role: "cafe" | "lunch" | "dinner" | "drinks" | "dessert";
   roleLabel: string;
   restaurant: RestaurantListItem;
   mealSets: MealSet[];
 }
 
 const STOP_DEFS: Array<{
-  role: PlanStop['role'];
+  role: PlanStop["role"];
   label: string;
   budgetPct: number;
 }> = [
-  { role: 'cafe',    label: '☕ Café & Starters',    budgetPct: 0.15 },
-  { role: 'lunch',   label: '🥗 Light Bites',        budgetPct: 0.20 },
-  { role: 'dinner',  label: '🍽️ Main Dinner',        budgetPct: 0.30 },
-  { role: 'drinks',  label: '🍹 Drinks & Vibes',     budgetPct: 0.15 },
-  { role: 'dessert', label: '🍰 Dessert Spot',        budgetPct: 0.20 },
+  { role: "cafe", label: "☕ Café & Starters", budgetPct: 0.15 },
+  { role: "lunch", label: "🥗 Light Bites", budgetPct: 0.2 },
+  { role: "dinner", label: "🍽️ Main Dinner", budgetPct: 0.3 },
+  { role: "drinks", label: "🍹 Drinks & Vibes", budgetPct: 0.15 },
+  { role: "dessert", label: "🍰 Dessert Spot", budgetPct: 0.2 },
 ];
 
-const SET_LABELS = ['Set A', 'Set B', 'Set C'];
+const SET_LABELS = ["Set A", "Set B", "Set C"];
 
 /** Fetch priced menu items for a restaurant from Supabase */
-async function getMenuItemsForPlan(restaurantId: string): Promise<PlanMenuItem[]> {
-  const { data } = await supabase
-    .from('menu_items')
-    .select('name, price, item_type')
-    .eq('restaurant_id', restaurantId)
-    .gt('price', 0);
+async function getMenuItemsForPlan(
+  restaurantId: string,
+): Promise<PlanMenuItem[]> {
+  const { data } = await (supabase as any)
+    .from("menu_items")
+    .select("name, price, item_type")
+    .eq("restaurant_id", restaurantId)
+    .gt("price", 0);
 
   if (!data) return [];
-  return data.map((i) => ({ name: i.name, price: i.price ?? 0, type: i.item_type ?? 'main' }));
+  return data.map((i: any) => ({
+    name: i.name,
+    price: i.price ?? 0,
+    type: i.item_type ?? "main",
+  }));
 }
 
 /**
@@ -557,15 +679,28 @@ function buildMealCombo(
   stopBudget: number,
   exclude: Set<string>,
 ): PlanMenuItem[] | null {
-  const mains    = allItems.filter(i => i.type === 'main' && !exclude.has(i.name));
-  const starters = allItems.filter(i => (i.type === 'starter' || i.type === 'side') && !exclude.has(i.name));
-  const drinks   = allItems.filter(i => i.type === 'drink' && !exclude.has(i.name));
-  const desserts = allItems.filter(i => i.type === 'dessert' && !exclude.has(i.name));
-  const food     = allItems.filter(i => i.type !== 'drink' && !exclude.has(i.name));
+  const mains = allItems.filter(
+    (i) => i.type === "main" && !exclude.has(i.name),
+  );
+  const starters = allItems.filter(
+    (i) => (i.type === "starter" || i.type === "side") && !exclude.has(i.name),
+  );
+  const drinks = allItems.filter(
+    (i) => i.type === "drink" && !exclude.has(i.name),
+  );
+  const desserts = allItems.filter(
+    (i) => i.type === "dessert" && !exclude.has(i.name),
+  );
+  const food = allItems.filter(
+    (i) => i.type !== "drink" && !exclude.has(i.name),
+  );
 
   let mainPick: PlanMenuItem | null = null;
   for (const m of mains) {
-    if (m.price <= stopBudget) { mainPick = m; break; }
+    if (m.price <= stopBudget) {
+      mainPick = m;
+      break;
+    }
   }
   if (!mainPick) {
     const sorted = [...food].sort((a, b) => b.price - a.price);
@@ -575,14 +710,22 @@ function buildMealCombo(
 
   const combo: PlanMenuItem[] = [mainPick];
 
-  const sideOptions = starters.filter(s => s.name !== mainPick!.name);
-  let sidePick: PlanMenuItem | null = sideOptions.find(s => s.price <= Math.max(stopBudget - mainPick!.price, 5)) ?? null;
-  if (!sidePick) sidePick = desserts.find(d => d.name !== mainPick!.name) ?? null;
-  if (!sidePick) sidePick = mains.find(m => m.name !== mainPick!.name && !exclude.has(m.name)) ?? null;
+  const sideOptions = starters.filter((s) => s.name !== mainPick!.name);
+  let sidePick: PlanMenuItem | null =
+    sideOptions.find(
+      (s) => s.price <= Math.max(stopBudget - mainPick!.price, 5),
+    ) ?? null;
+  if (!sidePick)
+    sidePick = desserts.find((d) => d.name !== mainPick!.name) ?? null;
+  if (!sidePick)
+    sidePick =
+      mains.find((m) => m.name !== mainPick!.name && !exclude.has(m.name)) ??
+      null;
   if (sidePick) combo.push(sidePick);
 
   const drinkBudget = stopBudget - combo.reduce((s, i) => s + i.price, 0);
-  const drinkPick = drinks.find(d => d.price <= Math.max(drinkBudget, 5)) ?? null;
+  const drinkPick =
+    drinks.find((d) => d.price <= Math.max(drinkBudget, 5)) ?? null;
   if (drinkPick) combo.push(drinkPick);
 
   return combo.length >= 2 ? combo : null;
@@ -592,10 +735,13 @@ function buildMealCombo(
  * Builds a curated date plan with up to 5 stops.
  * Now async — queries Supabase for restaurants and menu items.
  */
-export async function getPlanStops(budget: number, vibe: string): Promise<PlanStop[]> {
+export async function getPlanStops(
+  budget: number,
+  vibe: string,
+): Promise<PlanStop[]> {
   let pool = await getAllRestaurants();
   if (vibe) {
-    const vibePool = pool.filter(r => r.vibes.includes(vibe));
+    const vibePool = pool.filter((r) => r.vibes.includes(vibe));
     if (vibePool.length >= 5) pool = vibePool;
   }
   pool.sort((a, b) => b.rating - a.rating);
@@ -607,8 +753,12 @@ export async function getPlanStops(budget: number, vibe: string): Promise<PlanSt
     const stopBudget = Math.round(budget * def.budgetPct);
 
     let restaurant: RestaurantListItem | null = null;
-    const withinBudget = pool.filter(r => r.costPerPerson <= Math.max(stopBudget, 10) && !chosen.includes(r.id));
-    restaurant = withinBudget[0] ?? pool.find(r => !chosen.includes(r.id)) ?? null;
+    const withinBudget = pool.filter(
+      (r) =>
+        r.costPerPerson <= Math.max(stopBudget, 10) && !chosen.includes(r.id),
+    );
+    restaurant =
+      withinBudget[0] ?? pool.find((r) => !chosen.includes(r.id)) ?? null;
     if (!restaurant) continue;
     chosen.push(restaurant.id);
 
