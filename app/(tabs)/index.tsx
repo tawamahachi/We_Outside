@@ -19,6 +19,7 @@ import { WebSafeSlider } from '@/components/WebSafeSlider';
 import { getWeeklySeed, seededRandom } from '@/lib/utils';
 import { useTheme } from '@/context/ThemeContext';
 import { blurActiveElementWeb } from '@/lib/web-a11y';
+import { USER_PREFS_KEY, type UserPrefs } from '@/app/onboarding';
 
 const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
 
@@ -90,9 +91,30 @@ export default function HomeScreen() {
       true
     );
 
-    getAllRestaurants().then((data) => {
-      // Consistent suggestions for all users (no randomization)
-      setSuggestions(data.slice(0, 5));
+    // Load onboarding prefs then fetch restaurants with vibe-aware filtering
+    AsyncStorage.getItem(USER_PREFS_KEY).then(async (raw) => {
+      let prefVibes: string[] = [];
+      let prefBudget = 50;
+      let prefPeople = 2;
+
+      if (raw) {
+        try {
+          const prefs: UserPrefs = JSON.parse(raw);
+          if (prefs.budget) { prefBudget = prefs.budget; setBudgetAmount(prefs.budget); }
+          if (prefs.people) { prefPeople = prefs.people; setPeopleCount(prefs.people); }
+          if (prefs.vibes?.length) { prefVibes = prefs.vibes; setSelectedVibes(prefs.vibes); }
+        } catch { /* ignore */ }
+      }
+
+      const data = await getAllRestaurants();
+
+      // Show vibe-matched restaurants first; fallback to top 5 if too few matches
+      const lowerVibes = prefVibes.map(v => v.toLowerCase());
+      const vibeMatches = lowerVibes.length > 0
+        ? data.filter(r => r.vibes.some(v => lowerVibes.includes(v.toLowerCase())))
+        : [];
+
+      setSuggestions(vibeMatches.length >= 3 ? vibeMatches.slice(0, 5) : data.slice(0, 5));
     });
   }, []);
 
@@ -102,8 +124,9 @@ export default function HomeScreen() {
     let isActive = true;
     const fetchCombos = async () => {
       const weekSeed = getWeeklySeed();
-      const pregenBudget = 25;
-      const pregenPeople = 1;
+      // Use the user's actual onboarding budget and party size
+      const pregenBudget = budgetAmount;
+      const pregenPeople = peopleCount;
       
       for (const r of suggestions) {
         if (!isActive) break;
@@ -136,7 +159,7 @@ export default function HomeScreen() {
     fetchCombos();
 
     return () => { isActive = false; };
-  }, [suggestions]);
+  }, [suggestions, budgetAmount, peopleCount]);
 
   const handleRestaurantPress = async (restaurant: RestaurantListItem) => {
     blurActiveElementWeb();
@@ -184,7 +207,7 @@ export default function HomeScreen() {
 
   const vibeParam = selectedVibes.join(',').toLowerCase();
   const cuisineParam = selectedCuisines.join(',').toLowerCase();
-  const stopsParam = isMultiLocation ? 3 : 1;
+  const stopsParam = isMultiLocation ? 3 : 4;
   const planUrl = `/plan?budget=${budgetAmount}&vibe=${vibeParam}&people=${peopleCount}&stops=${stopsParam}&cuisine=${cuisineParam}`;
 
   return (

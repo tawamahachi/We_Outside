@@ -1,10 +1,33 @@
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { View } from 'react-native';
+import { useEffect, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AuthProvider } from '@/context/AuthContext';
 import { ThemeProvider } from '@/context/ThemeContext';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { ONBOARDING_KEY } from '@/app/onboarding';
 import "../global.css";
+
+function RootNavigator() {
+  const router = useRouter();
+
+  useEffect(() => {
+    AsyncStorage.getItem(ONBOARDING_KEY).then(done => {
+      if (!done) router.replace('/onboarding' as any);
+    });
+  }, []);
+
+  return (
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: '#000000' },
+        animation: 'slide_from_right',
+      }}
+    />
+  );
+}
 
 export default function RootLayout() {
   return (
@@ -13,13 +36,7 @@ export default function RootLayout() {
         <AuthProvider>
           <View style={{ flex: 1, backgroundColor: '#000000' }}>
             <StatusBar style="light" />
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                contentStyle: { backgroundColor: '#000000' },
-                animation: 'slide_from_right',
-              }}
-            />
+            <RootNavigator />
           </View>
         </AuthProvider>
       </ThemeProvider>

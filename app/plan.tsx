@@ -54,7 +54,7 @@ export default function PlanScreen() {
   const location = (params.location as string) || '';
   const transport = (params.transport as string) || 'Own car';
   const people = Number(params.people) || 2;
-  const stops = Number(params.stops) || 2;
+  const stops = Number(params.stops) || 4;
   const cuisine = (params.cuisine as string) || '';
 
   const [state, setState] = useState<'generating' | 'picking' | 'viewing' | 'error'>('generating');
@@ -139,7 +139,7 @@ export default function PlanScreen() {
             </Pressable>
             <View style={{ flex: 1 }}>
               <Text style={{ fontFamily: mono, fontSize: 18, fontWeight: '900', color: colors.textPrimary, textTransform: 'uppercase' }}>
-                SELECT ROUTE
+                SELECT SPOT
               </Text>
               <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary }}>
                 ${budget} · {people === 1 ? '1 PLAYER' : `${people} PLAYERS`} · {stops === 1 ? '1 STOP' : `${stops} STOPS`}

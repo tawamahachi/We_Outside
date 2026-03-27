@@ -1,11 +1,12 @@
 import { View, Text, ScrollView, Pressable, Platform, Alert, Switch, LayoutAnimation, UIManager } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { ArrowLeft, LogIn, LogOut, ChevronDown, ChevronUp, Bell, Link as LinkIcon, User, Database, Info, Palette, Sliders, ShieldBan, Calendar, CreditCard, RefreshCw, Download, Trash2, Shield, Lock, Mail } from 'lucide-react-native';
 import Constants from 'expo-constants';
 import { useAuth } from '@/context/AuthContext';
 import { clearSaved } from '@/lib/favourites';
 import { useTheme } from '@/context/ThemeContext';
-import { useState } from 'react';
+import { getNotifPrefs, saveNotifPrefs, getNotificationPermissionStatus } from '@/lib/notifications';
 
 // Enable LayoutAnimation for Android to make accordions smooth natively
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -96,6 +97,16 @@ export default function SettingsScreen() {
   const [notifMatches, setNotifMatches] = useState(true);
   const [notifOffers, setNotifOffers] = useState(false);
   const [syncCalendar, setSyncCalendar] = useState(false);
+  const [notifPermission, setNotifPermission] = useState<'granted' | 'denied' | 'undetermined'>('undetermined');
+
+  useEffect(() => {
+    getNotifPrefs().then(p => {
+      setNotifPicks(p.weeklyPicks);
+      setNotifMatches(p.itineraryMatches);
+      setNotifOffers(p.specialOffers);
+    });
+    getNotificationPermissionStatus().then(setNotifPermission);
+  }, []);
 
   function handleClearSaved() {
     Alert.alert(
@@ -152,9 +163,21 @@ export default function SettingsScreen() {
 
         {/* 2. NOTIFICATIONS */}
         <Accordion title="Notifications" icon={Bell}>
-          <SettingSwitch label="Weekly AI Picks" description="Get 5 curated venue suggestions every week" value={notifPicks} onValueChange={setNotifPicks} />
-          <SettingSwitch label="Itinerary Matches" description="Alerts when a perfect multi-stop date aligns with your vibe" value={notifMatches} onValueChange={setNotifMatches} />
-          <SettingSwitch label="Special Offers" description="Exclusive partner deals and discounts in Harare" value={notifOffers} onValueChange={setNotifOffers} isLast={true} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12, gap: 8 }}>
+            <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textSecondary, letterSpacing: 2 }}>DEVICE NOTIFICATIONS</Text>
+            <View style={{
+              borderWidth: 1,
+              borderColor: notifPermission === 'granted' ? colors.textPrimary : '#e05a5a',
+              paddingHorizontal: 8, paddingVertical: 2,
+            }}>
+              <Text style={{ fontFamily: mono, fontSize: 9, fontWeight: '900', color: notifPermission === 'granted' ? colors.textPrimary : '#e05a5a', letterSpacing: 1 }}>
+                {notifPermission.toUpperCase()}
+              </Text>
+            </View>
+          </View>
+          <SettingSwitch label="Weekly AI Picks" description="Get 5 curated venue suggestions every week" value={notifPicks} onValueChange={(v: boolean) => { setNotifPicks(v); saveNotifPrefs({ weeklyPicks: v }); }} />
+          <SettingSwitch label="Itinerary Matches" description="Alerts when a perfect multi-stop date aligns with your vibe" value={notifMatches} onValueChange={(v: boolean) => { setNotifMatches(v); saveNotifPrefs({ itineraryMatches: v }); }} />
+          <SettingSwitch label="Special Offers" description="Exclusive partner deals and discounts in Harare" value={notifOffers} onValueChange={(v: boolean) => { setNotifOffers(v); saveNotifPrefs({ specialOffers: v }); }} isLast={true} />
         </Accordion>
 
         {/* 3. SYNC & INTEGRATIONS */}

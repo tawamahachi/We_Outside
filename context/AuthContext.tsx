@@ -110,12 +110,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           await supabase.auth.exchangeCodeForSession(result.url);
         } else {
           const params = new URLSearchParams(url.hash.slice(1));
-          const access_token = params.get('access_token');
-          const refresh_token = params.get('refresh_token');
-          if (access_token && refresh_token) {
-            await supabase.auth.setSession({ access_token, refresh_token });
-          }
+          const at = params.get('access_token');
+          const rt = params.get('refresh_token');
+          if (at && rt) await supabase.auth.setSession({ access_token: at, refresh_token: rt });
         }
+        // Register push token in background (web-safe)
+        import('@/lib/notifications').then(({ registerForPushNotifications }) => {
+          registerForPushNotifications().catch(() => {});
+        });
       }
     } catch (e) {
       console.warn('signInWithGoogle error:', e);

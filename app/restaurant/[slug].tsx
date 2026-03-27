@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { View, Text, ScrollView, Pressable, ActivityIndicator, Platform } from 'react-native';
+import { View, Text, ScrollView, Pressable, ActivityIndicator, Platform, Linking, TextInput } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import Slider from '@react-native-community/slider';
@@ -9,6 +9,8 @@ import { generateRestaurantCombos, type MealOption } from '@/lib/ai-planner';
 import { isSaved as checkSaved, toggleSave } from '@/lib/favourites';
 import { MapView, Marker } from '@/components/MapView';
 import { useTheme } from '@/context/ThemeContext';
+import { useAuth } from '@/context/AuthContext';
+import { getReviews, getMyReview, submitReview, computeAvgRating, type UserReview } from '@/lib/reviews';
 
 const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
 
@@ -29,6 +31,19 @@ export default function RestaurantDetailScreen() {
   const [selectedMenuItems, setSelectedMenuItems] = useState<string[]>([]);
   const ITEMS_PER_PAGE = 20;
 
+  // Primary phone/maps for sticky CTA
+  const primaryPhone = restaurant?.locations?.find(l => l.phone)?.phone ?? null;
+  const primaryMapsLink = restaurant?.locations?.find(l => l.googleMapsLink)?.googleMapsLink ?? null;
+
+  // Reviews state
+  const { user } = useAuth();
+  const [reviews, setReviews] = useState<UserReview[]>([]);
+  const [myReview, setMyReview] = useState<UserReview | null>(null);
+  const [reviewRating, setReviewRating] = useState(0); // 0 = unset
+  const [reviewBody, setReviewBody] = useState('');
+  const [reviewFormVisible, setReviewFormVisible] = useState(false);
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+
   useEffect(() => {
     if (slug) {
       getRestaurantBySlug(slug).then((data) => {
@@ -39,6 +54,15 @@ export default function RestaurantDetailScreen() {
         setLoading(false);
       });
       checkSaved(slug as string).then(setSaved);
+      // Load reviews
+      getReviews(slug as string).then(setReviews);
+      getMyReview(slug as string).then(existing => {
+        if (existing) {
+          setMyReview(existing);
+          setReviewRating(existing.rating);
+          setReviewBody(existing.body ?? '');
+        }
+      });
     }
   }, [slug]);
 
@@ -90,9 +114,11 @@ export default function RestaurantDetailScreen() {
     );
   }
 
+  const contentPaddingBottom = (primaryPhone || primaryMapsLink) ? 160 : 100;
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 100 }}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: contentPaddingBottom }}>
         {/* Hero Image */}
         <View style={{ height: 280, position: 'relative' }}>
           <Image
@@ -278,7 +304,7 @@ export default function RestaurantDetailScreen() {
                     </View>
                   )}
                   {loc.phone && (
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                       <Phone size={10} color={colors.textPrimary} />
                       <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary }}>{loc.phone}</Text>
                     </View>
@@ -289,6 +315,39 @@ export default function RestaurantDetailScreen() {
                       <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textPrimary }} numberOfLines={1}>{loc.website}</Text>
                     </View>
                   )}
+                  {/* Action buttons */}
+                  <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+                    {loc.phone ? (
+                      <Pressable
+                        onPress={() => Linking.openURL(`tel:${loc.phone}`)}
+                        style={({ pressed }) => ({
+                          flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+                          paddingVertical: 10,
+                          borderWidth: 1, borderColor: colors.textPrimary,
+                          backgroundColor: colors.textPrimary,
+                          opacity: pressed ? 0.75 : 1,
+                        })}
+                      >
+                        <Phone size={12} color={colors.background} />
+                        <Text style={{ fontFamily: mono, fontSize: 10, fontWeight: '900', color: colors.background, letterSpacing: 2 }}>CALL TO RESERVE</Text>
+                      </Pressable>
+                    ) : null}
+                    {loc.googleMapsLink ? (
+                      <Pressable
+                        onPress={() => Linking.openURL(loc.googleMapsLink!)}
+                        style={({ pressed }) => ({
+                          flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+                          paddingVertical: 10,
+                          borderWidth: 1, borderColor: colors.textPrimary,
+                          backgroundColor: 'transparent',
+                          opacity: pressed ? 0.75 : 1,
+                        })}
+                      >
+                        <MapPin size={12} color={colors.textPrimary} />
+                        <Text style={{ fontFamily: mono, fontSize: 10, fontWeight: '900', color: colors.textPrimary, letterSpacing: 2 }}>VIEW ON MAP</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
                 </View>
               ))}
             </View>
@@ -409,8 +468,178 @@ export default function RestaurantDetailScreen() {
               </View>
             ))}
           </View>
+
+          {/* ── [04] REVIEWS ──────────────────────────── */}
+          <View style={{ marginBottom: 40 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+              <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, letterSpacing: 2 }}>[04]</Text>
+              <Text style={{ fontFamily: mono, fontSize: 14, fontWeight: '900', color: colors.textPrimary, textTransform: 'uppercase', letterSpacing: 2 }}>REVIEWS</Text>
+              <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
+              <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary }}>
+                {reviews.length === 0 ? 'NO REVIEWS YET' : `★ ${computeAvgRating(reviews)}  (${reviews.length})`}
+              </Text>
+            </View>
+
+            {/* Write a review */}
+            {user ? (
+              <View style={{ marginBottom: 16 }}>
+                {!reviewFormVisible && !myReview ? (
+                  <Pressable
+                    onPress={() => setReviewFormVisible(true)}
+                    style={{ borderWidth: 1, borderColor: colors.textPrimary, paddingVertical: 14, alignItems: 'center' }}>
+                    <Text style={{ fontFamily: mono, fontSize: 11, fontWeight: '900', color: colors.textPrimary, letterSpacing: 2 }}>+ WRITE A REVIEW</Text>
+                  </Pressable>
+                ) : (
+                  <View style={{ borderWidth: 1, borderColor: colors.textPrimary, padding: 16, gap: 12 }}>
+                    {/* Star picker */}
+                    <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, letterSpacing: 2 }}>YOUR RATING</Text>
+                    <View style={{ flexDirection: 'row', gap: 6 }}>
+                      {[1,2,3,4,5].map(s => (
+                        <Pressable key={s} onPress={() => setReviewRating(s)} style={{ padding: 4 }}>
+                          <Text style={{ fontSize: 24, opacity: s <= reviewRating ? 1 : 0.25 }}>★</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                    {/* Body */}
+                    <TextInput
+                      placeholder="TELL OTHERS WHAT YOU THOUGHT..."
+                      placeholderTextColor={colors.textSecondary}
+                      value={reviewBody}
+                      onChangeText={setReviewBody}
+                      multiline
+                      numberOfLines={3}
+                      style={{
+                        fontFamily: mono, fontSize: 11, color: colors.textPrimary,
+                        borderWidth: 1, borderColor: colors.border,
+                        padding: 10, minHeight: 72, textAlignVertical: 'top',
+                      }}
+                    />
+                    {/* Actions */}
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      <Pressable
+                        onPress={async () => {
+                          if (reviewRating === 0) return;
+                          setReviewSubmitting(true);
+                          try {
+                            const saved = await submitReview(restaurant!.slug, reviewRating, reviewBody);
+                            setMyReview(saved);
+                            setReviewFormVisible(false);
+                            const fresh = await getReviews(restaurant!.slug);
+                            setReviews(fresh);
+                          } catch { /* silent */ }
+                          finally { setReviewSubmitting(false); }
+                        }}
+                        disabled={reviewRating === 0 || reviewSubmitting}
+                        style={({ pressed }) => ({
+                          flex: 1, paddingVertical: 12, alignItems: 'center',
+                          borderWidth: 1, borderColor: colors.textPrimary,
+                          backgroundColor: colors.textPrimary,
+                          opacity: (reviewRating === 0 || reviewSubmitting || pressed) ? 0.6 : 1,
+                        })}
+                      >
+                        {reviewSubmitting
+                          ? <ActivityIndicator size="small" color={colors.background} />
+                          : <Text style={{ fontFamily: mono, fontSize: 11, fontWeight: '900', color: colors.background, letterSpacing: 2 }}>{myReview ? 'UPDATE' : 'SUBMIT'}</Text>
+                        }
+                      </Pressable>
+                      <Pressable
+                        onPress={() => { setReviewFormVisible(false); if (myReview) { setReviewRating(myReview.rating); setReviewBody(myReview.body ?? ''); } }}
+                        style={{ flex: 1, paddingVertical: 12, alignItems: 'center', borderWidth: 1, borderColor: colors.border }}>
+                        <Text style={{ fontFamily: mono, fontSize: 11, color: colors.textSecondary, letterSpacing: 2 }}>CANCEL</Text>
+                      </Pressable>
+                    </View>
+                    {myReview && (
+                      <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, textAlign: 'center' }}>
+                        You reviewed this place · <Text style={{ textDecorationLine: 'underline' }} onPress={() => setReviewFormVisible(true)}>EDIT</Text>
+                      </Text>
+                    )}
+                  </View>
+                )}
+                {myReview && !reviewFormVisible && (
+                  <View style={{ borderWidth: 1, borderColor: colors.border, padding: 12, marginTop: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <View>
+                      <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary }}>YOUR REVIEW</Text>
+                      <Text style={{ fontFamily: mono, fontSize: 14, color: colors.textPrimary, marginTop: 4 }}>{'★'.repeat(myReview.rating)}{'☆'.repeat(5 - myReview.rating)}</Text>
+                      {myReview.body ? <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, marginTop: 4 }}>{myReview.body}</Text> : null}
+                    </View>
+                    <Pressable onPress={() => { setReviewFormVisible(true); }}>
+                      <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textPrimary, textDecorationLine: 'underline' }}>EDIT</Text>
+                    </Pressable>
+                  </View>
+                )}
+              </View>
+            ) : (
+              <Pressable
+                onPress={() => router.push('/settings')}
+                style={{ borderWidth: 1, borderColor: colors.border, padding: 16, alignItems: 'center', marginBottom: 16 }}>
+                <Text style={{ fontFamily: mono, fontSize: 11, color: colors.textSecondary, textAlign: 'center', lineHeight: 20 }}>
+                  SIGN IN TO LEAVE A REVIEW
+                </Text>
+              </Pressable>
+            )}
+
+            {/* Review list */}
+            {reviews.filter(r => r.id !== myReview?.id).slice(0, 5).map((r) => (
+              <View key={r.id} style={{ borderWidth: 1, borderColor: colors.border, padding: 14, marginBottom: 8 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <Text style={{ fontFamily: mono, fontSize: 14, color: colors.textPrimary }}>{'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)}</Text>
+                  <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textSecondary }}>
+                    {new Date(r.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).toUpperCase()}
+                  </Text>
+                </View>
+                {r.body ? (
+                  <Text style={{ fontFamily: mono, fontSize: 11, color: colors.textSecondary, lineHeight: 18 }}>{r.body}</Text>
+                ) : (
+                  <Text style={{ fontFamily: mono, fontSize: 10, color: colors.border, fontStyle: 'italic' }}>No comment left.</Text>
+                )}
+              </View>
+            ))}
+            {reviews.length === 0 && (
+              <Text style={{ fontFamily: mono, fontSize: 11, color: colors.border, textAlign: 'center', marginTop: 8 }}>NO REVIEWS YET. BE THE FIRST.</Text>
+            )}
+          </View>
         </View>
       </ScrollView>
+
+      {/* Sticky bottom CTA */}
+      {(primaryPhone || primaryMapsLink) && (
+        <View style={{
+          position: 'absolute', bottom: 0, left: 0, right: 0,
+          backgroundColor: colors.background,
+          borderTopWidth: 1, borderTopColor: colors.textPrimary,
+          flexDirection: 'row', padding: 12, gap: 8,
+        }}>
+          {primaryPhone ? (
+            <Pressable
+              onPress={() => Linking.openURL(`tel:${primaryPhone}`)}
+              style={({ pressed }) => ({
+                flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+                paddingVertical: 16,
+                borderWidth: 2, borderColor: colors.textPrimary,
+                backgroundColor: colors.textPrimary,
+                opacity: pressed ? 0.8 : 1,
+              })}
+            >
+              <Phone size={16} color={colors.background} />
+              <Text style={{ fontFamily: mono, fontSize: 13, fontWeight: '900', color: colors.background, letterSpacing: 3 }}>CALL TO RESERVE</Text>
+            </Pressable>
+          ) : primaryMapsLink ? (
+            <Pressable
+              onPress={() => Linking.openURL(primaryMapsLink)}
+              style={({ pressed }) => ({
+                flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+                paddingVertical: 16,
+                borderWidth: 2, borderColor: colors.textPrimary,
+                backgroundColor: colors.textPrimary,
+                opacity: pressed ? 0.8 : 1,
+              })}
+            >
+              <MapPin size={16} color={colors.background} />
+              <Text style={{ fontFamily: mono, fontSize: 13, fontWeight: '900', color: colors.background, letterSpacing: 3 }}>VIEW ON MAPS</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      )}
     </View>
   );
 }

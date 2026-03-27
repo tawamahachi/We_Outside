@@ -271,11 +271,31 @@ export async function generateAIPlans(
     }
   }
 
-  return parsed.options;
   return parsed.options.map((plan) => ({ ...plan, mode: plan.mode ?? 'live' }));
 }
 
+// ─── Retry helper ──────────────────────────────────────────────────────────────
+
+async function withRetry<T>(
+  fn: () => Promise<T>,
+  maxAttempts = 3,
+  baseDelayMs = 1000,
+): Promise<T> {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      if (attempt === maxAttempts) throw err;
+      await new Promise(res => setTimeout(res, baseDelayMs * 2 ** (attempt - 1)));
+    }
+  }
+  // unreachable but satisfies TS
+  throw new Error('withRetry exhausted');
+}
+
 // ─── Per-Restaurant Meal Combos ──────────────────────────────────────────────
+
+const COMBO_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 h
 
 export async function generateRestaurantCombos(
   restaurantName: string,
@@ -284,37 +304,57 @@ export async function generateRestaurantCombos(
   preselectedItems: string[] = [],
   previousCombos: MealOption[] = [],
 ): Promise<MealOption[]> {
-  // Fetch the restaurant's menu from Supabase
-  const ctx = await getMenuContextForRestaurant(restaurantName);
-  if (!ctx.menu.trim()) throw new Error('No menu data available for this restaurant.');
-
-  const menuContext = ctx.menu;
-  const resolvedName = ctx.name;
-
-  const { data, error } = await supabase.functions.invoke('curate-vibe', {
-    body: {
-      action: 'generateRestaurantCombos',
-      budget,
-      people,
-      resolvedName,
-      menuContext,
-      preselectedItems,
-      previousCombos
+  // Try to load a cached result as fallback
+  let cachedCombos: MealOption[] | null = null;
+  try {
+    const { default: AsyncStorage } = await import('@react-native-async-storage/async-storage');
+    const cacheKey = `@combos_v1_${restaurantName}_${budget}_${people}`;
+    const raw = await AsyncStorage.getItem(cacheKey);
+    if (raw) {
+      const { ts, data } = JSON.parse(raw);
+      if (Date.now() - ts < COMBO_CACHE_TTL_MS) cachedCombos = data;
     }
-  });
+  } catch { /* cache miss — ok */ }
 
-  if (error) {
-    warnPlannerOnce('restaurant-combos-edge-failed', '[ai-planner] restaurant combos edge function failed', error);
-    throw new Error('AI service error. Try again.');
+  try {
+    const result = await withRetry(async () => {
+      const ctx = await getMenuContextForRestaurant(restaurantName);
+      if (!ctx.menu.trim()) throw new Error('No menu data available for this restaurant.');
+
+      const { data, error } = await supabase.functions.invoke('curate-vibe', {
+        body: {
+          action: 'generateRestaurantCombos',
+          budget,
+          people,
+          resolvedName: ctx.name,
+          menuContext: ctx.menu,
+          preselectedItems,
+          previousCombos,
+        }
+      });
+
+      if (error) throw new Error(error.message ?? 'Edge function error');
+
+      const parsed = data?.data as { combos: MealOption[] };
+      if (!parsed?.combos?.length) throw new Error('No combos generated. Try a higher budget.');
+      return parsed.combos;
+    });
+
+    // Persist to cache
+    try {
+      const { default: AsyncStorage } = await import('@react-native-async-storage/async-storage');
+      const cacheKey = `@combos_v1_${restaurantName}_${budget}_${people}`;
+      await AsyncStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), data: result }));
+    } catch { /* cache write failure — ok */ }
+
+    return result;
+  } catch (err) {
+    if (cachedCombos) {
+      warnPlannerOnce('restaurant-combos-using-cache', '[ai-planner] using stale cached combos', err);
+      return cachedCombos;
+    }
+    throw err;
   }
-
-  const parsed = data?.data as { combos: MealOption[] };
-
-  if (!parsed || !parsed.combos || !Array.isArray(parsed.combos) || parsed.combos.length === 0) {
-    throw new Error('No combos generated. Try a higher budget.');
-  }
-
-  return parsed.combos;
 }
 
 // ─── Date Ideas from Nearby Venues ───────────────────────────────────────────
