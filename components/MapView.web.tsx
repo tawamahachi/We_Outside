@@ -101,14 +101,55 @@ export function MapView({
 
   const center = region ?? initialRegion;
 
-  // Inject Leaflet CSS once
+  // Inject Leaflet CSS + overrides once
   useEffect(() => {
-    if (document.getElementById('leaflet-css')) return;
-    const link = document.createElement('link');
-    link.id = 'leaflet-css';
-    link.rel = 'stylesheet';
-    link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
-    document.head.appendChild(link);
+    if (!document.getElementById('leaflet-css')) {
+      const link = document.createElement('link');
+      link.id = 'leaflet-css';
+      link.rel = 'stylesheet';
+      link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+      document.head.appendChild(link);
+    }
+
+    if (!document.getElementById('leaflet-overrides')) {
+      const style = document.createElement('style');
+      style.id = 'leaflet-overrides';
+      style.textContent = `
+        /* Reset Leaflet z-index so sibling overlays (search bar, FABs) render above the map */
+        .leaflet-container { z-index: 0 !important; }
+
+        /* Custom brutalist popup styling */
+        .leaflet-popup-content-wrapper {
+          background: #0a0a0a !important;
+          border: 1px solid #e5e5e5 !important;
+          border-radius: 0 !important;
+          box-shadow: 4px 4px 0 #e5e5e5 !important;
+          padding: 0 !important;
+          color: #e5e5e5 !important;
+        }
+        .leaflet-popup-content {
+          margin: 0 !important;
+          font-family: 'Menlo', 'Courier New', monospace !important;
+          font-size: 12px !important;
+          min-width: 200px !important;
+        }
+        .leaflet-popup-tip {
+          background: #0a0a0a !important;
+          border: 1px solid #e5e5e5 !important;
+          box-shadow: none !important;
+        }
+        .leaflet-popup-close-button {
+          color: #e5e5e5 !important;
+          font-size: 18px !important;
+          top: 6px !important;
+          right: 8px !important;
+        }
+        .leaflet-popup-close-button:hover {
+          color: #ffffff !important;
+        }
+      `;
+      document.head.appendChild(style);
+    }
   }, []);
 
   // Initialise Leaflet map
@@ -172,19 +213,47 @@ export function MapView({
     markersState.forEach(data => {
       const marker = L.marker([data.coordinate.latitude, data.coordinate.longitude]).addTo(map);
 
-      const popupContent = document.createElement('div');
-      popupContent.style.fontFamily = 'sans-serif';
-      popupContent.innerHTML = `
-        <b style="font-size:14px">${data.title ?? ''}</b>
-        ${data.description ? `<br/><span style="color:#555;font-size:12px">${data.description}</span>` : ''}
-      `;
+      // Parse description into type + price parts
+      const descParts = (data.description ?? '').split('•').map((s: string) => s.trim());
+      const locType = descParts[0] || '';
+      const locPrice = descParts[1] || '';
 
+      const popupContent = document.createElement('div');
+      popupContent.style.cssText = 'padding:14px;font-family:Menlo,Courier New,monospace;';
+
+      // Name
+      const nameEl = document.createElement('div');
+      nameEl.textContent = data.title ?? '';
+      nameEl.style.cssText = 'font-size:13px;font-weight:900;text-transform:uppercase;letter-spacing:1px;color:#e5e5e5;margin-bottom:8px;padding-right:16px;';
+      popupContent.appendChild(nameEl);
+
+      // Tags row (type + price)
+      if (locType || locPrice) {
+        const tagsRow = document.createElement('div');
+        tagsRow.style.cssText = 'display:flex;align-items:center;gap:8px;margin-bottom:12px;';
+
+        if (locType) {
+          const typeTag = document.createElement('span');
+          typeTag.textContent = locType.toUpperCase();
+          typeTag.style.cssText = 'font-size:9px;letter-spacing:1px;border:1px solid #e5e5e5;padding:2px 6px;color:#e5e5e5;';
+          tagsRow.appendChild(typeTag);
+        }
+        if (locPrice) {
+          const priceTag = document.createElement('span');
+          priceTag.textContent = locPrice;
+          priceTag.style.cssText = 'font-size:10px;color:#a3a3a3;';
+          tagsRow.appendChild(priceTag);
+        }
+        popupContent.appendChild(tagsRow);
+      }
+
+      // MEAL COMBOS button
       if (data.onPress) {
         const btn = document.createElement('button');
-        btn.textContent = 'Get Meal Combos \u2728';
-        btn.style.cssText = 'margin-top:8px;width:100%;padding:6px 12px;border:none;border-radius:8px;background:#13ec5b;color:#193322;font-weight:700;font-size:12px;cursor:pointer;';
-        btn.onmouseenter = () => { btn.style.background = '#10d450'; };
-        btn.onmouseleave = () => { btn.style.background = '#13ec5b'; };
+        btn.innerHTML = '&#9733; MEAL COMBOS';
+        btn.style.cssText = 'width:100%;padding:10px;border:1px solid #e5e5e5;background:#e5e5e5;color:#0a0a0a;font-family:Menlo,Courier New,monospace;font-size:10px;font-weight:900;letter-spacing:2px;cursor:pointer;text-transform:uppercase;transition:opacity 0.15s;';
+        btn.onmouseenter = () => { btn.style.opacity = '0.85'; };
+        btn.onmouseleave = () => { btn.style.opacity = '1'; };
         btn.onclick = (e) => {
           e.stopPropagation();
           marker.closePopup();
@@ -193,12 +262,10 @@ export function MapView({
         popupContent.appendChild(btn);
       }
 
-      marker.bindPopup(popupContent, { minWidth: 160, autoClose: true, closeOnClick: true });
+      marker.bindPopup(popupContent, { minWidth: 200, maxWidth: 280, autoClose: true, closeOnClick: true });
 
       if (data.onPress) {
-        let lastClickTime = 0;
         marker.on('dblclick', (e: any) => {
-          // Double-click: close popup and open combo sheet
           e.originalEvent?.preventDefault?.();
           e.originalEvent?.stopPropagation?.();
           marker.closePopup();
