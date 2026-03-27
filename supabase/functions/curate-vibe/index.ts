@@ -1,13 +1,14 @@
 // Standard CORS headers across Supabase Edge Functions
 const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type",
 };
 
 Deno.serve(async (req) => {
   // Handle CORS preflight requests
-  if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders });
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
   }
 
   try {
@@ -16,7 +17,7 @@ Deno.serve(async (req) => {
     const { action } = body;
 
     // Retrieve the DeepSeek API key securely from environment variables
-    const DEEPSEEK_API_KEY = Deno.env.get('DEEPSEEK_API_KEY');
+    const DEEPSEEK_API_KEY = Deno.env.get("DEEPSEEK_API_KEY");
     if (!DEEPSEEK_API_KEY) {
       throw new Error("DEEPSEEK_API_KEY is not configured in the environment.");
     }
@@ -24,24 +25,33 @@ Deno.serve(async (req) => {
     let systemPrompt = "";
 
     if (action === "generateAIPlans") {
-      const { budget, vibe, location, transport, people, stops, cuisine, venueContext } = body;
+      const {
+        budget,
+        vibe,
+        location,
+        transport,
+        people,
+        stops,
+        cuisine,
+        venueContext,
+      } = body;
       if (!budget || !vibe || !people) {
         throw new Error("Missing required parameters: budget, vibe, people.");
       }
-      systemPrompt = `You are an expert event curator for Harare, Zimbabwe. 
+      systemPrompt = `You are an expert event curator for Harare, Zimbabwe.
 Create a curated itinerary/plan.
 Parameters:
 - Budget: $${budget}
 - Number of people: ${people}
 - Vibe/Mood: ${vibe}
-- Location preference: ${location || 'Anywhere in Harare'}
-- Transport: ${transport || 'Any'}
+- Location preference: ${location || "Anywhere in Harare"}
+- Transport: ${transport || "Any"}
 - Stops: ${stops || 2}
-- Cuisine preference: ${cuisine || 'Any'}
+- Cuisine preference: ${cuisine || "Any"}
 
 Use the following real venue data to build the options. DO NOT hallucinate venues that are not in this list or explicitly known in Harare.
 
-${venueContext || 'No venue data available.'}
+${venueContext || "No venue data available."}
 
 Respond ONLY with valid JSON exactly matching this structure:
 {
@@ -72,9 +82,12 @@ Respond ONLY with valid JSON exactly matching this structure:
   ]
 }`;
     } else if (action === "generateRestaurantCombos") {
-      const { budget, people, resolvedName, menuContext, preselectedItems } = body;
+      const { budget, people, resolvedName, menuContext, preselectedItems } =
+        body;
       if (!budget || !people || !resolvedName || !menuContext) {
-        throw new Error("Missing required parameters: budget, people, resolvedName, or menuContext.");
+        throw new Error(
+          "Missing required parameters: budget, people, resolvedName, or menuContext.",
+        );
       }
 
       systemPrompt = `You are an expert food curator for Harare, Zimbabwe.
@@ -84,7 +97,7 @@ Each combo should be a realistic meal selection from the menu below. Stay within
 Menu:
 ${menuContext}
 
-${preselectedItems && preselectedItems.length > 0 ? `Include these items if possible: ${preselectedItems.join(', ')}` : ''}
+${preselectedItems && preselectedItems.length > 0 ? `Include these items if possible: ${preselectedItems.join(", ")}` : ""}
 
 Respond ONLY with valid JSON exactly matching this structure:
 {
@@ -101,7 +114,9 @@ Respond ONLY with valid JSON exactly matching this structure:
     } else if (action === "generateDateIdeas") {
       const { budget, people, stops, venueBlocks } = body;
       if (!budget || !people || !venueBlocks) {
-        throw new Error("Missing required parameters: budget, people, or venueBlocks.");
+        throw new Error(
+          "Missing required parameters: budget, people, or venueBlocks.",
+        );
       }
 
       systemPrompt = `You are an expert date planner for Harare, Zimbabwe.
@@ -140,13 +155,68 @@ Respond ONLY with valid JSON exactly matching this structure:
     }
   ]
 }`;
+    } else if (action === "conciergeChat") {
+      const { message, preferences, locationHint, timeContext, venueContext } =
+        body;
+      if (!message) {
+        throw new Error("Missing required parameter: message.");
+      }
+
+      systemPrompt = `You are an expert conversational dining concierge for Harare, Zimbabwe.
+You turn natural-language requests into a short response plus 2-3 structured plan options.
+
+User request:
+${message}
+
+Saved preferences:
+${JSON.stringify(preferences ?? {}, null, 2)}
+
+Current area hint:
+${locationHint || "Unknown"}
+
+Time context:
+${timeContext || "Unknown"}
+
+Relevant venue context:
+${venueContext || "No venue context available."}
+
+Rules:
+- Ground the suggestions in Harare and the user context.
+- Keep options realistic for the stated spend and group size.
+- Prefer clear parameters the app can use to generate a route.
+- "vibe" must be short and uppercase-friendly.
+- "location" should be a suburb or area, not a full sentence.
+- "cuisine" can be empty if not important.
+- Return exactly 2 or 3 options.
+
+Respond ONLY with valid JSON exactly matching this structure:
+{
+  "reply": "String",
+  "follow_up": ["String", "String"],
+  "options": [
+    {
+      "title": "String",
+      "summary": "String",
+      "budget": Number,
+      "vibe": "String",
+      "location": "String",
+      "cuisine": "String",
+      "people": Number,
+      "stops": Number,
+      "transport": "String",
+      "reason": "String"
+    }
+  ]
+}`;
     } else {
       // Legacy fallback: original budget/heads/vibe interface
       const { budget, heads, vibe } = body;
       if (!budget || !heads || !vibe) {
-        throw new Error("Missing required parameters. Provide a valid 'action' or 'budget, heads, vibe'.");
+        throw new Error(
+          "Missing required parameters. Provide a valid 'action' or 'budget, heads, vibe'.",
+        );
       }
-      systemPrompt = `You are an expert event curator for Harare, Zimbabwe. 
+      systemPrompt = `You are an expert event curator for Harare, Zimbabwe.
 Please create a curated itinerary/plan.
 Parameters:
 - Budget: ${budget}
@@ -157,23 +227,18 @@ Respond ONLY with valid JSON structure representing the plan.`;
     }
 
     // Call DeepSeek API
-    const response = await fetch(
-      "https://api.deepseek.com/chat/completions",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${DEEPSEEK_API_KEY}`,
-        },
-        body: JSON.stringify({
-          model: "deepseek-chat",
-          messages: [
-            { role: "system", content: systemPrompt }
-          ],
-          response_format: { type: "json_object" }
-        })
-      }
-    );
+    const response = await fetch("https://api.deepseek.com/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${DEEPSEEK_API_KEY}`,
+      },
+      body: JSON.stringify({
+        model: "deepseek-chat",
+        messages: [{ role: "system", content: systemPrompt }],
+        response_format: { type: "json_object" },
+      }),
+    });
 
     if (!response.ok) {
       const errorData = await response.text();
@@ -194,13 +259,13 @@ Respond ONLY with valid JSON structure representing the plan.`;
 
     // Wrap in { data: ... } envelope because the frontend reads data?.data
     return new Response(JSON.stringify({ data: resultJson }), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
       status: 200,
     });
   } catch (error: any) {
     console.error("Function error:", error.message);
     return new Response(JSON.stringify({ error: error.message }), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
       status: 400,
     });
   }

@@ -1,4 +1,5 @@
-import { supabase } from './supabase';
+import { supabase } from "./supabase";
+import { XP_REWARDS, awardXpEvent, refreshUserBadges } from "./gamification";
 
 export interface UserReview {
   id: string;
@@ -15,10 +16,10 @@ export interface UserReview {
 /** Fetch the 20 most recent reviews for a restaurant */
 export async function getReviews(restaurantId: string): Promise<UserReview[]> {
   const { data, error } = await supabase
-    .from('user_reviews')
-    .select('*')
-    .eq('restaurant_id', restaurantId)
-    .order('created_at', { ascending: false })
+    .from("user_reviews")
+    .select("*")
+    .eq("restaurant_id", restaurantId)
+    .order("created_at", { ascending: false })
     .limit(20);
 
   if (error || !data) return [];
@@ -26,15 +27,19 @@ export async function getReviews(restaurantId: string): Promise<UserReview[]> {
 }
 
 /** Return the current user's review for a restaurant, or null */
-export async function getMyReview(restaurantId: string): Promise<UserReview | null> {
-  const { data: { user } } = await supabase.auth.getUser();
+export async function getMyReview(
+  restaurantId: string,
+): Promise<UserReview | null> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   if (!user) return null;
 
   const { data, error } = await supabase
-    .from('user_reviews')
-    .select('*')
-    .eq('restaurant_id', restaurantId)
-    .eq('user_id', user.id)
+    .from("user_reviews")
+    .select("*")
+    .eq("restaurant_id", restaurantId)
+    .eq("user_id", user.id)
     .maybeSingle();
 
   if (error || !data) return null;
@@ -47,8 +52,10 @@ export async function submitReview(
   rating: number,
   body: string,
 ): Promise<UserReview> {
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Must be signed in to leave a review.');
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new Error("Must be signed in to leave a review.");
 
   const payload = {
     restaurant_id: restaurantId,
@@ -58,30 +65,44 @@ export async function submitReview(
   };
 
   const { data, error } = await (supabase as any)
-    .from('user_reviews')
-    .upsert(payload, { onConflict: 'restaurant_id,user_id' })
+    .from("user_reviews")
+    .upsert(payload, { onConflict: "restaurant_id,user_id" })
     .select()
     .single();
 
-  if (error || !data) throw new Error(error?.message ?? 'Failed to submit review.');
+  if (error || !data)
+    throw new Error(error?.message ?? "Failed to submit review.");
+
+  try {
+    await awardXpEvent({
+      eventType: "review",
+      sourceKey: `review:${restaurantId}`,
+      points: XP_REWARDS.review,
+      metadata: { restaurantId, rating },
+    });
+    await refreshUserBadges();
+  } catch {}
+
   return data as UserReview;
 }
 
 /** Delete the current user's review for a restaurant */
 export async function deleteMyReview(restaurantId: string): Promise<void> {
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   if (!user) return;
 
   await supabase
-    .from('user_reviews')
+    .from("user_reviews")
     .delete()
-    .eq('restaurant_id', restaurantId)
-    .eq('user_id', user.id);
+    .eq("restaurant_id", restaurantId)
+    .eq("user_id", user.id);
 }
 
 /** Compute an average rating string from a review list */
 export function computeAvgRating(reviews: UserReview[]): string {
-  if (reviews.length === 0) return '–';
+  if (reviews.length === 0) return "–";
   const sum = reviews.reduce((acc, r) => acc + r.rating, 0);
   return (sum / reviews.length).toFixed(1);
 }

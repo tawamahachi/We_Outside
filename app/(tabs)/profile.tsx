@@ -4,19 +4,22 @@ import {
   ScrollView,
   Pressable,
   Platform,
-  ActivityIndicator,
+  RefreshControl,
 } from "react-native";
 import { useRouter } from "expo-router";
 import {
   Settings,
   Zap,
   Brain,
+  Flame,
   LogIn,
   Heart,
   ChevronRight,
   Share2,
   RefreshCw,
   CheckCircle2,
+  Trophy,
+  LogOut,
 } from "lucide-react-native";
 import { useState, useEffect, useCallback } from "react";
 import { Image } from "expo-image";
@@ -34,8 +37,18 @@ import {
   buildShareUrl,
   listMySavedPlans,
   openShareSheet,
+  trackSharedPlan,
   type SavedPlanRecord,
 } from "@/lib/plans";
+import {
+  getGamificationSummary,
+  getMonthlyLeaderboard,
+  type GamificationSummary,
+  type LeaderboardEntry,
+} from "@/lib/gamification";
+import { BrandedRefreshBanner } from "@/components/BrandedRefreshBanner";
+import { ShimmerSkeleton } from "@/components/ShimmerSkeleton";
+import { tapHaptic } from "@/lib/haptics";
 
 const mono = Platform.select({
   ios: "Menlo",
@@ -51,15 +64,25 @@ interface SavedEntry {
 }
 
 export default function ProfileScreen() {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const router = useRouter();
   const { user, authLoading, signInWithGoogle, signOut } = useAuth();
   const [saved, setSaved] = useState<SavedEntry[]>([]);
   const [plans, setPlans] = useState<SavedPlanRecord[]>([]);
   const [plansLoading, setPlansLoading] = useState(false);
+  const [summary, setSummary] = useState<GamificationSummary | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [leaderboardLoading, setLeaderboardLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const loadSaved = useCallback(() => {
-    getSaved().then(setSaved);
+  const loadSaved = useCallback(async () => {
+    try {
+      const rows = await getSaved();
+      setSaved(rows);
+    } catch {
+      setSaved([]);
+    }
   }, []);
 
   const loadPlans = useCallback(async () => {
@@ -79,13 +102,55 @@ export default function ProfileScreen() {
     }
   }, [user]);
 
-  useEffect(() => {
-    loadSaved();
-  }, [loadSaved]);
+  const loadSummary = useCallback(async () => {
+    if (!user) {
+      setSummary(null);
+      return;
+    }
+
+    setSummaryLoading(true);
+    try {
+      const next = await getGamificationSummary();
+      setSummary(next);
+    } catch {
+      setSummary(null);
+    } finally {
+      setSummaryLoading(false);
+    }
+  }, [user]);
+
+  const loadLeaderboard = useCallback(async () => {
+    setLeaderboardLoading(true);
+    try {
+      const rows = await getMonthlyLeaderboard(8);
+      setLeaderboard(rows);
+    } catch {
+      setLeaderboard([]);
+    } finally {
+      setLeaderboardLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
+    loadSaved();
     loadPlans();
-  }, [loadPlans]);
+    loadSummary();
+    loadLeaderboard();
+  }, [loadLeaderboard, loadPlans, loadSaved, loadSummary]);
+
+  const refreshProfile = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        loadSaved(),
+        loadPlans(),
+        loadSummary(),
+        loadLeaderboard(),
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [loadLeaderboard, loadPlans, loadSaved, loadSummary]);
 
   function asRouteParams(input: SavedPlanRecord["input_params"]) {
     return {
@@ -123,8 +188,18 @@ export default function ProfileScreen() {
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
       contentContainerStyle={{ paddingBottom: 120 }}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={refreshProfile}
+          tintColor={colors.textPrimary}
+          colors={[colors.textPrimary]}
+          progressBackgroundColor={colors.background}
+        />
+      }
       showsVerticalScrollIndicator={false}
     >
+      <BrandedRefreshBanner active={refreshing} />
       {/* Header */}
       <View
         style={{
@@ -163,7 +238,10 @@ export default function ProfileScreen() {
           </Text>
         </View>
         <Pressable
-          onPress={() => router.push("/settings")}
+          onPress={() => {
+            tapHaptic().catch(() => {});
+            router.push("/settings");
+          }}
           style={{
             width: 40,
             height: 40,
@@ -186,19 +264,22 @@ export default function ProfileScreen() {
         {/* IDENTITY */}
         <View>
           {authLoading ? (
-            <Card style={{ alignItems: "center", padding: 40 }}>
-              <ActivityIndicator color={colors.textPrimary} />
-              <Text
-                style={{
-                  fontFamily: mono,
-                  fontSize: 10,
-                  color: colors.textSecondary,
-                  marginTop: 16,
-                  letterSpacing: 2,
-                }}
+            <Card style={{ padding: 24 }}>
+              <View
+                style={{ flexDirection: "row", gap: 16, alignItems: "center" }}
               >
-                AUTHENTICATING...
-              </Text>
+                <ShimmerSkeleton width={80} height={80} radius={8} />
+                <View style={{ flex: 1, gap: 10 }}>
+                  <ShimmerSkeleton width="68%" height={18} radius={8} />
+                  <ShimmerSkeleton width="44%" height={12} radius={8} />
+                  <ShimmerSkeleton width={140} height={28} radius={10} />
+                </View>
+              </View>
+              <View style={{ flexDirection: "row", gap: 12, marginTop: 20 }}>
+                <ShimmerSkeleton width="31%" height={52} radius={10} />
+                <ShimmerSkeleton width="31%" height={52} radius={10} />
+                <ShimmerSkeleton width="31%" height={52} radius={10} />
+              </View>
             </Card>
           ) : user ? (
             <Card>
@@ -274,9 +355,56 @@ export default function ProfileScreen() {
                         letterSpacing: 1,
                       }}
                     >
-                      HARARE CONNOISSEUR
+                      {(summary?.title ?? "Harare Connoisseur").toUpperCase()}
                     </Text>
                   </View>
+                </View>
+              </View>
+
+              <View style={{ marginTop: 18 }}>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    marginBottom: 8,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontFamily: mono,
+                      fontSize: 9,
+                      color: colors.textSecondary,
+                      letterSpacing: 2,
+                    }}
+                  >
+                    XP TO NEXT LEVEL
+                  </Text>
+                  <Text
+                    style={{
+                      fontFamily: mono,
+                      fontSize: 9,
+                      color: colors.textSecondary,
+                    }}
+                  >
+                    {summary?.totalXp ?? 0} / {summary?.nextLevelXp ?? 120}
+                  </Text>
+                </View>
+                <View
+                  style={{
+                    height: 10,
+                    borderWidth: 1,
+                    borderColor: colors.textPrimary,
+                    backgroundColor: colors.background,
+                  }}
+                >
+                  <View
+                    style={{
+                      width: `${Math.max(8, Math.round((summary?.progressToNext ?? 0) * 100))}%`,
+                      height: "100%",
+                      backgroundColor: colors.textPrimary,
+                    }}
+                  />
                 </View>
               </View>
 
@@ -299,7 +427,7 @@ export default function ProfileScreen() {
                       color: colors.textPrimary,
                     }}
                   >
-                    LVL 4
+                    LVL {summary?.level ?? 1}
                   </Text>
                   <Text
                     style={{
@@ -310,7 +438,7 @@ export default function ProfileScreen() {
                       marginTop: 4,
                     }}
                   >
-                    RANK
+                    LEVEL
                   </Text>
                 </View>
                 <View
@@ -325,7 +453,7 @@ export default function ProfileScreen() {
                       color: colors.textPrimary,
                     }}
                   >
-                    {plans.length}
+                    {summary?.totalXp ?? 0}
                   </Text>
                   <Text
                     style={{
@@ -336,7 +464,7 @@ export default function ProfileScreen() {
                       marginTop: 4,
                     }}
                   >
-                    PLANS
+                    XP
                   </Text>
                 </View>
                 <View
@@ -351,7 +479,7 @@ export default function ProfileScreen() {
                       color: colors.textPrimary,
                     }}
                   >
-                    {plans.filter((plan) => !!plan.completed_at).length}
+                    {summary?.streakWeeks ?? 0}
                   </Text>
                   <Text
                     style={{
@@ -362,10 +490,40 @@ export default function ProfileScreen() {
                       marginTop: 4,
                     }}
                   >
-                    DONE
+                    STREAK
                   </Text>
                 </View>
               </View>
+
+              <Pressable
+                onPress={() => {
+                  tapHaptic().catch(() => {});
+                  signOut();
+                }}
+                style={{
+                  marginTop: 18,
+                  borderWidth: 1,
+                  borderColor: colors.textPrimary,
+                  paddingVertical: 10,
+                  alignItems: "center",
+                  flexDirection: "row",
+                  justifyContent: "center",
+                  gap: 8,
+                }}
+              >
+                <LogOut size={14} color={colors.textPrimary} />
+                <Text
+                  style={{
+                    fontFamily: mono,
+                    fontSize: 10,
+                    fontWeight: "900",
+                    color: colors.textPrimary,
+                    letterSpacing: 1,
+                  }}
+                >
+                  SIGN OUT
+                </Text>
+              </Pressable>
             </Card>
           ) : (
             <Card style={{ alignItems: "center", padding: 32 }}>
@@ -410,7 +568,10 @@ export default function ProfileScreen() {
                 VIBE PORTFOLIO.
               </Text>
               <Pressable
-                onPress={signInWithGoogle}
+                onPress={() => {
+                  tapHaptic().catch(() => {});
+                  signInWithGoogle();
+                }}
                 style={{
                   backgroundColor: colors.textPrimary,
                   paddingHorizontal: 24,
@@ -436,6 +597,465 @@ export default function ProfileScreen() {
                   [ SIGN IN WITH GOOGLE ]
                 </Text>
               </Pressable>
+            </Card>
+          )}
+        </View>
+
+        <View>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 12,
+              marginBottom: 16,
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: mono,
+                fontSize: 14,
+                fontWeight: "900",
+                color: colors.textPrimary,
+                textTransform: "uppercase",
+                letterSpacing: 2,
+              }}
+            >
+              LOYALTY_
+            </Text>
+            <View
+              style={{ flex: 1, height: 1, backgroundColor: colors.border }}
+            />
+          </View>
+
+          {summaryLoading ? (
+            <Card style={{ gap: 12 }}>
+              <ShimmerSkeleton height={84} radius={12} />
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                <ShimmerSkeleton width="31%" height={58} radius={12} />
+                <ShimmerSkeleton width="31%" height={58} radius={12} />
+                <ShimmerSkeleton width="31%" height={58} radius={12} />
+              </View>
+            </Card>
+          ) : user && summary ? (
+            <Card>
+              <View style={{ flexDirection: "row", gap: 10, flexWrap: "wrap" }}>
+                <View
+                  style={{
+                    flex: 1,
+                    minWidth: "30%",
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    padding: 12,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontFamily: mono,
+                      fontSize: 9,
+                      color: colors.textSecondary,
+                    }}
+                  >
+                    THIS MONTH
+                  </Text>
+                  <Text
+                    style={{
+                      fontFamily: mono,
+                      fontSize: 18,
+                      fontWeight: "900",
+                      color: colors.textPrimary,
+                      marginTop: 6,
+                    }}
+                  >
+                    {summary.monthlyXp} XP
+                  </Text>
+                </View>
+                <View
+                  style={{
+                    flex: 1,
+                    minWidth: "30%",
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    padding: 12,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontFamily: mono,
+                      fontSize: 9,
+                      color: colors.textSecondary,
+                    }}
+                  >
+                    REVIEWS
+                  </Text>
+                  <Text
+                    style={{
+                      fontFamily: mono,
+                      fontSize: 18,
+                      fontWeight: "900",
+                      color: colors.textPrimary,
+                      marginTop: 6,
+                    }}
+                  >
+                    {summary.counts.reviews}
+                  </Text>
+                </View>
+                <View
+                  style={{
+                    flex: 1,
+                    minWidth: "30%",
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    padding: 12,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontFamily: mono,
+                      fontSize: 9,
+                      color: colors.textSecondary,
+                    }}
+                  >
+                    VISITS
+                  </Text>
+                  <Text
+                    style={{
+                      fontFamily: mono,
+                      fontSize: 18,
+                      fontWeight: "900",
+                      color: colors.textPrimary,
+                      marginTop: 6,
+                    }}
+                  >
+                    {summary.counts.visits}
+                  </Text>
+                </View>
+                <View
+                  style={{
+                    flex: 1,
+                    minWidth: "30%",
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    padding: 12,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontFamily: mono,
+                      fontSize: 9,
+                      color: colors.textSecondary,
+                    }}
+                  >
+                    SAVED
+                  </Text>
+                  <Text
+                    style={{
+                      fontFamily: mono,
+                      fontSize: 18,
+                      fontWeight: "900",
+                      color: colors.textPrimary,
+                      marginTop: 6,
+                    }}
+                  >
+                    {summary.counts.savedSpots}
+                  </Text>
+                </View>
+                <View
+                  style={{
+                    flex: 1,
+                    minWidth: "30%",
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    padding: 12,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontFamily: mono,
+                      fontSize: 9,
+                      color: colors.textSecondary,
+                    }}
+                  >
+                    SHARES
+                  </Text>
+                  <Text
+                    style={{
+                      fontFamily: mono,
+                      fontSize: 18,
+                      fontWeight: "900",
+                      color: colors.textPrimary,
+                      marginTop: 6,
+                    }}
+                  >
+                    {summary.counts.sharedPlans}
+                  </Text>
+                </View>
+                <View
+                  style={{
+                    flex: 1,
+                    minWidth: "30%",
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    padding: 12,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontFamily: mono,
+                      fontSize: 9,
+                      color: colors.textSecondary,
+                    }}
+                  >
+                    COMPLETED
+                  </Text>
+                  <Text
+                    style={{
+                      fontFamily: mono,
+                      fontSize: 18,
+                      fontWeight: "900",
+                      color: colors.textPrimary,
+                      marginTop: 6,
+                    }}
+                  >
+                    {plans.filter((plan) => !!plan.completed_at).length}
+                  </Text>
+                </View>
+              </View>
+            </Card>
+          ) : (
+            <Card style={{ alignItems: "center", padding: 24 }}>
+              <Text
+                style={{
+                  fontFamily: mono,
+                  fontSize: 11,
+                  color: colors.textSecondary,
+                  textAlign: "center",
+                  lineHeight: 18,
+                }}
+              >
+                Sign in to turn your reviews, visits, saves, and shared plans
+                into XP and streaks.
+              </Text>
+            </Card>
+          )}
+        </View>
+
+        <View>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 12,
+              marginBottom: 16,
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: mono,
+                fontSize: 14,
+                fontWeight: "900",
+                color: colors.textPrimary,
+                textTransform: "uppercase",
+                letterSpacing: 2,
+              }}
+            >
+              BADGES_
+            </Text>
+            <View
+              style={{ flex: 1, height: 1, backgroundColor: colors.border }}
+            />
+          </View>
+
+          {summaryLoading ? (
+            <Card style={{ gap: 10 }}>
+              <ShimmerSkeleton height={58} radius={12} />
+              <ShimmerSkeleton height={58} radius={12} />
+            </Card>
+          ) : summary?.badges?.length ? (
+            <View style={{ gap: 12 }}>
+              {summary.badges.map((badge) => (
+                <Card key={badge.id} style={{ padding: 14 }}>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 12,
+                    }}
+                  >
+                    <View
+                      style={{
+                        width: 42,
+                        height: 42,
+                        borderWidth: 1,
+                        borderColor: colors.textPrimary,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        backgroundColor: colors.textPrimary,
+                      }}
+                    >
+                      <Trophy size={16} color={colors.background} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={{
+                          fontFamily: mono,
+                          fontSize: 12,
+                          fontWeight: "900",
+                          color: colors.textPrimary,
+                          textTransform: "uppercase",
+                        }}
+                      >
+                        {badge.badge_name}
+                      </Text>
+                      <Text
+                        style={{
+                          fontFamily: mono,
+                          fontSize: 10,
+                          lineHeight: 17,
+                          color: colors.textSecondary,
+                          marginTop: 4,
+                        }}
+                      >
+                        {badge.description}
+                      </Text>
+                    </View>
+                  </View>
+                </Card>
+              ))}
+            </View>
+          ) : (
+            <Card style={{ alignItems: "center", padding: 24 }}>
+              <Text
+                style={{
+                  fontFamily: mono,
+                  fontSize: 11,
+                  color: colors.textSecondary,
+                  textAlign: "center",
+                  lineHeight: 18,
+                }}
+              >
+                Your first badges unlock after reviews, visits, and a few
+                completed routes.
+              </Text>
+            </Card>
+          )}
+        </View>
+
+        <View>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 12,
+              marginBottom: 16,
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: mono,
+                fontSize: 14,
+                fontWeight: "900",
+                color: colors.textPrimary,
+                textTransform: "uppercase",
+                letterSpacing: 2,
+              }}
+            >
+              LEADERBOARD_
+            </Text>
+            <View
+              style={{ flex: 1, height: 1, backgroundColor: colors.border }}
+            />
+          </View>
+
+          {leaderboardLoading ? (
+            <Card style={{ gap: 10 }}>
+              <ShimmerSkeleton height={52} radius={12} />
+              <ShimmerSkeleton height={52} radius={12} />
+              <ShimmerSkeleton height={52} radius={12} />
+            </Card>
+          ) : leaderboard.length === 0 ? (
+            <Card style={{ alignItems: "center", padding: 24 }}>
+              <Text
+                style={{
+                  fontFamily: mono,
+                  fontSize: 11,
+                  color: colors.textSecondary,
+                  textAlign: "center",
+                  lineHeight: 18,
+                }}
+              >
+                No monthly leaderboard entries yet. Apply the latest migration
+                if this should already be live.
+              </Text>
+            </Card>
+          ) : (
+            <Card style={{ padding: 0 }}>
+              {leaderboard.map((entry, index) => (
+                <View
+                  key={entry.user_id}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 12,
+                    paddingHorizontal: 16,
+                    paddingVertical: 14,
+                    borderBottomWidth: index === leaderboard.length - 1 ? 0 : 1,
+                    borderBottomColor: colors.border,
+                    backgroundColor:
+                      user?.id === entry.user_id
+                        ? colors.surface
+                        : colors.background,
+                  }}
+                >
+                  <View
+                    style={{
+                      width: 30,
+                      height: 30,
+                      borderWidth: 1,
+                      borderColor: colors.textPrimary,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontFamily: mono,
+                        fontSize: 10,
+                        fontWeight: "900",
+                        color: colors.textPrimary,
+                      }}
+                    >
+                      #{entry.rank}
+                    </Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text
+                      style={{
+                        fontFamily: mono,
+                        fontSize: 11,
+                        fontWeight: "900",
+                        color: colors.textPrimary,
+                        textTransform: "uppercase",
+                      }}
+                    >
+                      {entry.full_name}
+                    </Text>
+                    <Text
+                      style={{
+                        fontFamily: mono,
+                        fontSize: 9,
+                        color: colors.textSecondary,
+                        marginTop: 4,
+                      }}
+                    >
+                      {entry.xp} XP · {entry.visits} visits · {entry.badges}{" "}
+                      badges
+                    </Text>
+                  </View>
+                  {entry.rank === 1 ? (
+                    <Flame size={16} color={colors.textPrimary} />
+                  ) : null}
+                </View>
+              ))}
             </Card>
           )}
         </View>
@@ -763,19 +1383,10 @@ export default function ProfileScreen() {
               </Text>
             </Card>
           ) : plansLoading ? (
-            <Card style={{ alignItems: "center", padding: 32 }}>
-              <ActivityIndicator color={colors.textPrimary} />
-              <Text
-                style={{
-                  fontFamily: mono,
-                  fontSize: 10,
-                  color: colors.textSecondary,
-                  marginTop: 12,
-                  letterSpacing: 2,
-                }}
-              >
-                LOADING PLANS...
-              </Text>
+            <Card style={{ gap: 12 }}>
+              <ShimmerSkeleton height={74} radius={12} />
+              <ShimmerSkeleton height={74} radius={12} />
+              <ShimmerSkeleton height={74} radius={12} />
             </Card>
           ) : plans.length === 0 ? (
             <Card style={{ alignItems: "center", padding: 32 }}>
@@ -884,9 +1495,10 @@ export default function ProfileScreen() {
 
                   <View style={{ flexDirection: "row", gap: 8, marginTop: 16 }}>
                     <Pressable
-                      onPress={() =>
-                        router.push(`/shared-plan/${plan.share_token}` as any)
-                      }
+                      onPress={() => {
+                        tapHaptic().catch(() => {});
+                        router.push(`/shared-plan/${plan.share_token}` as any);
+                      }}
                       style={{
                         flex: 1,
                         borderWidth: 1,
@@ -908,12 +1520,13 @@ export default function ProfileScreen() {
                       </Text>
                     </Pressable>
                     <Pressable
-                      onPress={() =>
+                      onPress={() => {
+                        tapHaptic().catch(() => {});
                         router.push({
                           pathname: "/plan",
                           params: asRouteParams(plan.input_params),
-                        })
-                      }
+                        });
+                      }}
                       style={{
                         flex: 1,
                         borderWidth: 1,
@@ -944,12 +1557,19 @@ export default function ProfileScreen() {
                       </View>
                     </Pressable>
                     <Pressable
-                      onPress={() =>
-                        openShareSheet(
+                      onPress={async () => {
+                        tapHaptic().catch(() => {});
+                        await openShareSheet(
                           plan.title,
                           buildShareUrl(`/shared-plan/${plan.share_token}`),
-                        )
-                      }
+                        );
+                        if (user?.id === plan.user_id) {
+                          await trackSharedPlan(
+                            plan.id,
+                            plan.share_token,
+                          ).catch(() => {});
+                        }
+                      }}
                       style={{
                         flex: 1,
                         borderWidth: 1,

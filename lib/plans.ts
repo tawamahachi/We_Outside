@@ -1,10 +1,11 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Linking from 'expo-linking';
-import { Platform, Share } from 'react-native';
-import type { AIPlan } from './ai-planner';
-import { supabase } from './supabase';
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as Linking from "expo-linking";
+import { Platform, Share } from "react-native";
+import type { AIPlan } from "./ai-planner";
+import { XP_REWARDS, awardXpEvent, refreshUserBadges } from "./gamification";
+import { supabase } from "./supabase";
 
-const POLL_VOTER_TOKEN_KEY = '@we_outside_poll_voter_token_v1';
+const POLL_VOTER_TOKEN_KEY = "@we_outside_poll_voter_token_v1";
 
 export interface SavedPlanInput {
   budget: number;
@@ -58,8 +59,8 @@ export interface PlanPollVote {
 }
 
 function normalizeSharePath(path: string): string {
-  if (!path) return '/';
-  return path.startsWith('/') ? path : `/${path}`;
+  if (!path) return "/";
+  return path.startsWith("/") ? path : `/${path}`;
 }
 
 function randomToken(prefix: string): string {
@@ -67,29 +68,41 @@ function randomToken(prefix: string): string {
 }
 
 async function getCurrentUserId(): Promise<string> {
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   if (!user) {
-    throw new Error('Sign in to use this feature.');
+    throw new Error("Sign in to use this feature.");
   }
   return user.id;
 }
 
 export function buildShareUrl(path: string): string {
   const cleanPath = normalizeSharePath(path);
-  const configuredBase = process.env.EXPO_PUBLIC_SHARE_BASE_URL?.replace(/\/+$/, '');
+  const configuredBase = process.env.EXPO_PUBLIC_SHARE_BASE_URL?.replace(
+    /\/+$/,
+    "",
+  );
 
   if (configuredBase) {
     return `${configuredBase}${cleanPath}`;
   }
 
-  if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.origin) {
+  if (
+    Platform.OS === "web" &&
+    typeof window !== "undefined" &&
+    window.location?.origin
+  ) {
     return `${window.location.origin}${cleanPath}`;
   }
 
   return Linking.createURL(cleanPath);
 }
 
-export async function openShareSheet(title: string, url: string): Promise<void> {
+export async function openShareSheet(
+  title: string,
+  url: string,
+): Promise<void> {
   await Share.share({
     title,
     message: `${title}\n${url}`,
@@ -97,7 +110,10 @@ export async function openShareSheet(title: string, url: string): Promise<void> 
   });
 }
 
-export async function saveGeneratedPlan(plan: AIPlan, input: SavedPlanInput): Promise<SavedPlanRecord> {
+export async function saveGeneratedPlan(
+  plan: AIPlan,
+  input: SavedPlanInput,
+): Promise<SavedPlanRecord> {
   const userId = await getCurrentUserId();
 
   const payload = {
@@ -116,13 +132,13 @@ export async function saveGeneratedPlan(plan: AIPlan, input: SavedPlanInput): Pr
   };
 
   const { data, error } = await (supabase as any)
-    .from('saved_plans')
+    .from("saved_plans")
     .insert(payload)
-    .select('*')
+    .select("*")
     .single();
 
   if (error || !data) {
-    throw new Error(error?.message ?? 'Failed to save plan.');
+    throw new Error(error?.message ?? "Failed to save plan.");
   }
 
   return data as SavedPlanRecord;
@@ -131,47 +147,53 @@ export async function saveGeneratedPlan(plan: AIPlan, input: SavedPlanInput): Pr
 export async function listMySavedPlans(): Promise<SavedPlanRecord[]> {
   const userId = await getCurrentUserId();
   const { data, error } = await (supabase as any)
-    .from('saved_plans')
-    .select('*')
-    .eq('user_id', userId)
-    .order('created_at', { ascending: false });
+    .from("saved_plans")
+    .select("*")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false });
 
   if (error || !data) {
-    throw new Error(error?.message ?? 'Failed to load your plans.');
+    throw new Error(error?.message ?? "Failed to load your plans.");
   }
 
   return data as SavedPlanRecord[];
 }
 
-export async function getSharedPlan(shareToken: string): Promise<SavedPlanRecord | null> {
-  const { data, error } = await (supabase as any).rpc('get_shared_plan', {
+export async function getSharedPlan(
+  shareToken: string,
+): Promise<SavedPlanRecord | null> {
+  const { data, error } = await (supabase as any).rpc("get_shared_plan", {
     share_token_input: shareToken,
   });
 
   if (error) {
-    throw new Error(error.message ?? 'Failed to load shared plan.');
+    throw new Error(error.message ?? "Failed to load shared plan.");
   }
 
   const row = Array.isArray(data) ? data[0] : data;
   return (row as SavedPlanRecord | null) ?? null;
 }
 
-async function insertVisitRowsForPlan(plan: SavedPlanRecord): Promise<void> {
+async function insertVisitRowsForPlan(
+  plan: SavedPlanRecord,
+): Promise<string[]> {
   const userId = await getCurrentUserId();
-  const venueNames = Array.from(new Set(
-    (plan.plan_data?.itinerary ?? [])
-      .map((stop) => stop.location.split('·')[0]?.trim())
-      .filter(Boolean)
-  ));
+  const venueNames = Array.from(
+    new Set(
+      (plan.plan_data?.itinerary ?? [])
+        .map((stop) => stop.location.split("·")[0]?.trim())
+        .filter(Boolean),
+    ),
+  );
 
-  if (venueNames.length === 0) return;
+  if (venueNames.length === 0) return [];
 
   const { data: restaurants } = await (supabase as any)
-    .from('restaurants')
-    .select('id, name')
-    .in('name', venueNames);
+    .from("restaurants")
+    .select("id, name")
+    .in("name", venueNames);
 
-  if (!restaurants?.length) return;
+  if (!restaurants?.length) return [];
 
   const payload = restaurants.map((restaurant: { id: string }) => ({
     user_id: userId,
@@ -179,63 +201,91 @@ async function insertVisitRowsForPlan(plan: SavedPlanRecord): Promise<void> {
     visit_date: new Date().toISOString(),
   }));
 
-  await (supabase as any).from('user_visits').insert(payload);
+  await (supabase as any).from("user_visits").insert(payload);
+  return restaurants.map((restaurant: { id: string }) => restaurant.id);
 }
 
-export async function setPlanCompleted(plan: SavedPlanRecord, completed: boolean): Promise<SavedPlanRecord> {
+export async function setPlanCompleted(
+  plan: SavedPlanRecord,
+  completed: boolean,
+): Promise<SavedPlanRecord> {
   const userId = await getCurrentUserId();
   const completedAt = completed ? new Date().toISOString() : null;
 
   const { data, error } = await (supabase as any)
-    .from('saved_plans')
+    .from("saved_plans")
     .update({ completed_at: completedAt })
-    .eq('id', plan.id)
-    .eq('user_id', userId)
-    .select('*')
+    .eq("id", plan.id)
+    .eq("user_id", userId)
+    .select("*")
     .single();
 
   if (error || !data) {
-    throw new Error(error?.message ?? 'Failed to update plan status.');
+    throw new Error(error?.message ?? "Failed to update plan status.");
   }
 
   if (completed && !plan.completed_at) {
-    await insertVisitRowsForPlan(plan).catch(() => {});
+    const restaurantIds = await insertVisitRowsForPlan(plan).catch(() => []);
+    for (const restaurantId of restaurantIds) {
+      await awardXpEvent({
+        eventType: "visit",
+        sourceKey: `visit:${plan.id}:${restaurantId}`,
+        points: XP_REWARDS.visit,
+        metadata: { planId: plan.id, restaurantId },
+      }).catch(() => {});
+    }
+    await refreshUserBadges().catch(() => {});
   }
 
   return data as SavedPlanRecord;
 }
 
+export async function trackSharedPlan(
+  planId: string,
+  shareToken?: string,
+): Promise<void> {
+  await awardXpEvent({
+    eventType: "shared_plan",
+    sourceKey: `shared_plan:${planId}`,
+    points: XP_REWARDS.shared_plan,
+    metadata: { planId, shareToken: shareToken ?? null },
+  }).catch(() => {});
+  await refreshUserBadges().catch(() => {});
+}
+
 export async function createPlanPoll(
   options: AIPlan[],
-  meta: { title: string; question?: string }
+  meta: { title: string; question?: string },
 ): Promise<PlanPollRecord> {
   const creatorId = await getCurrentUserId();
 
   const { data, error } = await (supabase as any)
-    .from('plan_polls')
+    .from("plan_polls")
     .insert({
       creator_id: creatorId,
       title: meta.title,
-      question: meta.question ?? 'Which move are we doing?',
+      question: meta.question ?? "Which move are we doing?",
       options,
     })
-    .select('*')
+    .select("*")
     .single();
 
   if (error || !data) {
-    throw new Error(error?.message ?? 'Failed to create group poll.');
+    throw new Error(error?.message ?? "Failed to create group poll.");
   }
 
   return data as PlanPollRecord;
 }
 
-export async function getSharedPoll(shareToken: string): Promise<PlanPollRecord | null> {
-  const { data, error } = await (supabase as any).rpc('get_shared_poll', {
+export async function getSharedPoll(
+  shareToken: string,
+): Promise<PlanPollRecord | null> {
+  const { data, error } = await (supabase as any).rpc("get_shared_poll", {
     share_token_input: shareToken,
   });
 
   if (error) {
-    throw new Error(error.message ?? 'Failed to load poll.');
+    throw new Error(error.message ?? "Failed to load poll.");
   }
 
   const row = Array.isArray(data) ? data[0] : data;
@@ -244,13 +294,13 @@ export async function getSharedPoll(shareToken: string): Promise<PlanPollRecord 
 
 export async function listPollVotes(pollId: string): Promise<PlanPollVote[]> {
   const { data, error } = await (supabase as any)
-    .from('plan_poll_votes')
-    .select('*')
-    .eq('poll_id', pollId)
-    .order('created_at', { ascending: true });
+    .from("plan_poll_votes")
+    .select("*")
+    .eq("poll_id", pollId)
+    .order("created_at", { ascending: true });
 
   if (error || !data) {
-    throw new Error(error?.message ?? 'Failed to load poll votes.');
+    throw new Error(error?.message ?? "Failed to load poll votes.");
   }
 
   return data as PlanPollVote[];
@@ -260,7 +310,7 @@ export async function getPollVoterToken(): Promise<string> {
   const existing = await AsyncStorage.getItem(POLL_VOTER_TOKEN_KEY);
   if (existing) return existing;
 
-  const next = randomToken('voter');
+  const next = randomToken("voter");
   await AsyncStorage.setItem(POLL_VOTER_TOKEN_KEY, next);
   return next;
 }
@@ -279,13 +329,13 @@ export async function castPollVote(params: {
   };
 
   const { data, error } = await (supabase as any)
-    .from('plan_poll_votes')
-    .upsert(payload, { onConflict: 'poll_id,voter_token' })
-    .select('*')
+    .from("plan_poll_votes")
+    .upsert(payload, { onConflict: "poll_id,voter_token" })
+    .select("*")
     .single();
 
   if (error || !data) {
-    throw new Error(error?.message ?? 'Failed to cast vote.');
+    throw new Error(error?.message ?? "Failed to cast vote.");
   }
 
   return data as PlanPollVote;

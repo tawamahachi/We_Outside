@@ -1,23 +1,36 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, ScrollView, Text, View } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ArrowLeft, Check, Copy, RefreshCw, Share2 } from 'lucide-react-native';
-import { useTheme } from '@/context/ThemeContext';
-import { useAuth } from '@/context/AuthContext';
-import { copyText } from '@/lib/clipboard';
-import { buildShareUrl, getSharedPlan, openShareSheet, setPlanCompleted, type SavedPlanRecord } from '@/lib/plans';
+import { useEffect, useMemo, useState } from "react";
+import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { ArrowLeft, Copy, RefreshCw, Share2 } from "lucide-react-native";
+import { useTheme } from "@/context/ThemeContext";
+import { useAuth } from "@/context/AuthContext";
+import { ShimmerSkeleton } from "@/components/ShimmerSkeleton";
+import { copyText } from "@/lib/clipboard";
+import {
+  buildShareUrl,
+  getSharedPlan,
+  openShareSheet,
+  setPlanCompleted,
+  trackSharedPlan,
+  type SavedPlanRecord,
+} from "@/lib/plans";
+import { tapHaptic } from "@/lib/haptics";
 
-const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
+const mono = Platform.select({
+  ios: "Menlo",
+  android: "monospace",
+  default: "monospace",
+});
 
-function asRouteParams(input: SavedPlanRecord['input_params']) {
+function asRouteParams(input: SavedPlanRecord["input_params"]) {
   return {
     budget: String(input.budget ?? 0),
-    vibe: input.vibe ?? '',
-    location: input.location ?? '',
-    transport: input.transport ?? '',
+    vibe: input.vibe ?? "",
+    location: input.location ?? "",
+    transport: input.transport ?? "",
     people: String(input.people ?? 2),
     stops: String(input.stops ?? 2),
-    cuisine: input.cuisine ?? '',
+    cuisine: input.cuisine ?? "",
   };
 }
 
@@ -28,7 +41,7 @@ export default function SharedPlanScreen() {
   const { token } = useLocalSearchParams<{ token: string }>();
   const [plan, setPlan] = useState<SavedPlanRecord | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
   const [updating, setUpdating] = useState(false);
 
   useEffect(() => {
@@ -37,45 +50,53 @@ export default function SharedPlanScreen() {
     async function load() {
       if (!token) return;
       setLoading(true);
-      setError('');
+      setError("");
       try {
         const next = await getSharedPlan(token);
         if (mounted) setPlan(next);
       } catch (err: any) {
-        if (mounted) setError(err?.message ?? 'Failed to load shared plan.');
+        if (mounted) setError(err?.message ?? "Failed to load shared plan.");
       } finally {
         if (mounted) setLoading(false);
       }
     }
 
     load();
-    return () => { mounted = false; };
+    return () => {
+      mounted = false;
+    };
   }, [token]);
 
   const shareUrl = useMemo(
-    () => (plan ? buildShareUrl(`/shared-plan/${plan.share_token}`) : ''),
-    [plan]
+    () => (plan ? buildShareUrl(`/shared-plan/${plan.share_token}`) : ""),
+    [plan],
   );
   const isOwner = !!plan && user?.id === plan.user_id;
 
   async function handleShare() {
     if (!plan) return;
+    tapHaptic().catch(() => {});
     await openShareSheet(plan.title, shareUrl);
+    if (isOwner) {
+      await trackSharedPlan(plan.id, plan.share_token).catch(() => {});
+    }
   }
 
   async function handleCopy() {
     if (!shareUrl) return;
+    tapHaptic().catch(() => {});
     await copyText(shareUrl);
   }
 
   async function handleToggleComplete() {
     if (!plan || !isOwner) return;
+    tapHaptic().catch(() => {});
     setUpdating(true);
     try {
       const next = await setPlanCompleted(plan, !plan.completed_at);
       setPlan(next);
     } catch (err: any) {
-      setError(err?.message ?? 'Failed to update completion.');
+      setError(err?.message ?? "Failed to update completion.");
     } finally {
       setUpdating(false);
     }
@@ -83,30 +104,95 @@ export default function SharedPlanScreen() {
 
   if (loading) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' }}>
-        <ActivityIndicator size="large" color={colors.textPrimary} />
-        <Text style={{ fontFamily: mono, fontSize: 11, color: colors.textSecondary, marginTop: 12, letterSpacing: 2 }}>
-          LOADING SHARED PLAN...
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: colors.background,
+          paddingHorizontal: 20,
+          paddingTop: 72,
+        }}
+      >
+        <Text
+          style={{
+            fontFamily: mono,
+            fontSize: 18,
+            fontWeight: "900",
+            color: colors.textPrimary,
+            letterSpacing: 3,
+            textTransform: "uppercase",
+          }}
+        >
+          Loading shared plan
         </Text>
+        <View style={{ marginTop: 20, gap: 14 }}>
+          <ShimmerSkeleton height={92} radius={16} />
+          <ShimmerSkeleton height={160} radius={18} />
+          <ShimmerSkeleton height={160} radius={18} />
+        </View>
       </View>
     );
   }
 
   if (!plan) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-        <View style={{ borderWidth: 1, borderColor: colors.textPrimary, padding: 24, width: '100%' }}>
-          <Text style={{ fontFamily: mono, fontSize: 18, fontWeight: '900', color: colors.textPrimary, textTransform: 'uppercase' }}>
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: colors.background,
+          alignItems: "center",
+          justifyContent: "center",
+          padding: 24,
+        }}
+      >
+        <View
+          style={{
+            borderWidth: 1,
+            borderColor: colors.textPrimary,
+            padding: 24,
+            width: "100%",
+          }}
+        >
+          <Text
+            style={{
+              fontFamily: mono,
+              fontSize: 18,
+              fontWeight: "900",
+              color: colors.textPrimary,
+              textTransform: "uppercase",
+            }}
+          >
             LINK NOT FOUND
           </Text>
-          <Text style={{ fontFamily: mono, fontSize: 11, color: colors.textSecondary, marginTop: 10 }}>
-            {error || 'This shared plan is unavailable.'}
+          <Text
+            style={{
+              fontFamily: mono,
+              fontSize: 11,
+              color: colors.textSecondary,
+              marginTop: 10,
+            }}
+          >
+            {error || "This shared plan is unavailable."}
           </Text>
           <Pressable
             onPress={() => router.back()}
-            style={{ marginTop: 16, borderWidth: 1, borderColor: colors.textPrimary, backgroundColor: colors.textPrimary, paddingVertical: 12, alignItems: 'center' }}
+            style={{
+              marginTop: 16,
+              borderWidth: 1,
+              borderColor: colors.textPrimary,
+              backgroundColor: colors.textPrimary,
+              paddingVertical: 12,
+              alignItems: "center",
+            }}
           >
-            <Text style={{ fontFamily: mono, fontSize: 11, fontWeight: '900', color: colors.background, letterSpacing: 2 }}>
+            <Text
+              style={{
+                fontFamily: mono,
+                fontSize: 11,
+                fontWeight: "900",
+                color: colors.background,
+                letterSpacing: 2,
+              }}
+            >
               GO BACK
             </Text>
           </Pressable>
@@ -117,54 +203,198 @@ export default function SharedPlanScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <ScrollView contentContainerStyle={{ paddingBottom: isOwner ? 180 : 120 }}>
-        <View style={{ paddingHorizontal: 16, paddingTop: 56, paddingBottom: 18 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Pressable onPress={() => router.back()} style={{ borderWidth: 1, borderColor: colors.textPrimary, padding: 8 }}>
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: isOwner ? 180 : 120 }}
+      >
+        <View
+          style={{ paddingHorizontal: 16, paddingTop: 56, paddingBottom: 18 }}
+        >
+          <View
+            style={{
+              flexDirection: "row",
+              justifyContent: "space-between",
+              alignItems: "center",
+            }}
+          >
+            <Pressable
+              onPress={() => {
+                tapHaptic().catch(() => {});
+                router.back();
+              }}
+              style={{
+                borderWidth: 1,
+                borderColor: colors.textPrimary,
+                padding: 8,
+              }}
+            >
               <ArrowLeft size={18} color={colors.textPrimary} />
             </Pressable>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Pressable onPress={handleCopy} style={{ borderWidth: 1, borderColor: colors.textPrimary, padding: 8 }}>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <Pressable
+                onPress={handleCopy}
+                style={{
+                  borderWidth: 1,
+                  borderColor: colors.textPrimary,
+                  padding: 8,
+                }}
+              >
                 <Copy size={16} color={colors.textPrimary} />
               </Pressable>
-              <Pressable onPress={handleShare} style={{ borderWidth: 1, borderColor: colors.textPrimary, padding: 8, backgroundColor: colors.textPrimary }}>
+              <Pressable
+                onPress={handleShare}
+                style={{
+                  borderWidth: 1,
+                  borderColor: colors.textPrimary,
+                  padding: 8,
+                  backgroundColor: colors.textPrimary,
+                }}
+              >
                 <Share2 size={16} color={colors.background} />
               </Pressable>
             </View>
           </View>
 
-          <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, marginTop: 18, letterSpacing: 3 }}>
+          <Text
+            style={{
+              fontFamily: mono,
+              fontSize: 10,
+              color: colors.textSecondary,
+              marginTop: 18,
+              letterSpacing: 3,
+            }}
+          >
             // SHARED ITINERARY
           </Text>
-          <Text style={{ fontFamily: mono, fontSize: 24, fontWeight: '900', color: colors.textPrimary, marginTop: 8, textTransform: 'uppercase' }}>
+          <Text
+            style={{
+              fontFamily: mono,
+              fontSize: 24,
+              fontWeight: "900",
+              color: colors.textPrimary,
+              marginTop: 8,
+              textTransform: "uppercase",
+            }}
+          >
             {plan.title}
           </Text>
-          <Text style={{ fontFamily: mono, fontSize: 11, color: colors.textSecondary, marginTop: 8, lineHeight: 18 }}>
+          <Text
+            style={{
+              fontFamily: mono,
+              fontSize: 11,
+              color: colors.textSecondary,
+              marginTop: 8,
+              lineHeight: 18,
+            }}
+          >
             {plan.plan_data.tagline}
           </Text>
 
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 16 }}>
-            <View style={{ borderWidth: 1, borderColor: colors.textPrimary, paddingHorizontal: 10, paddingVertical: 8 }}>
-              <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textPrimary }}>${plan.total_estimated_spend}</Text>
+          <View
+            style={{
+              flexDirection: "row",
+              flexWrap: "wrap",
+              gap: 8,
+              marginTop: 16,
+            }}
+          >
+            <View
+              style={{
+                borderWidth: 1,
+                borderColor: colors.textPrimary,
+                paddingHorizontal: 10,
+                paddingVertical: 8,
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: mono,
+                  fontSize: 10,
+                  color: colors.textPrimary,
+                }}
+              >
+                ${plan.total_estimated_spend}
+              </Text>
             </View>
-            <View style={{ borderWidth: 1, borderColor: colors.textPrimary, paddingHorizontal: 10, paddingVertical: 8 }}>
-              <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textPrimary }}>{plan.people === 1 ? 'SOLO' : `${plan.people} PEOPLE`}</Text>
+            <View
+              style={{
+                borderWidth: 1,
+                borderColor: colors.textPrimary,
+                paddingHorizontal: 10,
+                paddingVertical: 8,
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: mono,
+                  fontSize: 10,
+                  color: colors.textPrimary,
+                }}
+              >
+                {plan.people === 1 ? "SOLO" : `${plan.people} PEOPLE`}
+              </Text>
             </View>
-            <View style={{ borderWidth: 1, borderColor: colors.textPrimary, paddingHorizontal: 10, paddingVertical: 8 }}>
-              <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textPrimary }}>{plan.stops} STOP{plan.stops === 1 ? '' : 'S'}</Text>
+            <View
+              style={{
+                borderWidth: 1,
+                borderColor: colors.textPrimary,
+                paddingHorizontal: 10,
+                paddingVertical: 8,
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: mono,
+                  fontSize: 10,
+                  color: colors.textPrimary,
+                }}
+              >
+                {plan.stops} STOP{plan.stops === 1 ? "" : "S"}
+              </Text>
             </View>
             {plan.completed_at ? (
-              <View style={{ borderWidth: 1, borderColor: colors.textPrimary, paddingHorizontal: 10, paddingVertical: 8, backgroundColor: colors.textPrimary }}>
-                <Text style={{ fontFamily: mono, fontSize: 10, color: colors.background }}>COMPLETED</Text>
+              <View
+                style={{
+                  borderWidth: 1,
+                  borderColor: colors.textPrimary,
+                  paddingHorizontal: 10,
+                  paddingVertical: 8,
+                  backgroundColor: colors.textPrimary,
+                }}
+              >
+                <Text
+                  style={{
+                    fontFamily: mono,
+                    fontSize: 10,
+                    color: colors.background,
+                  }}
+                >
+                  COMPLETED
+                </Text>
               </View>
             ) : null}
           </View>
 
-          <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, marginTop: 14 }}>
+          <Text
+            style={{
+              fontFamily: mono,
+              fontSize: 10,
+              color: colors.textSecondary,
+              marginTop: 14,
+            }}
+          >
             {shareUrl}
           </Text>
           {error ? (
-            <Text style={{ fontFamily: mono, fontSize: 10, color: '#f87171', marginTop: 10 }}>{error}</Text>
+            <Text
+              style={{
+                fontFamily: mono,
+                fontSize: 10,
+                color: "#f87171",
+                marginTop: 10,
+              }}
+            >
+              {error}
+            </Text>
           ) : null}
         </View>
 
@@ -182,46 +412,140 @@ export default function SharedPlanScreen() {
                 shadowRadius: 0,
               }}
             >
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
+              <View
+                style={{
+                  flexDirection: "row",
+                  justifyContent: "space-between",
+                  alignItems: "flex-start",
+                  marginBottom: 8,
+                }}
+              >
                 <View style={{ flex: 1, marginRight: 10 }}>
-                  <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, letterSpacing: 2 }}>
+                  <Text
+                    style={{
+                      fontFamily: mono,
+                      fontSize: 10,
+                      color: colors.textSecondary,
+                      letterSpacing: 2,
+                    }}
+                  >
                     STOP 0{index + 1}
                   </Text>
-                  <Text style={{ fontFamily: mono, fontSize: 15, fontWeight: '900', color: colors.textPrimary, marginTop: 4, textTransform: 'uppercase' }}>
+                  <Text
+                    style={{
+                      fontFamily: mono,
+                      fontSize: 15,
+                      fontWeight: "900",
+                      color: colors.textPrimary,
+                      marginTop: 4,
+                      textTransform: "uppercase",
+                    }}
+                  >
                     {stop.location}
                   </Text>
                 </View>
-                <Text style={{ fontFamily: mono, fontSize: 13, fontWeight: '900', color: colors.textPrimary }}>
+                <Text
+                  style={{
+                    fontFamily: mono,
+                    fontSize: 13,
+                    fontWeight: "900",
+                    color: colors.textPrimary,
+                  }}
+                >
                   ${stop.estimated_cost_usd}
                 </Text>
               </View>
 
-              <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary }}>
+              <Text
+                style={{
+                  fontFamily: mono,
+                  fontSize: 10,
+                  color: colors.textSecondary,
+                }}
+              >
                 {stop.time}
               </Text>
-              <Text style={{ fontFamily: mono, fontSize: 11, color: colors.textSecondary, lineHeight: 18, marginTop: 8 }}>
+              <Text
+                style={{
+                  fontFamily: mono,
+                  fontSize: 11,
+                  color: colors.textSecondary,
+                  lineHeight: 18,
+                  marginTop: 8,
+                }}
+              >
                 {stop.activity}
               </Text>
 
               {stop.meal_options?.length ? (
                 <View style={{ marginTop: 14, gap: 8 }}>
                   {stop.meal_options.map((combo, comboIndex) => (
-                    <View key={`${combo.combo_name}-${comboIndex}`} style={{ borderWidth: 1, borderColor: colors.border, padding: 12 }}>
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                        <Text style={{ fontFamily: mono, fontSize: 10, fontWeight: '900', color: colors.textPrimary }}>
+                    <View
+                      key={`${combo.combo_name}-${comboIndex}`}
+                      style={{
+                        borderWidth: 1,
+                        borderColor: colors.border,
+                        padding: 12,
+                      }}
+                    >
+                      <View
+                        style={{
+                          flexDirection: "row",
+                          justifyContent: "space-between",
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontFamily: mono,
+                            fontSize: 10,
+                            fontWeight: "900",
+                            color: colors.textPrimary,
+                          }}
+                        >
                           {combo.combo_name}
                         </Text>
-                        <Text style={{ fontFamily: mono, fontSize: 10, fontWeight: '900', color: colors.textPrimary }}>
+                        <Text
+                          style={{
+                            fontFamily: mono,
+                            fontSize: 10,
+                            fontWeight: "900",
+                            color: colors.textPrimary,
+                          }}
+                        >
                           ${combo.combo_total}
                         </Text>
                       </View>
                       {combo.items.map((item, itemIndex) => (
-                        <View key={`${item.dish}-${itemIndex}`} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingTop: 6 }}>
-                          <Text style={{ fontFamily: mono, fontSize: 10, color: item.is_extra ? '#f87171' : colors.textSecondary, flex: 1 }}>
-                            {item.is_extra ? '+ ' : '· '}
+                        <View
+                          key={`${item.dish}-${itemIndex}`}
+                          style={{
+                            flexDirection: "row",
+                            justifyContent: "space-between",
+                            paddingTop: 6,
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontFamily: mono,
+                              fontSize: 10,
+                              color: item.is_extra
+                                ? "#f87171"
+                                : colors.textSecondary,
+                              flex: 1,
+                            }}
+                          >
+                            {item.is_extra ? "+ " : "· "}
                             {item.dish}
                           </Text>
-                          <Text style={{ fontFamily: mono, fontSize: 10, color: item.is_extra ? '#f87171' : colors.textSecondary }}>
+                          <Text
+                            style={{
+                              fontFamily: mono,
+                              fontSize: 10,
+                              color: item.is_extra
+                                ? "#f87171"
+                                : colors.textSecondary,
+                            }}
+                          >
                             ${item.price}
                           </Text>
                         </View>
@@ -237,7 +561,7 @@ export default function SharedPlanScreen() {
 
       <View
         style={{
-          position: 'absolute',
+          position: "absolute",
           left: 0,
           right: 0,
           bottom: 0,
@@ -249,7 +573,7 @@ export default function SharedPlanScreen() {
         }}
       >
         {isOwner ? (
-          <View style={{ flexDirection: 'row', gap: 8 }}>
+          <View style={{ flexDirection: "row", gap: 8 }}>
             <Pressable
               onPress={handleToggleComplete}
               disabled={updating}
@@ -257,28 +581,56 @@ export default function SharedPlanScreen() {
                 flex: 1,
                 borderWidth: 1,
                 borderColor: colors.textPrimary,
-                backgroundColor: plan.completed_at ? colors.background : colors.textPrimary,
+                backgroundColor: plan.completed_at
+                  ? colors.background
+                  : colors.textPrimary,
                 paddingVertical: 14,
-                alignItems: 'center',
+                alignItems: "center",
               }}
             >
-              <Text style={{ fontFamily: mono, fontSize: 10, fontWeight: '900', color: plan.completed_at ? colors.textPrimary : colors.background, letterSpacing: 2 }}>
-                {plan.completed_at ? '[ MARK ACTIVE ]' : '[ MARK COMPLETED ]'}
+              <Text
+                style={{
+                  fontFamily: mono,
+                  fontSize: 10,
+                  fontWeight: "900",
+                  color: plan.completed_at
+                    ? colors.textPrimary
+                    : colors.background,
+                  letterSpacing: 2,
+                }}
+              >
+                {plan.completed_at ? "[ MARK ACTIVE ]" : "[ MARK COMPLETED ]"}
               </Text>
             </Pressable>
             <Pressable
-              onPress={() => router.push({ pathname: '/plan', params: asRouteParams(plan.input_params) })}
+              onPress={() => {
+                tapHaptic().catch(() => {});
+                router.push({
+                  pathname: "/plan",
+                  params: asRouteParams(plan.input_params),
+                });
+              }}
               style={{
                 flex: 1,
                 borderWidth: 1,
                 borderColor: colors.textPrimary,
                 paddingVertical: 14,
-                alignItems: 'center',
+                alignItems: "center",
               }}
             >
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View
+                style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+              >
                 <RefreshCw size={14} color={colors.textPrimary} />
-                <Text style={{ fontFamily: mono, fontSize: 10, fontWeight: '900', color: colors.textPrimary, letterSpacing: 2 }}>
+                <Text
+                  style={{
+                    fontFamily: mono,
+                    fontSize: 10,
+                    fontWeight: "900",
+                    color: colors.textPrimary,
+                    letterSpacing: 2,
+                  }}
+                >
                   REGENERATE
                 </Text>
               </View>
@@ -293,12 +645,20 @@ export default function SharedPlanScreen() {
             borderColor: colors.textPrimary,
             backgroundColor: colors.textPrimary,
             paddingVertical: 16,
-            alignItems: 'center',
+            alignItems: "center",
           }}
         >
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <Share2 size={16} color={colors.background} />
-            <Text style={{ fontFamily: mono, fontSize: 11, fontWeight: '900', color: colors.background, letterSpacing: 3 }}>
+            <Text
+              style={{
+                fontFamily: mono,
+                fontSize: 11,
+                fontWeight: "900",
+                color: colors.background,
+                letterSpacing: 3,
+              }}
+            >
               SHARE THIS PLAN
             </Text>
           </View>
