@@ -13,20 +13,140 @@ Deno.serve(async (req) => {
   try {
     // Parse incoming request body
     const body = await req.json();
-    const { budget, heads, vibe } = body;
+    const { action } = body;
 
-    // Validate inputs
-    if (!budget || !heads || !vibe) {
-      throw new Error("Missing required parameters: budget, heads, or vibe.");
+    // Retrieve the DeepSeek API key securely from environment variables
+    const DEEPSEEK_API_KEY = Deno.env.get('DEEPSEEK_API_KEY');
+    if (!DEEPSEEK_API_KEY) {
+      throw new Error("DEEPSEEK_API_KEY is not configured in the environment.");
     }
 
-    // Retrieve the Gemini API key securely from environment variables
-    const GEMINI_API_KEY = Deno.env.get('GEMINI_API_KEY');
-    if (!GEMINI_API_KEY) {
-      throw new Error("GEMINI_API_KEY is not configured in the environment.");
-    }
+    let systemPrompt = "";
 
-    const systemPrompt = `You are an expert event curator for Harare, Zimbabwe. 
+    if (action === "generateAIPlans") {
+      const { budget, vibe, location, transport, people, stops, cuisine, venueContext } = body;
+      if (!budget || !vibe || !people) {
+        throw new Error("Missing required parameters: budget, vibe, people.");
+      }
+      systemPrompt = `You are an expert event curator for Harare, Zimbabwe. 
+Create a curated itinerary/plan.
+Parameters:
+- Budget: $${budget}
+- Number of people: ${people}
+- Vibe/Mood: ${vibe}
+- Location preference: ${location || 'Anywhere in Harare'}
+- Transport: ${transport || 'Any'}
+- Stops: ${stops || 2}
+- Cuisine preference: ${cuisine || 'Any'}
+
+Use the following real venue data to build the options. DO NOT hallucinate venues that are not in this list or explicitly known in Harare.
+
+${venueContext || 'No venue data available.'}
+
+Respond ONLY with valid JSON exactly matching this structure:
+{
+  "options": [
+    {
+      "plan_title": "String",
+      "tagline": "String",
+      "total_estimated_spend": Number,
+      "pro_tip": "String",
+      "itinerary": [
+        {
+          "time": "String (e.g. 12:00)",
+          "activity": "String",
+          "location": "String",
+          "estimated_cost_usd": Number,
+          "meal_options": [
+            {
+              "combo_name": "String",
+              "combo_total": Number,
+              "items": [
+                { "dish": "String", "price": Number, "is_extra": false }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}`;
+    } else if (action === "generateRestaurantCombos") {
+      const { budget, people, resolvedName, menuContext, preselectedItems } = body;
+      if (!budget || !people || !resolvedName || !menuContext) {
+        throw new Error("Missing required parameters: budget, people, resolvedName, or menuContext.");
+      }
+
+      systemPrompt = `You are an expert food curator for Harare, Zimbabwe.
+Create 3 meal combo options for ${people} people at "${resolvedName}" with a total budget of $${budget}.
+Each combo should be a realistic meal selection from the menu below. Stay within budget.
+
+Menu:
+${menuContext}
+
+${preselectedItems && preselectedItems.length > 0 ? `Include these items if possible: ${preselectedItems.join(', ')}` : ''}
+
+Respond ONLY with valid JSON exactly matching this structure:
+{
+  "combos": [
+    {
+      "combo_name": "String (e.g. The Classic)",
+      "combo_total": Number,
+      "items": [
+        { "dish": "String", "price": Number, "is_extra": false }
+      ]
+    }
+  ]
+}`;
+    } else if (action === "generateDateIdeas") {
+      const { budget, people, stops, venueBlocks } = body;
+      if (!budget || !people || !venueBlocks) {
+        throw new Error("Missing required parameters: budget, people, or venueBlocks.");
+      }
+
+      systemPrompt = `You are an expert date planner for Harare, Zimbabwe.
+Create date ideas for ${people} people using ONLY the venues provided below. DO NOT hallucinate other venues.
+Total Budget: $${budget}
+Number of Stops per date: ${stops || 2}
+
+Available Venues and Menus:
+${venueBlocks}
+
+Respond ONLY with valid JSON exactly matching this structure:
+{
+  "ideas": [
+    {
+      "idea_title": "String",
+      "tagline": "String",
+      "vibe": "String",
+      "total_estimated_spend": Number,
+      "pro_tip": "String",
+      "stops": [
+        {
+          "venue": "String",
+          "activity": "String",
+          "estimated_cost_usd": Number,
+          "meal_options": [
+            {
+              "combo_name": "String",
+              "combo_total": Number,
+              "items": [
+                { "dish": "String", "price": Number, "is_extra": false }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}`;
+    } else {
+      // Legacy fallback: original budget/heads/vibe interface
+      const { budget, heads, vibe } = body;
+      if (!budget || !heads || !vibe) {
+        throw new Error("Missing required parameters. Provide a valid 'action' or 'budget, heads, vibe'.");
+      }
+      systemPrompt = `You are an expert event curator for Harare, Zimbabwe. 
 Please create a curated itinerary/plan.
 Parameters:
 - Budget: ${budget}
@@ -34,51 +154,50 @@ Parameters:
 - Vibe/Mood: ${vibe}
 
 Respond ONLY with valid JSON structure representing the plan.`;
+    }
 
-    // Make the request using native fetch API to bypass issues with the
-    // Deno runtime compatibility that the official @google/generative-ai SDK sometimes causes.
+    // Call DeepSeek API
     const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${GEMINI_API_KEY}`,
+      "https://api.deepseek.com/chat/completions",
       {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "Authorization": `Bearer ${DEEPSEEK_API_KEY}`,
         },
         body: JSON.stringify({
-          contents: [{
-            parts: [{ text: systemPrompt }]
-          }],
-          generationConfig: {
-            response_mime_type: "application/json",
-          }
+          model: "deepseek-chat",
+          messages: [
+            { role: "system", content: systemPrompt }
+          ],
+          response_format: { type: "json_object" }
         })
       }
     );
 
     if (!response.ok) {
       const errorData = await response.text();
-      console.error("Gemini API Error:", errorData);
-      throw new Error("Failed to generate plan from Gemini API.");
+      console.error("DeepSeek API Error:", errorData);
+      throw new Error("Failed to generate plan from DeepSeek API.");
     }
 
-    const data = await response.json();
-    const generatedText = data.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
-    
-    // Attempt to parse the valid JSON requested from Gemini
+    const deepseekData = await response.json();
+    const generatedText = deepseekData.choices?.[0]?.message?.content || "{}";
+
     let resultJson;
     try {
       resultJson = JSON.parse(generatedText);
-    } catch (e) {
-      // Fallback in case the generation includes markdown
+    } catch (_e) {
       console.warn("Could not directly parse JSON. Raw output:", generatedText);
       resultJson = { raw: generatedText };
     }
 
-    return new Response(JSON.stringify(resultJson), {
+    // Wrap in { data: ... } envelope because the frontend reads data?.data
+    return new Response(JSON.stringify({ data: resultJson }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 200,
     });
-  } catch (error) {
+  } catch (error: any) {
     console.error("Function error:", error.message);
     return new Response(JSON.stringify({ error: error.message }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
