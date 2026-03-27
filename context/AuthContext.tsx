@@ -9,6 +9,11 @@ import { Platform, Linking } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 import * as AuthSession from "expo-auth-session";
 import type { Session, User } from "@supabase/supabase-js";
+import {
+  identifyAnalyticsUser,
+  resetAnalyticsUser,
+  trackEvent,
+} from "@/lib/analytics";
 import { syncLocalSavedToRemote } from "@/lib/favourites";
 import { syncUserProfile } from "@/lib/gamification";
 import { supabase } from "@/lib/supabase";
@@ -44,8 +49,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
       if (session?.user) {
+        identifyAnalyticsUser(session.user.id, {
+          email: session.user.email ?? null,
+        }).catch(() => {});
         syncUserProfile(session.user).catch(() => {});
         syncLocalSavedToRemote().catch(() => {});
+      } else {
+        resetAnalyticsUser().catch(() => {});
       }
       setAuthLoading(false);
     });
@@ -56,8 +66,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } = supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session);
       if (session?.user) {
+        identifyAnalyticsUser(session.user.id, {
+          email: session.user.email ?? null,
+        }).catch(() => {});
         syncUserProfile(session.user).catch(() => {});
         syncLocalSavedToRemote().catch(() => {});
+      } else {
+        resetAnalyticsUser().catch(() => {});
       }
     });
 
@@ -145,6 +160,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             registerForPushNotifications().catch(() => {});
           },
         );
+        trackEvent("auth_sign_in_success", { provider: "google" }).catch(
+          () => {},
+        );
       }
     } catch (e) {
       console.warn("signInWithGoogle error:", e);
@@ -155,8 +173,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   async function signOut() {
     setAuthLoading(true);
+    trackEvent("auth_sign_out").catch(() => {});
     await supabase.auth.signOut();
     setSession(null);
+    resetAnalyticsUser().catch(() => {});
     setAuthLoading(false);
   }
 

@@ -20,6 +20,7 @@ import {
 import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
 import { supabase } from "@/lib/supabase";
+import { getStorageImageUrl } from "@/lib/image";
 import { decode } from "base64-arraybuffer";
 
 export default function AddLocationScreen() {
@@ -66,10 +67,11 @@ export default function AddLocationScreen() {
           });
 
         if (!uploadError && uploadData) {
-          const { data: urlData } = supabase.storage
-            .from("restaurant-images")
-            .getPublicUrl(uploadData.path);
-          imageUrl = urlData.publicUrl;
+          imageUrl = getStorageImageUrl("restaurant-images", uploadData.path, {
+            width: 1400,
+            quality: 78,
+            resize: "cover",
+          });
         }
       }
 

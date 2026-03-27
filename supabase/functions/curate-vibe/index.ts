@@ -1,9 +1,87 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
+
 // Standard CORS headers across Supabase Edge Functions
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type",
 };
+
+const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+const supabaseServiceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+
+function getServiceClient() {
+  if (!supabaseUrl || !supabaseServiceRoleKey) {
+    throw new Error("Supabase service role credentials are not configured.");
+  }
+
+  return createClient(supabaseUrl, supabaseServiceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
+async function sha256(value: string): Promise<string> {
+  const data = new TextEncoder().encode(value);
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function resolveSubjectKey(req: Request): Promise<string> {
+  const authHeader = req.headers.get("Authorization") ?? "";
+  if (authHeader && supabaseUrl && supabaseAnonKey) {
+    const userClient = createClient(supabaseUrl, supabaseAnonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { Authorization: authHeader } },
+    });
+
+    const token = authHeader.replace(/^Bearer\s+/i, "").trim();
+    const { data } = token
+      ? await userClient.auth
+          .getUser(token)
+          .catch(() => ({ data: { user: null } }))
+      : { data: { user: null } };
+
+    if (data.user?.id) return data.user.id;
+  }
+
+  const ip =
+    req.headers.get("cf-connecting-ip") ??
+    req.headers.get("x-real-ip") ??
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+    "anonymous";
+  const userAgent = req.headers.get("user-agent") ?? "unknown";
+  const fingerprint = await sha256(`${ip}:${userAgent}`);
+  return `anon:${fingerprint}`;
+}
+
+async function enforceAiRateLimit(req: Request): Promise<void> {
+  const subjectKey = await resolveSubjectKey(req);
+  const serviceClient = getServiceClient();
+
+  const { data, error } = await serviceClient.rpc(
+    "check_and_increment_ai_rate_limit",
+    {
+      subject_key_input: subjectKey,
+      max_requests: 5,
+      window_seconds: 60,
+    },
+  );
+
+  if (error) {
+    throw new Error(error.message ?? "Failed to check AI rate limit.");
+  }
+
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row?.allowed) {
+    const resetAt = row?.reset_at
+      ? new Date(row.reset_at).toISOString()
+      : "in under a minute";
+    throw new Error(`AI rate limit exceeded. Try again after ${resetAt}.`);
+  }
+}
 
 Deno.serve(async (req) => {
   // Handle CORS preflight requests
@@ -21,6 +99,8 @@ Deno.serve(async (req) => {
     if (!DEEPSEEK_API_KEY) {
       throw new Error("DEEPSEEK_API_KEY is not configured in the environment.");
     }
+
+    await enforceAiRateLimit(req);
 
     let systemPrompt = "";
 
@@ -266,7 +346,11 @@ Respond ONLY with valid JSON structure representing the plan.`;
     console.error("Function error:", error.message);
     return new Response(JSON.stringify({ error: error.message }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
-      status: 400,
+      status: String(error?.message ?? "")
+        .toLowerCase()
+        .includes("rate limit")
+        ? 429
+        : 400,
     });
   }
 });

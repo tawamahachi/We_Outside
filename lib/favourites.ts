@@ -1,8 +1,9 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { XP_REWARDS, awardXpEvent, refreshUserBadges } from './gamification';
-import { supabase } from './supabase';
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { trackEvent } from "./analytics";
+import { XP_REWARDS, awardXpEvent, refreshUserBadges } from "./gamification";
+import { supabase } from "./supabase";
 
-const STORAGE_KEY = 'saved_restaurants';
+const STORAGE_KEY = "saved_restaurants";
 
 export interface SavedEntry {
   slug: string;
@@ -24,15 +25,17 @@ async function saveLocalAll(data: Record<string, SavedEntry>): Promise<void> {
 }
 
 async function getSignedInUserId(): Promise<string | null> {
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   return user?.id ?? null;
 }
 
 async function getRestaurantIdBySlug(slug: string): Promise<string | null> {
   const { data, error } = await (supabase as any)
-    .from('restaurants')
-    .select('id')
-    .eq('slug', slug)
+    .from("restaurants")
+    .select("id")
+    .eq("slug", slug)
     .maybeSingle();
 
   if (error || !data) return null;
@@ -41,10 +44,10 @@ async function getRestaurantIdBySlug(slug: string): Promise<string | null> {
 
 async function getRemoteSaved(userId: string): Promise<SavedEntry[]> {
   const { data, error } = await (supabase as any)
-    .from('user_saved_spots')
-    .select('saved_at, restaurants!inner(slug, name)')
-    .eq('user_id', userId)
-    .order('saved_at', { ascending: false });
+    .from("user_saved_spots")
+    .select("saved_at, restaurants!inner(slug, name)")
+    .eq("user_id", userId)
+    .order("saved_at", { ascending: false });
 
   if (error || !data) return [];
 
@@ -64,9 +67,12 @@ export async function syncLocalSavedToRemote(): Promise<void> {
   if (entries.length === 0) return;
 
   const { data: restaurants } = await (supabase as any)
-    .from('restaurants')
-    .select('id, slug')
-    .in('slug', entries.map((entry) => entry.slug));
+    .from("restaurants")
+    .select("id, slug")
+    .in(
+      "slug",
+      entries.map((entry) => entry.slug),
+    );
 
   const restaurantBySlug = new Map<string, string>();
   for (const restaurant of restaurants ?? []) {
@@ -87,8 +93,11 @@ export async function syncLocalSavedToRemote(): Promise<void> {
 
   if (payload.length > 0) {
     await (supabase as any)
-      .from('user_saved_spots')
-      .upsert(payload, { onConflict: 'user_id,restaurant_id', ignoreDuplicates: true });
+      .from("user_saved_spots")
+      .upsert(payload, {
+        onConflict: "user_id,restaurant_id",
+        ignoreDuplicates: true,
+      });
   }
 }
 
@@ -96,7 +105,9 @@ export async function getSaved(): Promise<SavedEntry[]> {
   const userId = await getSignedInUserId();
   if (!userId) {
     const all = await loadLocalAll();
-    return Object.values(all).sort((a, b) => new Date(b.savedAt).getTime() - new Date(a.savedAt).getTime());
+    return Object.values(all).sort(
+      (a, b) => new Date(b.savedAt).getTime() - new Date(a.savedAt).getTime(),
+    );
   }
 
   await syncLocalSavedToRemote();
@@ -120,10 +131,10 @@ export async function isSaved(slug: string): Promise<boolean> {
   if (!restaurantId) return false;
 
   const { data, error } = await (supabase as any)
-    .from('user_saved_spots')
-    .select('id')
-    .eq('user_id', userId)
-    .eq('restaurant_id', restaurantId)
+    .from("user_saved_spots")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("restaurant_id", restaurantId)
     .maybeSingle();
 
   return !error && !!data;
@@ -136,15 +147,16 @@ export async function toggleSave(slug: string, name: string): Promise<boolean> {
   if (slug in local) {
     delete local[slug];
     await saveLocalAll(local);
+    trackEvent("saved_spot_removed", { slug, name }).catch(() => {});
 
     if (userId) {
       const restaurantId = await getRestaurantIdBySlug(slug);
       if (restaurantId) {
         await (supabase as any)
-          .from('user_saved_spots')
+          .from("user_saved_spots")
           .delete()
-          .eq('user_id', userId)
-          .eq('restaurant_id', restaurantId);
+          .eq("user_id", userId)
+          .eq("restaurant_id", restaurantId);
       }
     }
 
@@ -154,23 +166,25 @@ export async function toggleSave(slug: string, name: string): Promise<boolean> {
   const savedAt = new Date().toISOString();
   local[slug] = { slug, name, savedAt };
   await saveLocalAll(local);
+  trackEvent("saved_spot_added", { slug, name }).catch(() => {});
 
   if (userId) {
     const restaurantId = await getRestaurantIdBySlug(slug);
     if (restaurantId) {
-      await (supabase as any)
-        .from('user_saved_spots')
-        .upsert({
+      await (supabase as any).from("user_saved_spots").upsert(
+        {
           user_id: userId,
           restaurant_id: restaurantId,
           saved_at: savedAt,
-        }, {
-          onConflict: 'user_id,restaurant_id',
-        });
+        },
+        {
+          onConflict: "user_id,restaurant_id",
+        },
+      );
 
       try {
         await awardXpEvent({
-          eventType: 'saved_spot',
+          eventType: "saved_spot",
           sourceKey: `saved_spot:${restaurantId}`,
           points: XP_REWARDS.saved_spot,
           metadata: { restaurantId, slug, name },
@@ -189,8 +203,8 @@ export async function clearSaved(): Promise<void> {
   const userId = await getSignedInUserId();
   if (userId) {
     await (supabase as any)
-      .from('user_saved_spots')
+      .from("user_saved_spots")
       .delete()
-      .eq('user_id', userId);
+      .eq("user_id", userId);
   }
 }

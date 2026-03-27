@@ -21,6 +21,7 @@ import { useAuth } from "@/context/AuthContext";
 import { ConfettiBurst } from "@/components/ConfettiBurst";
 import { FlipCard } from "@/components/FlipCard";
 import { ShimmerSkeleton } from "@/components/ShimmerSkeleton";
+import { trackEvent } from "@/lib/analytics";
 import { copyText } from "@/lib/clipboard";
 import {
   generateAIPlans,
@@ -124,11 +125,36 @@ export default function PlanScreen() {
     [plans, selectedIndex],
   );
 
+  useEffect(() => {
+    if (screenState !== "viewing" || !selectedPlan || selectedIndex == null) {
+      return;
+    }
+
+    trackEvent("plan_viewed", {
+      selected_index: selectedIndex,
+      title: selectedPlan.plan_title,
+      budget,
+      people,
+      stops,
+      total_estimated_spend: selectedPlan.total_estimated_spend,
+      mode: selectedPlan.mode ?? "standard",
+    }).catch(() => {});
+  }, [budget, people, screenState, selectedIndex, selectedPlan, stops]);
+
   async function generate() {
     setScreenState("generating");
     setError("");
     setSelectedIndex(null);
     setSavedPlan(null);
+    trackEvent("plan_generation_started", {
+      budget,
+      vibe: vibe || null,
+      location: location || null,
+      transport,
+      people,
+      stops,
+      cuisine: cuisine || null,
+    }).catch(() => {});
 
     try {
       const nextPlans = await generateAIPlans(
@@ -142,9 +168,24 @@ export default function PlanScreen() {
       );
       setPlans(nextPlans);
       setConfettiKey(Date.now());
+      trackEvent("plan_generation_completed", {
+        result_count: nextPlans.length,
+        contains_offline_mode: nextPlans.some(
+          (plan) => plan.mode === "offline",
+        ),
+        budget,
+        people,
+        stops,
+      }).catch(() => {});
       successHaptic().catch(() => {});
       setScreenState("picking");
     } catch (err: any) {
+      trackEvent("plan_generation_failed", {
+        message: err?.message ?? "unknown",
+        budget,
+        people,
+        stops,
+      }).catch(() => {});
       setError(
         err?.message ?? "Something went wrong while generating the plan.",
       );
@@ -195,6 +236,10 @@ export default function PlanScreen() {
         );
       }
     } catch (err: any) {
+      trackEvent("plan_save_failed", {
+        share_after: shareAfter,
+        message: err?.message ?? "unknown",
+      }).catch(() => {});
       setError(err?.message ?? "Failed to save this plan.");
     } finally {
       setSaving(false);
@@ -211,6 +256,11 @@ export default function PlanScreen() {
 
     setCreatingPoll(true);
     setError("");
+    trackEvent("plan_poll_requested", {
+      option_count: plans.length,
+      people,
+      location: location || null,
+    }).catch(() => {});
     try {
       const poll = await createPlanPoll(plans, {
         title: `${location || vibe || "Crew"} plan poll`,
@@ -219,6 +269,10 @@ export default function PlanScreen() {
       const shareUrl = buildShareUrl(`/poll/${poll.share_token}`);
       await openShareSheet(poll.title, shareUrl);
     } catch (err: any) {
+      trackEvent("plan_poll_failed", {
+        message: err?.message ?? "unknown",
+        option_count: plans.length,
+      }).catch(() => {});
       setError(err?.message ?? "Failed to create the poll.");
     } finally {
       setCreatingPoll(false);
@@ -228,6 +282,12 @@ export default function PlanScreen() {
   async function handleCopySplit(venue: string, combo: MealOption) {
     tapHaptic().catch(() => {});
     await copyText(buildSplitCopyText(venue, combo, people));
+    trackEvent("split_copied", {
+      venue,
+      combo_name: combo.combo_name,
+      people,
+      combo_total: combo.combo_total,
+    }).catch(() => {});
     showNotice(
       "Split copied",
       `Copied ${combo.combo_name} for ${people} people.`,
@@ -551,6 +611,12 @@ export default function PlanScreen() {
               key={`${plan.plan_title}-${index}`}
               entering={FadeInDown.delay(index * 120).springify()}
               onPress={() => {
+                trackEvent("plan_option_selected", {
+                  selected_index: index,
+                  title: plan.plan_title,
+                  total_estimated_spend: plan.total_estimated_spend,
+                  mode: plan.mode ?? "standard",
+                }).catch(() => {});
                 setSelectedIndex(index);
                 setSavedPlan(null);
                 setScreenState("viewing");

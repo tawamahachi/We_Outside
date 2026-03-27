@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Linking from "expo-linking";
 import { Platform, Share } from "react-native";
 import type { AIPlan } from "./ai-planner";
+import { trackEvent } from "./analytics";
 import { XP_REWARDS, awardXpEvent, refreshUserBadges } from "./gamification";
 import { supabase } from "./supabase";
 
@@ -141,6 +142,14 @@ export async function saveGeneratedPlan(
     throw new Error(error?.message ?? "Failed to save plan.");
   }
 
+  trackEvent("plan_saved", {
+    plan_id: data.id,
+    title: plan.plan_title,
+    budget: input.budget,
+    people: input.people,
+    stops: input.stops,
+  }).catch(() => {});
+
   return data as SavedPlanRecord;
 }
 
@@ -237,6 +246,11 @@ export async function setPlanCompleted(
     await refreshUserBadges().catch(() => {});
   }
 
+  trackEvent("plan_completion_toggled", {
+    plan_id: plan.id,
+    completed,
+  }).catch(() => {});
+
   return data as SavedPlanRecord;
 }
 
@@ -244,6 +258,10 @@ export async function trackSharedPlan(
   planId: string,
   shareToken?: string,
 ): Promise<void> {
+  trackEvent("plan_shared", {
+    plan_id: planId,
+    share_token: shareToken ?? null,
+  }).catch(() => {});
   await awardXpEvent({
     eventType: "shared_plan",
     sourceKey: `shared_plan:${planId}`,
@@ -273,6 +291,11 @@ export async function createPlanPoll(
   if (error || !data) {
     throw new Error(error?.message ?? "Failed to create group poll.");
   }
+
+  trackEvent("plan_poll_created", {
+    poll_id: data.id,
+    option_count: options.length,
+  }).catch(() => {});
 
   return data as PlanPollRecord;
 }
@@ -337,6 +360,11 @@ export async function castPollVote(params: {
   if (error || !data) {
     throw new Error(error?.message ?? "Failed to cast vote.");
   }
+
+  trackEvent("plan_poll_vote_cast", {
+    poll_id: params.pollId,
+    option_index: params.optionIndex,
+  }).catch(() => {});
 
   return data as PlanPollVote;
 }

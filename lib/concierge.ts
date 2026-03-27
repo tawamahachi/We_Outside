@@ -26,6 +26,7 @@ export interface ConciergeResponse {
   reply: string;
   follow_up: string[];
   options: ConciergeOption[];
+  source: "ai" | "fallback";
 }
 
 type LatLng = {
@@ -285,6 +286,7 @@ function fallbackConciergeResponse(
       "Shift this closer to Avondale or Borrowdale",
     ],
     options,
+    source: "fallback",
   };
 }
 
@@ -315,6 +317,7 @@ function normalizeResponse(raw: any): ConciergeResponse | null {
       transport: String(option.transport ?? "Own car"),
       reason: String(option.reason ?? ""),
     })),
+    source: "ai",
   };
 }
 

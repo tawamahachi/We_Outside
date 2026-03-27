@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -17,6 +17,7 @@ import {
   runConciergeChat,
   type ConciergeOption,
 } from "@/lib/concierge";
+import { trackEvent } from "@/lib/analytics";
 import { successHaptic, tapHaptic } from "@/lib/haptics";
 import { ShimmerSkeleton } from "@/components/ShimmerSkeleton";
 
@@ -53,11 +54,22 @@ export default function ConciergeScreen() {
     },
   ]);
 
-  async function handleSend(nextPrompt?: string) {
+  useEffect(() => {
+    trackEvent("concierge_opened").catch(() => {});
+  }, []);
+
+  async function handleSend(
+    nextPrompt?: string,
+    origin: "typed" | "quick_prompt" | "follow_up" = "typed",
+  ) {
     const prompt = (nextPrompt ?? input).trim();
     if (!prompt || sending) return;
 
     tapHaptic().catch(() => {});
+    trackEvent("concierge_prompt_sent", {
+      origin,
+      prompt_length: prompt.length,
+    }).catch(() => {});
     setSending(true);
     setInput("");
     setMessages((current) => [
@@ -67,6 +79,12 @@ export default function ConciergeScreen() {
 
     try {
       const response = await runConciergeChat(prompt);
+      trackEvent("concierge_response_received", {
+        origin,
+        option_count: response.options.length,
+        follow_up_count: response.follow_up.length,
+        source: response.source,
+      }).catch(() => {});
       successHaptic().catch(() => {});
       setMessages((current) => [
         ...current,
@@ -78,7 +96,12 @@ export default function ConciergeScreen() {
           followUp: response.follow_up,
         },
       ]);
-    } catch {
+    } catch (error: any) {
+      trackEvent("concierge_response_failed", {
+        origin,
+        prompt_length: prompt.length,
+        message: error?.message ?? "unknown",
+      }).catch(() => {});
       setMessages((current) => [
         ...current,
         {
@@ -184,7 +207,8 @@ export default function ConciergeScreen() {
               marginTop: 8,
             }}
           >
-            Ask like a person, not a form. Mention neighborhood, spend, group size, vibe, or dietary cue and I’ll frame a few routes for you.
+            Ask like a person, not a form. Mention neighborhood, spend, group
+            size, vibe, or dietary cue and I’ll frame a few routes for you.
           </Text>
         </View>
       </View>
@@ -217,7 +241,9 @@ export default function ConciergeScreen() {
                     maxWidth: "92%",
                     borderWidth: 1,
                     borderColor: assistant ? colors.textPrimary : colors.accent,
-                    backgroundColor: assistant ? colors.background : colors.surface,
+                    backgroundColor: assistant
+                      ? colors.background
+                      : colors.surface,
                     paddingHorizontal: 14,
                     paddingVertical: 12,
                   }}
@@ -241,6 +267,14 @@ export default function ConciergeScreen() {
                         key={`${message.id}-${option.title}`}
                         onPress={() => {
                           tapHaptic().catch(() => {});
+                          trackEvent("concierge_option_selected", {
+                            title: option.title,
+                            budget: option.budget,
+                            vibe: option.vibe,
+                            location: option.location,
+                            people: option.people,
+                            stops: option.stops,
+                          }).catch(() => {});
                           router.push({
                             pathname: "/plan",
                             params: buildPlanParamsFromConciergeOption(option),
@@ -324,7 +358,13 @@ export default function ConciergeScreen() {
                               paddingVertical: 6,
                             }}
                           >
-                            <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textPrimary }}>
+                            <Text
+                              style={{
+                                fontFamily: mono,
+                                fontSize: 9,
+                                color: colors.textPrimary,
+                              }}
+                            >
                               {option.vibe}
                             </Text>
                           </View>
@@ -340,7 +380,13 @@ export default function ConciergeScreen() {
                             }}
                           >
                             <MapPin size={11} color={colors.textPrimary} />
-                            <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textPrimary }}>
+                            <Text
+                              style={{
+                                fontFamily: mono,
+                                fontSize: 9,
+                                color: colors.textPrimary,
+                              }}
+                            >
                               {option.location}
                             </Text>
                           </View>
@@ -352,7 +398,13 @@ export default function ConciergeScreen() {
                               paddingVertical: 6,
                             }}
                           >
-                            <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textPrimary }}>
+                            <Text
+                              style={{
+                                fontFamily: mono,
+                                fontSize: 9,
+                                color: colors.textPrimary,
+                              }}
+                            >
                               {option.people}P / {option.stops} STOPS
                             </Text>
                           </View>
@@ -365,7 +417,13 @@ export default function ConciergeScreen() {
                                 paddingVertical: 6,
                               }}
                             >
-                              <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textPrimary }}>
+                              <Text
+                                style={{
+                                  fontFamily: mono,
+                                  fontSize: 9,
+                                  color: colors.textPrimary,
+                                }}
+                              >
                                 {option.cuisine}
                               </Text>
                             </View>
@@ -424,7 +482,7 @@ export default function ConciergeScreen() {
                     {message.followUp.map((followPrompt) => (
                       <Pressable
                         key={`${message.id}-${followPrompt}`}
-                        onPress={() => handleSend(followPrompt)}
+                        onPress={() => handleSend(followPrompt, "follow_up")}
                         style={{
                           borderWidth: 1,
                           borderColor: colors.textPrimary,
@@ -468,7 +526,7 @@ export default function ConciergeScreen() {
               {QUICK_PROMPTS.map((prompt) => (
                 <Pressable
                   key={prompt}
-                  onPress={() => handleSend(prompt)}
+                  onPress={() => handleSend(prompt, "quick_prompt")}
                   style={{
                     borderWidth: 1,
                     borderColor: colors.border,
@@ -528,7 +586,7 @@ export default function ConciergeScreen() {
           }}
         />
         <Pressable
-          onPress={() => handleSend()}
+          onPress={() => handleSend(undefined, "typed")}
           disabled={sending || !input.trim()}
           style={{
             borderWidth: 1,
@@ -540,7 +598,10 @@ export default function ConciergeScreen() {
           }}
         >
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <Send size={15} color={input.trim() ? colors.background : colors.textSecondary} />
+            <Send
+              size={15}
+              color={input.trim() ? colors.background : colors.textSecondary}
+            />
             <Text
               style={{
                 fontFamily: mono,

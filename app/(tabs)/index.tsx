@@ -46,6 +46,7 @@ import { generateRestaurantCombos, type MealOption } from "@/lib/ai-planner";
 import { WebSafeSlider } from "@/components/WebSafeSlider";
 import { BrandedRefreshBanner } from "@/components/BrandedRefreshBanner";
 import { ShimmerSkeleton } from "@/components/ShimmerSkeleton";
+import { trackEvent } from "@/lib/analytics";
 import { getWeeklySeed, seededRandom } from "@/lib/utils";
 import { useTheme } from "@/context/ThemeContext";
 import { blurActiveElementWeb } from "@/lib/web-a11y";
@@ -177,6 +178,16 @@ export default function HomeScreen() {
       setSuggestions(
         vibeMatches.length >= 3 ? vibeMatches.slice(0, 5) : data.slice(0, 5),
       );
+
+      trackEvent(refresh ? "home_refreshed" : "home_loaded", {
+        suggestion_count: (vibeMatches.length >= 3
+          ? vibeMatches.slice(0, 5)
+          : data.slice(0, 5)
+        ).length,
+        location_hint: area || null,
+        budget: prefs.budget ?? 50,
+        people: prefs.people ?? 2,
+      }).catch(() => {});
     } finally {
       setHomeLoading(false);
       setRefreshing(false);
@@ -250,6 +261,11 @@ export default function HomeScreen() {
 
   const handleRestaurantPress = async (restaurant: RestaurantListItem) => {
     blurActiveElementWeb();
+    trackEvent("home_suggestion_opened", {
+      restaurant_id: restaurant.id,
+      slug: restaurant.slug,
+      name: restaurant.name,
+    }).catch(() => {});
     setSelectedRestaurant(restaurant);
     setModalVisible(true);
 
@@ -303,12 +319,30 @@ export default function HomeScreen() {
   const planUrl = `/plan?budget=${budgetAmount}&vibe=${vibeParam}&people=${peopleCount}&stops=${stopsParam}&cuisine=${cuisineParam}`;
 
   const handleSurpriseMe = async () => {
+    trackEvent("surprise_me_started", {
+      budget: budgetAmount,
+      people: peopleCount,
+      location_hint: locationHint || null,
+      vibe_count: selectedVibes.length,
+    }).catch(() => {});
     setSurprising(true);
 
     try {
       const params = await buildSurprisePlanParams();
+      trackEvent("surprise_me_ready", {
+        budget: params.budget,
+        people: params.people,
+        stops: params.stops,
+        vibe: params.vibe,
+        location: params.location || null,
+        transport: params.transport,
+      }).catch(() => {});
       successHaptic().catch(() => {});
       router.push({ pathname: "/plan", params });
+    } catch (error: any) {
+      trackEvent("surprise_me_failed", {
+        message: error?.message ?? "unknown",
+      }).catch(() => {});
     } finally {
       setSurprising(false);
     }
@@ -533,6 +567,9 @@ export default function HomeScreen() {
             <Pressable
               onPress={() => {
                 tapHaptic().catch(() => {});
+                trackEvent("concierge_entry_opened", {
+                  from: "home",
+                }).catch(() => {});
                 router.push("/concierge");
               }}
               style={{
@@ -937,6 +974,14 @@ export default function HomeScreen() {
         <AnimatedPressable
           onPress={() => {
             blurActiveElementWeb();
+            trackEvent("manual_plan_started", {
+              budget: budgetAmount,
+              people: peopleCount,
+              stops: stopsParam,
+              vibe_count: selectedVibes.length,
+              cuisine_count: selectedCuisines.length,
+              multi_stop: isMultiLocation,
+            }).catch(() => {});
             router.push(planUrl as any);
           }}
           style={{

@@ -1,0 +1,10 @@
+appId: ${MAESTRO_APP_ID}
+---
+- launchApp
+- runFlow:
+    when:
+      visible: "SKIP"
+    commands:
+      - tapOn: "SKIP"
+- assertVisible: "WE OUTSIDE"
+- assertVisible: "Surprise Me"

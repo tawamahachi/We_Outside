@@ -1,4 +1,5 @@
 import { supabase } from "./supabase";
+import { trackEvent } from "./analytics";
 import { XP_REWARDS, awardXpEvent, refreshUserBadges } from "./gamification";
 
 export interface UserReview {
@@ -82,6 +83,12 @@ export async function submitReview(
     });
     await refreshUserBadges();
   } catch {}
+
+  trackEvent("review_submitted", {
+    restaurant_id: restaurantId,
+    rating,
+    has_body: Boolean(body.trim()),
+  }).catch(() => {});
 
   return data as UserReview;
 }
