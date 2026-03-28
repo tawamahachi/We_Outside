@@ -15,6 +15,6 @@ View your app in AI Studio: https://ai.studio/apps/cc84681b-a2a3-4fc2-89e5-f2e19
 
 1. Install dependencies:
    `npm install`
-2. Set the `DEEPSEEK_API_KEY` in [.env.local](.env.local) to your Deepseek API key
+2. Set the `DEEPSEEK_API_KEY` to your Deepseek API key, and `EXPO_PUBLIC_SHARE_BASE_URL` to your production URL, in [.env.local](.env.local)
 3. Run the app:
    `npm run dev`

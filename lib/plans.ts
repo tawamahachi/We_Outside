@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Linking from "expo-linking";
+import * as Crypto from "expo-crypto";
 import { Platform, Share } from "react-native";
 import type { AIPlan } from "./ai-planner";
 import type { Database, Json } from "./database.types";
@@ -68,7 +69,7 @@ function normalizeSharePath(path: string): string {
 }
 
 function randomToken(prefix: string): string {
-  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  return `${prefix}_${Date.now().toString(36)}_${Crypto.randomUUID().slice(0, 8)}`;
 }
 
 function toJson(value: unknown): Json {
@@ -259,10 +260,10 @@ export async function setPlanCompleted(
     const restaurantIds = await insertVisitRowsForPlan(plan).catch(() => []);
     for (const restaurantId of restaurantIds) {
       await awardXpEvent({
-        eventType: "visit",
-        sourceKey: `visit:${plan.id}:${restaurantId}`,
-        points: XP_REWARDS.visit,
-        metadata: { planId: plan.id, restaurantId },
+        eventType: "plan_visit",
+        sourceKey: `plan_visit:${plan.id}:${restaurantId}`,
+        points: XP_REWARDS.plan_visit,
+        metadata: { planId: plan.id, restaurantId, source: "plan" },
       }).catch(() => {});
     }
     await refreshUserBadges().catch(() => {});
@@ -352,6 +353,13 @@ export async function listPollVotes(pollId: string): Promise<PlanPollVote[]> {
 }
 
 export async function getPollVoterToken(): Promise<string> {
+  try {
+    const userId = await getCurrentUserId();
+    return `usr_${userId}`;
+  } catch {
+    // Falls through to use anonymous token
+  }
+
   const existing = await AsyncStorage.getItem(POLL_VOTER_TOKEN_KEY);
   if (existing) return existing;
 

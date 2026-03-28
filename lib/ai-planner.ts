@@ -335,7 +335,10 @@ export async function generateAIPlans(
 ): Promise<AIPlan[]> {
   let venueContext = "";
   try {
-    venueContext = await buildVenueContext();
+    const contextTimeout = new Promise<string>((_, reject) =>
+      setTimeout(() => reject(new Error("Timeout generating venue context")), 5000)
+    );
+    venueContext = await Promise.race([buildVenueContext(), contextTimeout]);
   } catch (err) {
     warnPlannerOnce(
       "venue-context-failed",

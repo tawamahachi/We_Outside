@@ -24,7 +24,26 @@ export async function getReviews(restaurantId: string): Promise<UserReview[]> {
     .limit(20);
 
   if (error || !data) return [];
-  return data as UserReview[];
+  
+  const reviews = data as UserReview[];
+  if (reviews.length === 0) return reviews;
+
+  const userIds = Array.from(new Set(reviews.map((r) => r.user_id)));
+  const { data: profiles } = await supabase
+    .from("user_public_profiles")
+    .select("id, full_name, avatar_url")
+    .in("id", userIds);
+
+  const profilesMap = new Map((profiles || []).map((p) => [p.id, p]));
+
+  return reviews.map((r) => {
+    const p = profilesMap.get(r.user_id);
+    return {
+      ...r,
+      user_name: p?.full_name ?? undefined,
+      user_avatar: p?.avatar_url ?? undefined,
+    };
+  });
 }
 
 /** Return the current user's review for a restaurant, or null */

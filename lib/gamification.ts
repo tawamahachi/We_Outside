@@ -6,6 +6,7 @@ import { supabase } from "./supabase";
 export const XP_REWARDS = {
   review: 40,
   visit: 60,
+  plan_visit: 15,
   saved_spot: 12,
   shared_plan: 25,
 } as const;
@@ -174,7 +175,26 @@ async function upsertBadge(params: {
   );
 }
 
-export async function refreshUserBadges(): Promise<void> {
+let _refreshPromise: Promise<void> | null = null;
+
+export function refreshUserBadges(): Promise<void> {
+  if (_refreshPromise) return _refreshPromise;
+
+  _refreshPromise = new Promise((resolve) => {
+    setTimeout(async () => {
+      try {
+        await doRefreshUserBadges();
+      } finally {
+        _refreshPromise = null;
+        resolve();
+      }
+    }, 1000);
+  });
+
+  return _refreshPromise;
+}
+
+async function doRefreshUserBadges(): Promise<void> {
   const userId = await getCurrentUserId();
 
   const monthStart = new Date();

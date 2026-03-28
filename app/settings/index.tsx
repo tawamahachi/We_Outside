@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
+import type { ElementType, ReactNode } from "react";
 import {
   ArrowLeft,
   LogIn,
@@ -69,12 +70,19 @@ const mono = Platform.select({
   default: "monospace",
 });
 
+interface AccordionProps {
+  title: string;
+  icon?: ElementType;
+  children: ReactNode;
+  initiallyExpanded?: boolean;
+}
+
 function Accordion({
   title,
   icon: Icon,
   children,
   initiallyExpanded = false,
-}: any) {
+}: AccordionProps) {
   const { colors, isDark } = useTheme();
   const [expanded, setExpanded] = useState(initiallyExpanded);
 
@@ -155,13 +163,21 @@ function Accordion({
   );
 }
 
+interface SettingSwitchProps {
+  label: string;
+  description?: string;
+  value: boolean;
+  onValueChange: (value: boolean) => void;
+  isLast?: boolean;
+}
+
 function SettingSwitch({
   label,
   description,
   value,
   onValueChange,
   isLast = false,
-}: any) {
+}: SettingSwitchProps) {
   const { colors } = useTheme();
   return (
     <View
@@ -210,6 +226,15 @@ function SettingSwitch({
   );
 }
 
+interface SettingActionProps {
+  label: string;
+  description?: string;
+  icon?: ElementType;
+  onPress: () => void;
+  isLast?: boolean;
+  destructive?: boolean;
+}
+
 function SettingAction({
   label,
   description,
@@ -217,7 +242,7 @@ function SettingAction({
   onPress,
   isLast = false,
   destructive = false,
-}: any) {
+}: SettingActionProps) {
   const { colors } = useTheme();
   const textColor = destructive ? "#E05A5A" : colors.textPrimary;
   const iconColor = destructive ? "#E05A5A" : colors.textSecondary;
@@ -329,10 +354,10 @@ export default function SettingsScreen() {
     );
   }
 
-  function handleAuthAction(actionType: "email" | "password") {
+  function handleAuthAction() {
     Alert.alert(
-      "Account Settings",
-      `Feature to verify and change ${actionType} will be sent to your inbox or handled safely here.`,
+      "Manage Account",
+      "Your authentication details are managed securely by Google. Please handle password or email changes directly via your Google Account settings.",
     );
   }
 
@@ -650,14 +675,9 @@ export default function SettingsScreen() {
                 </Text>
               </View>
               <SettingAction
-                label="Change Email Address"
+                label="Manage Connected Google Account"
                 icon={Mail}
-                onPress={() => handleAuthAction("email")}
-              />
-              <SettingAction
-                label="Change Password"
-                icon={Lock}
-                onPress={() => handleAuthAction("password")}
+                onPress={() => handleAuthAction()}
               />
               <SettingAction
                 label="Sign Out"
@@ -792,12 +812,12 @@ export default function SettingsScreen() {
           <SettingAction
             label="Privacy Policy"
             icon={Shield}
-            onPress={() => router.push("../legal/privacy")}
+            onPress={() => router.push("/legal/privacy" as never)}
           />
           <SettingAction
             label="Terms of Service"
             icon={Info}
-            onPress={() => router.push("../legal/terms")}
+            onPress={() => router.push("/legal/terms" as never)}
             isLast={true}
           />
         </Accordion>

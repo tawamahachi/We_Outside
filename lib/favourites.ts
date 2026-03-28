@@ -154,14 +154,11 @@ export async function isSaved(slug: string): Promise<boolean> {
     return slug in all;
   }
 
-  const restaurantId = await getRestaurantIdBySlug(slug);
-  if (!restaurantId) return false;
-
   const { data, error } = await supabase
     .from("user_saved_spots")
-    .select("id")
+    .select("id, restaurants!inner(slug)")
     .eq("user_id", userId)
-    .eq("restaurant_id", restaurantId)
+    .eq("restaurants.slug", slug)
     .maybeSingle();
 
   return !error && !!data;
@@ -225,10 +222,13 @@ export async function toggleSave(slug: string, name: string): Promise<boolean> {
 }
 
 export async function clearSaved(): Promise<void> {
+  const userId = await getSignedInUserId();
+  
+  // Clear local fully first
   await AsyncStorage.removeItem(STORAGE_KEY);
 
-  const userId = await getSignedInUserId();
   if (userId) {
+    // Only then blast remote, explicitly scoped by user
     await supabase.from("user_saved_spots").delete().eq("user_id", userId);
   }
 }
