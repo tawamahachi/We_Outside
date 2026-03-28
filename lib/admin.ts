@@ -7,7 +7,7 @@ export async function isCurrentUserAdmin(): Promise<boolean> {
 
   if (!user) return false;
 
-  const { data, error } = await (supabase as any).rpc("is_app_admin", {
+  const { data, error } = await supabase.rpc("is_app_admin", {
     check_user_id: user.id,
   });
 

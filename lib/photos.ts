@@ -54,7 +54,7 @@ async function getCurrentUserId(): Promise<string> {
 export async function getRestaurantPhotos(
   restaurantId: string,
 ): Promise<RestaurantPhoto[]> {
-  const { data, error } = await (supabase as any)
+  const { data, error } = await supabase
     .from("restaurant_photos")
     .select("*")
     .eq("restaurant_id", restaurantId)
@@ -72,9 +72,9 @@ export async function getRestaurantPhotos(
 export async function listPendingRestaurantPhotos(): Promise<
   RestaurantPhoto[]
 > {
-  const { data, error } = await (supabase as any)
+  const { data, error } = await supabase
     .from("restaurant_photos")
-    .select("*, restaurants(name, slug)")
+    .select("*")
     .eq("status", "pending")
     .order("created_at", { ascending: true });
 
@@ -82,7 +82,30 @@ export async function listPendingRestaurantPhotos(): Promise<
     throw new Error(error?.message ?? "Failed to load pending photos.");
   }
 
-  return (data as RestaurantPhoto[]).map(withOptimizedImage);
+  const restaurantIds = Array.from(
+    new Set(data.map((photo) => photo.restaurant_id).filter(Boolean)),
+  );
+
+  const { data: restaurants } = restaurantIds.length
+    ? await supabase
+        .from("restaurants")
+        .select("id, name, slug")
+        .in("id", restaurantIds)
+    : { data: [] };
+
+  const restaurantMap = new Map(
+    (restaurants ?? []).map((restaurant) => [
+      restaurant.id,
+      { name: restaurant.name, slug: restaurant.slug },
+    ]),
+  );
+
+  return data.map((photo) =>
+    withOptimizedImage({
+      ...(photo as RestaurantPhoto),
+      restaurants: restaurantMap.get(photo.restaurant_id) ?? null,
+    }),
+  );
 }
 
 export async function uploadRestaurantPhoto(params: {
@@ -118,7 +141,7 @@ export async function uploadRestaurantPhoto(params: {
     resize: "cover",
   });
 
-  const { data, error } = await (supabase as any)
+  const { data, error } = await supabase
     .from("restaurant_photos")
     .insert({
       restaurant_id: params.restaurantId,
@@ -144,7 +167,7 @@ export async function moderateRestaurantPhoto(
   photoId: string,
   status: "approved" | "rejected",
 ): Promise<void> {
-  const { error } = await (supabase as any)
+  const { error } = await supabase
     .from("restaurant_photos")
     .update({
       status,

@@ -65,7 +65,7 @@ export async function submitReview(
     body: body.trim() || null,
   };
 
-  const { data, error } = await (supabase as any)
+  const { data, error } = await supabase
     .from("user_reviews")
     .upsert(payload, { onConflict: "restaurant_id,user_id" })
     .select()

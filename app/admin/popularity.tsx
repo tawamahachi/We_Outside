@@ -1,20 +1,26 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, ScrollView, Text, TouchableOpacity, View } from 'react-native';
-import { ChevronLeft, Flame } from 'lucide-react-native';
-import { useRouter } from 'expo-router';
-import { useTheme } from '@/context/ThemeContext';
-import { upsertPopularTime } from '@/lib/occupancy';
-import { supabase } from '@/lib/supabase';
-import { WebSafeSlider } from '@/components/WebSafeSlider';
+import { useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  ScrollView,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { ChevronLeft, Flame } from "lucide-react-native";
+import { useRouter } from "expo-router";
+import { useTheme } from "@/context/ThemeContext";
+import { upsertPopularTime } from "@/lib/occupancy";
+import { supabase } from "@/lib/supabase";
+import { WebSafeSlider } from "@/components/WebSafeSlider";
 
 type AdminLocation = {
   id: string;
   title: string | null;
-  restaurants?: { name: string } | null;
+  restaurantName: string;
 };
 
 const HOURS = Array.from({ length: 14 }, (_, index) => index + 9);
-const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 function getCurrentDayOfWeek() {
   const day = new Date().getDay();
@@ -25,15 +31,16 @@ export default function AdminPopularityScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const [locations, setLocations] = useState<AdminLocation[]>([]);
-  const [selectedLocationId, setSelectedLocationId] = useState('');
+  const [selectedLocationId, setSelectedLocationId] = useState("");
   const [selectedDay, setSelectedDay] = useState(getCurrentDayOfWeek());
   const [values, setValues] = useState<Record<number, number>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
   const selectedLocation = useMemo(
-    () => locations.find((location) => location.id === selectedLocationId) ?? null,
-    [locations, selectedLocationId]
+    () =>
+      locations.find((location) => location.id === selectedLocationId) ?? null,
+    [locations, selectedLocationId],
   );
 
   useEffect(() => {
@@ -41,21 +48,40 @@ export default function AdminPopularityScreen() {
 
     async function loadLocations() {
       setLoading(true);
-      const { data } = await (supabase as any)
-        .from('locations')
-        .select('id, title, restaurants(name)')
-        .order('title');
+      const [{ data: locationRows }, { data: restaurantRows }] =
+        await Promise.all([
+          supabase
+            .from("locations")
+            .select("id, title, restaurant_id")
+            .order("title"),
+          supabase.from("restaurants").select("id, name"),
+        ]);
 
       if (!mounted) return;
 
-      const rows = (data as AdminLocation[]) ?? [];
+      const restaurantNames = new Map(
+        (restaurantRows ?? []).map((restaurant) => [
+          restaurant.id,
+          restaurant.name,
+        ]),
+      );
+
+      const rows: AdminLocation[] = (locationRows ?? []).map((location) => ({
+        id: location.id,
+        title: location.title,
+        restaurantName:
+          restaurantNames.get(location.restaurant_id) ?? "Restaurant",
+      }));
+
       setLocations(rows);
-      setSelectedLocationId(rows[0]?.id ?? '');
+      setSelectedLocationId(rows[0]?.id ?? "");
       setLoading(false);
     }
 
     loadLocations();
-    return () => { mounted = false; };
+    return () => {
+      mounted = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -63,11 +89,11 @@ export default function AdminPopularityScreen() {
 
     async function loadValues() {
       if (!selectedLocationId) return;
-      const { data } = await (supabase as any)
-        .from('popular_times')
-        .select('hour, busyness_pct')
-        .eq('location_id', selectedLocationId)
-        .eq('day_of_week', selectedDay);
+      const { data } = await supabase
+        .from("popular_times")
+        .select("hour, busyness_pct")
+        .eq("location_id", selectedLocationId)
+        .eq("day_of_week", selectedDay);
 
       if (!mounted) return;
 
@@ -80,7 +106,9 @@ export default function AdminPopularityScreen() {
     }
 
     loadValues();
-    return () => { mounted = false; };
+    return () => {
+      mounted = false;
+    };
   }, [selectedDay, selectedLocationId]);
 
   async function handleSave() {
@@ -88,12 +116,14 @@ export default function AdminPopularityScreen() {
     setSaving(true);
     try {
       await Promise.all(
-        HOURS.map((hour) => upsertPopularTime({
-          locationId: selectedLocationId,
-          dayOfWeek: selectedDay,
-          hour,
-          busynessPct: values[hour] ?? 0,
-        }))
+        HOURS.map((hour) =>
+          upsertPopularTime({
+            locationId: selectedLocationId,
+            dayOfWeek: selectedDay,
+            hour,
+            busynessPct: values[hour] ?? 0,
+          }),
+        ),
       );
     } finally {
       setSaving(false);
@@ -102,51 +132,153 @@ export default function AdminPopularityScreen() {
 
   if (loading) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' }}>
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: colors.background,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
         <ActivityIndicator color={colors.textPrimary} />
       </View>
     );
   }
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ padding: 16, paddingBottom: 48 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 20, marginTop: 6 }}>
-        <TouchableOpacity onPress={() => router.back()} style={{ marginRight: 12, padding: 10, borderWidth: 1, borderColor: colors.border }}>
+    <ScrollView
+      style={{ flex: 1, backgroundColor: colors.background }}
+      contentContainerStyle={{ padding: 16, paddingBottom: 48 }}
+    >
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          marginBottom: 20,
+          marginTop: 6,
+        }}
+      >
+        <TouchableOpacity
+          onPress={() => router.back()}
+          style={{
+            marginRight: 12,
+            padding: 10,
+            borderWidth: 1,
+            borderColor: colors.border,
+          }}
+        >
           <ChevronLeft size={20} color={colors.textPrimary} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={{ color: colors.textPrimary, fontSize: 24, fontWeight: '800' }}>Popularity Signals</Text>
-          <Text style={{ color: colors.textSecondary, marginTop: 4 }}>Update the live busyness schedule used in discovery and restaurant pages.</Text>
+          <Text
+            style={{
+              color: colors.textPrimary,
+              fontSize: 24,
+              fontWeight: "800",
+            }}
+          >
+            Popularity Signals
+          </Text>
+          <Text style={{ color: colors.textSecondary, marginTop: 4 }}>
+            Update the live busyness schedule used in discovery and restaurant
+            pages.
+          </Text>
         </View>
       </View>
 
-      <View style={{ borderWidth: 1, borderColor: colors.border, padding: 16, marginBottom: 16 }}>
-        <Text style={{ color: colors.textSecondary, marginBottom: 10, fontWeight: '600' }}>Location</Text>
+      <View
+        style={{
+          borderWidth: 1,
+          borderColor: colors.border,
+          padding: 16,
+          marginBottom: 16,
+        }}
+      >
+        <Text
+          style={{
+            color: colors.textSecondary,
+            marginBottom: 10,
+            fontWeight: "600",
+          }}
+        >
+          Location
+        </Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           {locations.map((location) => (
             <TouchableOpacity
               key={location.id}
               onPress={() => setSelectedLocationId(location.id)}
-              style={{ marginRight: 8, borderWidth: 1, borderColor: colors.textPrimary, backgroundColor: selectedLocationId === location.id ? colors.textPrimary : colors.background, paddingHorizontal: 12, paddingVertical: 10 }}
+              style={{
+                marginRight: 8,
+                borderWidth: 1,
+                borderColor: colors.textPrimary,
+                backgroundColor:
+                  selectedLocationId === location.id
+                    ? colors.textPrimary
+                    : colors.background,
+                paddingHorizontal: 12,
+                paddingVertical: 10,
+              }}
             >
-              <Text style={{ color: selectedLocationId === location.id ? colors.background : colors.textPrimary, fontWeight: '700' }}>
-                {location.restaurants?.name}{location.title ? ` - ${location.title}` : ''}
+              <Text
+                style={{
+                  color:
+                    selectedLocationId === location.id
+                      ? colors.background
+                      : colors.textPrimary,
+                  fontWeight: "700",
+                }}
+              >
+                {location.restaurantName}
+                {location.title ? ` - ${location.title}` : ""}
               </Text>
             </TouchableOpacity>
           ))}
         </ScrollView>
       </View>
 
-      <View style={{ borderWidth: 1, borderColor: colors.border, padding: 16, marginBottom: 16 }}>
-        <Text style={{ color: colors.textSecondary, marginBottom: 10, fontWeight: '600' }}>Day</Text>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      <View
+        style={{
+          borderWidth: 1,
+          borderColor: colors.border,
+          padding: 16,
+          marginBottom: 16,
+        }}
+      >
+        <Text
+          style={{
+            color: colors.textSecondary,
+            marginBottom: 10,
+            fontWeight: "600",
+          }}
+        >
+          Day
+        </Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
           {DAY_LABELS.map((label, index) => (
             <TouchableOpacity
               key={label}
               onPress={() => setSelectedDay(index)}
-              style={{ borderWidth: 1, borderColor: colors.textPrimary, backgroundColor: selectedDay === index ? colors.textPrimary : colors.background, paddingHorizontal: 12, paddingVertical: 10 }}
+              style={{
+                borderWidth: 1,
+                borderColor: colors.textPrimary,
+                backgroundColor:
+                  selectedDay === index
+                    ? colors.textPrimary
+                    : colors.background,
+                paddingHorizontal: 12,
+                paddingVertical: 10,
+              }}
             >
-              <Text style={{ color: selectedDay === index ? colors.background : colors.textPrimary, fontWeight: '700' }}>
+              <Text
+                style={{
+                  color:
+                    selectedDay === index
+                      ? colors.background
+                      : colors.textPrimary,
+                  fontWeight: "700",
+                }}
+              >
                 {label}
               </Text>
             </TouchableOpacity>
@@ -155,20 +287,41 @@ export default function AdminPopularityScreen() {
       </View>
 
       <View style={{ borderWidth: 1, borderColor: colors.border, padding: 16 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 8,
+            marginBottom: 12,
+          }}
+        >
           <Flame size={16} color={colors.textPrimary} />
-          <Text style={{ color: colors.textPrimary, fontSize: 18, fontWeight: '700' }}>
-            {selectedLocation?.restaurants?.name}{selectedLocation?.title ? ` - ${selectedLocation.title}` : ''}
+          <Text
+            style={{
+              color: colors.textPrimary,
+              fontSize: 18,
+              fontWeight: "700",
+            }}
+          >
+            {selectedLocation?.restaurantName}
+            {selectedLocation?.title ? ` - ${selectedLocation.title}` : ""}
           </Text>
         </View>
 
         {HOURS.map((hour) => (
           <View key={hour} style={{ marginBottom: 16 }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-              <Text style={{ color: colors.textSecondary, fontWeight: '600' }}>
+            <View
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: 6,
+              }}
+            >
+              <Text style={{ color: colors.textSecondary, fontWeight: "600" }}>
                 {hour}:00 - {hour + 1}:00
               </Text>
-              <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>
+              <Text style={{ color: colors.textPrimary, fontWeight: "700" }}>
                 {values[hour] ?? 0}%
               </Text>
             </View>
@@ -177,20 +330,41 @@ export default function AdminPopularityScreen() {
               maximumValue={100}
               step={5}
               value={values[hour] ?? 0}
-              onValueChange={(value) => setValues((prev) => ({ ...prev, [hour]: Math.round(value) }))}
+              onValueChange={(value) =>
+                setValues((prev) => ({ ...prev, [hour]: Math.round(value) }))
+              }
               minimumTrackTintColor={colors.textPrimary}
               maximumTrackTintColor={colors.border}
               thumbTintColor={colors.textPrimary}
-              style={{ width: '100%', height: 32 }}
+              style={{ width: "100%", height: 32 }}
             />
           </View>
         ))}
 
-        <TouchableOpacity onPress={handleSave} disabled={saving} style={{ marginTop: 8, borderWidth: 1, borderColor: colors.textPrimary, backgroundColor: colors.textPrimary, paddingVertical: 14, alignItems: 'center' }}>
+        <TouchableOpacity
+          onPress={handleSave}
+          disabled={saving}
+          style={{
+            marginTop: 8,
+            borderWidth: 1,
+            borderColor: colors.textPrimary,
+            backgroundColor: colors.textPrimary,
+            paddingVertical: 14,
+            alignItems: "center",
+          }}
+        >
           {saving ? (
             <ActivityIndicator color={colors.background} />
           ) : (
-            <Text style={{ color: colors.background, fontWeight: '800', letterSpacing: 1 }}>SAVE LIVE PULSE</Text>
+            <Text
+              style={{
+                color: colors.background,
+                fontWeight: "800",
+                letterSpacing: 1,
+              }}
+            >
+              SAVE LIVE PULSE
+            </Text>
           )}
         </TouchableOpacity>
       </View>

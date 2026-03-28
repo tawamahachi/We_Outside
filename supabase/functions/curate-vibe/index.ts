@@ -83,6 +83,16 @@ async function enforceAiRateLimit(req: Request): Promise<void> {
   }
 }
 
+function isAiAction(action: string): boolean {
+  return [
+    "generateAIPlans",
+    "generateRestaurantCombos",
+    "generateDateIdeas",
+    "conciergeChat",
+    "analyzeMenuImage",
+  ].includes(action);
+}
+
 Deno.serve(async (req) => {
   // Handle CORS preflight requests
   if (req.method === "OPTIONS") {
@@ -100,9 +110,12 @@ Deno.serve(async (req) => {
       throw new Error("DEEPSEEK_API_KEY is not configured in the environment.");
     }
 
-    await enforceAiRateLimit(req);
+    if (isAiAction(String(action ?? ""))) {
+      await enforceAiRateLimit(req);
+    }
 
     let systemPrompt = "";
+    let messages: Array<Record<string, unknown>> = [];
 
     if (action === "generateAIPlans") {
       const {
@@ -288,6 +301,47 @@ Respond ONLY with valid JSON exactly matching this structure:
     }
   ]
 }`;
+    } else if (action === "analyzeMenuImage") {
+      const { imageBase64, mimeType } = body;
+      if (!imageBase64) {
+        throw new Error("Missing required parameter: imageBase64.");
+      }
+
+      systemPrompt = `You are a menu OCR assistant for a Harare, Zimbabwe restaurant guide app.
+Analyze the supplied menu image and extract every item with its price.
+
+Return ONLY valid JSON with this exact structure:
+{
+  "restaurant": "Restaurant name if visible, or 'Unknown'",
+  "items": [
+    { "name": "Item Name", "price": 12.5, "category": "Main|Starter|Side|Drink|Dessert" }
+  ]
+}
+
+Rules:
+- Prices are in USD. If you see ZWL prices, estimate the USD equivalent conservatively.
+- If a price is unclear, use 0.
+- Categorize each item as Main, Starter, Side, Drink, or Dessert.
+- Include all menu items you can read, even if partial.`;
+
+      messages = [
+        { role: "system", content: systemPrompt },
+        {
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: "Extract the restaurant name and all visible menu items from this image.",
+            },
+            {
+              type: "image_url",
+              image_url: {
+                url: `data:${mimeType || "image/jpeg"};base64,${imageBase64}`,
+              },
+            },
+          ],
+        },
+      ];
     } else {
       // Legacy fallback: original budget/heads/vibe interface
       const { budget, heads, vibe } = body;
@@ -306,6 +360,10 @@ Parameters:
 Respond ONLY with valid JSON structure representing the plan.`;
     }
 
+    if (messages.length === 0) {
+      messages = [{ role: "system", content: systemPrompt }];
+    }
+
     // Call DeepSeek API
     const response = await fetch("https://api.deepseek.com/chat/completions", {
       method: "POST",
@@ -315,7 +373,7 @@ Respond ONLY with valid JSON structure representing the plan.`;
       },
       body: JSON.stringify({
         model: "deepseek-chat",
-        messages: [{ role: "system", content: systemPrompt }],
+        messages,
         response_format: { type: "json_object" },
       }),
     });

@@ -32,7 +32,7 @@ async function getSignedInUserId(): Promise<string | null> {
 }
 
 async function getRestaurantIdBySlug(slug: string): Promise<string | null> {
-  const { data, error } = await (supabase as any)
+  const { data, error } = await supabase
     .from("restaurants")
     .select("id")
     .eq("slug", slug)
@@ -43,19 +43,40 @@ async function getRestaurantIdBySlug(slug: string): Promise<string | null> {
 }
 
 async function getRemoteSaved(userId: string): Promise<SavedEntry[]> {
-  const { data, error } = await (supabase as any)
+  const { data, error } = await supabase
     .from("user_saved_spots")
-    .select("saved_at, restaurants!inner(slug, name)")
+    .select("restaurant_id, saved_at")
     .eq("user_id", userId)
     .order("saved_at", { ascending: false });
 
   if (error || !data) return [];
 
-  return data.map((row: any) => ({
-    slug: row.restaurants.slug,
-    name: row.restaurants.name,
-    savedAt: row.saved_at,
-  }));
+  const restaurantIds = data.map((row) => row.restaurant_id);
+  if (restaurantIds.length === 0) return [];
+
+  const { data: restaurants } = await supabase
+    .from("restaurants")
+    .select("id, slug, name")
+    .in("id", restaurantIds);
+
+  const restaurantById = new Map(
+    (restaurants ?? []).map((restaurant) => [
+      restaurant.id,
+      { slug: restaurant.slug, name: restaurant.name },
+    ]),
+  );
+
+  return data
+    .map((row) => {
+      const restaurant = restaurantById.get(row.restaurant_id);
+      if (!restaurant) return null;
+      return {
+        slug: restaurant.slug,
+        name: restaurant.name,
+        savedAt: row.saved_at,
+      } satisfies SavedEntry;
+    })
+    .filter((entry): entry is SavedEntry => Boolean(entry));
 }
 
 export async function syncLocalSavedToRemote(): Promise<void> {
@@ -66,7 +87,7 @@ export async function syncLocalSavedToRemote(): Promise<void> {
   const entries = Object.values(local);
   if (entries.length === 0) return;
 
-  const { data: restaurants } = await (supabase as any)
+  const { data: restaurants } = await supabase
     .from("restaurants")
     .select("id, slug")
     .in(
@@ -89,15 +110,21 @@ export async function syncLocalSavedToRemote(): Promise<void> {
         saved_at: entry.savedAt,
       };
     })
-    .filter(Boolean);
+    .filter(
+      (
+        entry,
+      ): entry is {
+        user_id: string;
+        restaurant_id: string;
+        saved_at: string;
+      } => Boolean(entry),
+    );
 
   if (payload.length > 0) {
-    await (supabase as any)
-      .from("user_saved_spots")
-      .upsert(payload, {
-        onConflict: "user_id,restaurant_id",
-        ignoreDuplicates: true,
-      });
+    await supabase.from("user_saved_spots").upsert(payload, {
+      onConflict: "user_id,restaurant_id",
+      ignoreDuplicates: true,
+    });
   }
 }
 
@@ -130,7 +157,7 @@ export async function isSaved(slug: string): Promise<boolean> {
   const restaurantId = await getRestaurantIdBySlug(slug);
   if (!restaurantId) return false;
 
-  const { data, error } = await (supabase as any)
+  const { data, error } = await supabase
     .from("user_saved_spots")
     .select("id")
     .eq("user_id", userId)
@@ -152,7 +179,7 @@ export async function toggleSave(slug: string, name: string): Promise<boolean> {
     if (userId) {
       const restaurantId = await getRestaurantIdBySlug(slug);
       if (restaurantId) {
-        await (supabase as any)
+        await supabase
           .from("user_saved_spots")
           .delete()
           .eq("user_id", userId)
@@ -171,7 +198,7 @@ export async function toggleSave(slug: string, name: string): Promise<boolean> {
   if (userId) {
     const restaurantId = await getRestaurantIdBySlug(slug);
     if (restaurantId) {
-      await (supabase as any).from("user_saved_spots").upsert(
+      await supabase.from("user_saved_spots").upsert(
         {
           user_id: userId,
           restaurant_id: restaurantId,
@@ -202,9 +229,6 @@ export async function clearSaved(): Promise<void> {
 
   const userId = await getSignedInUserId();
   if (userId) {
-    await (supabase as any)
-      .from("user_saved_spots")
-      .delete()
-      .eq("user_id", userId);
+    await supabase.from("user_saved_spots").delete().eq("user_id", userId);
   }
 }

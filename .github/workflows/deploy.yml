@@ -90,6 +90,9 @@ jobs:
       - name: Deploy curate-vibe function
         run: supabase functions deploy curate-vibe --project-ref "$SUPABASE_PROJECT_REF"
 
+      - name: Deploy account-center function
+        run: supabase functions deploy account-center --project-ref "$SUPABASE_PROJECT_REF"
+
       - name: Deploy test-ping function
         run: supabase functions deploy test-ping --project-ref "$SUPABASE_PROJECT_REF"
 

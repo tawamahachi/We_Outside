@@ -36,7 +36,9 @@ import {
   trackSharedPlan,
   type SavedPlanRecord,
 } from "@/lib/plans";
+import { openPlanCalendarDraft } from "@/lib/calendar";
 import { successHaptic, tapHaptic } from "@/lib/haptics";
+import { getCalendarSyncEnabled } from "@/lib/user-settings";
 
 const mono = Platform.select({
   ios: "Menlo",
@@ -230,10 +232,18 @@ export default function PlanScreen() {
         await openShareSheet(stored.title, shareUrl);
         await trackSharedPlan(stored.id, stored.share_token).catch(() => {});
       } else {
+        const calendarSyncEnabled = await getCalendarSyncEnabled().catch(
+          () => false,
+        );
         showNotice(
           "Plan saved",
-          "This route is now in My Plans on your profile.",
+          calendarSyncEnabled
+            ? "This route is in My Plans. Opening a calendar draft now."
+            : "This route is now in My Plans on your profile.",
         );
+        if (calendarSyncEnabled) {
+          await openPlanCalendarDraft(selectedPlan).catch(() => {});
+        }
       }
     } catch (err: any) {
       trackEvent("plan_save_failed", {

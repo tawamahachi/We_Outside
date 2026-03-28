@@ -8,7 +8,24 @@
  * (local dev without a project) so the app never hard-crashes.
  */
 
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import type { Database } from "./database.types";
+import {
+  DEFAULT_CITY_NAME,
+  DEFAULT_MAP_REGION,
+  hasValidCoordinates,
+} from "./location-config";
+import { getExcludedRestaurantSlugs } from "./user-settings";
 import { supabase } from "./supabase";
+
+type RestaurantRow = Database["public"]["Tables"]["restaurants"]["Row"];
+type LocationRow = Database["public"]["Tables"]["locations"]["Row"];
+type MenuCategoryRow = Database["public"]["Tables"]["menu_categories"]["Row"];
+type MenuItemRow = Database["public"]["Tables"]["menu_items"]["Row"];
+type RestaurantListViewRow =
+  Database["public"]["Views"]["restaurant_list_view"]["Row"];
+type MapLocationViewRow =
+  Database["public"]["Views"]["map_locations_view"]["Row"];
 
 const _warnedRestaurantPaths = new Set<string>();
 
@@ -68,8 +85,8 @@ export interface RestaurantDetail {
   slug: string;
   location: string;
   address: string;
-  lat: number;
-  lng: number;
+  lat: number | null;
+  lng: number | null;
   rating: number;
   reviews: string;
   priceLevel: string;
@@ -349,9 +366,70 @@ function placeholderImage(seed: string | number): string {
 let _listCache: RestaurantListItem[] | null = null;
 let _listCacheTime = 0;
 const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
+const LIST_CACHE_KEY = "@restaurant_list_cache_v1";
 
 function cacheValid(): boolean {
   return _listCache !== null && Date.now() - _listCacheTime < CACHE_TTL;
+}
+
+function filterExcludedRestaurants(
+  rows: RestaurantListItem[],
+  excludedSlugs: Set<string>,
+): RestaurantListItem[] {
+  if (excludedSlugs.size === 0) return rows;
+  return rows.filter((row) => !excludedSlugs.has(row.slug));
+}
+
+function estimateTaxiUsd(
+  latitude: number | null | undefined,
+  longitude: number | null | undefined,
+): number {
+  if (!hasValidCoordinates(latitude, longitude)) return 6;
+
+  const km = getDistanceKm(
+    DEFAULT_MAP_REGION.latitude,
+    DEFAULT_MAP_REGION.longitude,
+    latitude,
+    longitude!,
+  );
+  return Math.max(3, Math.min(22, Math.round(2.5 + km * 0.85)));
+}
+
+async function readPersistedRestaurantList(): Promise<
+  RestaurantListItem[] | null
+> {
+  try {
+    const raw = await AsyncStorage.getItem(LIST_CACHE_KEY);
+    if (!raw) return null;
+
+    const parsed = JSON.parse(raw) as {
+      ts?: number;
+      data?: RestaurantListItem[];
+    };
+
+    if (
+      !parsed?.ts ||
+      !Array.isArray(parsed.data) ||
+      Date.now() - parsed.ts >= CACHE_TTL
+    ) {
+      return null;
+    }
+
+    _listCacheTime = parsed.ts;
+    _listCache = parsed.data;
+    return parsed.data;
+  } catch {
+    return null;
+  }
+}
+
+async function persistRestaurantList(
+  rows: RestaurantListItem[],
+): Promise<void> {
+  await AsyncStorage.setItem(
+    LIST_CACHE_KEY,
+    JSON.stringify({ ts: Date.now(), data: rows }),
+  );
 }
 
 /** Force-clear the cache (e.g. after a submission is approved) */
@@ -363,10 +441,23 @@ export function invalidateCache(): void {
 // ─── Public API ──────────────────────────────────────────────────────────────
 
 /** Get the flat list for the home page / listing. Now async. */
-export async function getAllRestaurants(): Promise<RestaurantListItem[]> {
-  if (cacheValid()) return _listCache!;
+export async function getAllRestaurants(
+  options: { includeExcluded?: boolean } = {},
+): Promise<RestaurantListItem[]> {
+  const excludedSlugs = options.includeExcluded
+    ? new Set<string>()
+    : new Set(await getExcludedRestaurantSlugs());
 
-  const { data, error } = await (supabase as any)
+  if (cacheValid()) {
+    return filterExcludedRestaurants(_listCache!, excludedSlugs);
+  }
+
+  const persisted = await readPersistedRestaurantList();
+  if (persisted) {
+    return filterExcludedRestaurants(persisted, excludedSlugs);
+  }
+
+  const { data, error } = await supabase
     .from("restaurant_list_view")
     .select("*")
     .order("trending", { ascending: false });
@@ -377,31 +468,35 @@ export async function getAllRestaurants(): Promise<RestaurantListItem[]> {
       "[restaurants] list query failed, returning cache or []",
       error?.message,
     );
-    return _listCache ?? [];
+    return filterExcludedRestaurants(
+      _listCache ?? persisted ?? [],
+      excludedSlugs,
+    );
   }
 
   _listCache = data
-    .filter((r: any) => Number(r.menu_item_count || 0) > 0)
-    .map((r: any) => {
+    .filter((r: RestaurantListViewRow) => Number(r.menu_item_count || 0) > 0)
+    .map((r: RestaurantListViewRow) => {
       const about = asAboutArray(r.about);
       const vibes = deriveVibes(r.category, about, r.name);
       return {
         id: r.id,
         name: r.name,
         slug: r.slug,
-        location: r.location ?? "Harare",
+        location: r.location ?? DEFAULT_CITY_NAME,
         description: r.category ?? "Restaurant",
         rating: r.rating ?? 4.0,
         priceLevel: r.price_level ?? "$$",
         image: r.image ?? placeholderImage(r.slug),
         trending: r.trending ?? false,
-        estimatedTaxi: Math.round(3 + Math.random() * 7), // placeholder until real routing
+        estimatedTaxi: estimateTaxiUsd(r.latitude, r.longitude),
         costPerPerson: r.cost_per_person ?? 15,
         vibes,
       };
     });
   _listCacheTime = Date.now();
-  return _listCache ?? [];
+  await persistRestaurantList(_listCache ?? []).catch(() => {});
+  return filterExcludedRestaurants(_listCache ?? [], excludedSlugs);
 }
 
 /** Get detailed data for a single restaurant by slug. Now async. */
@@ -409,7 +504,7 @@ export async function getRestaurantBySlug(
   slug: string,
 ): Promise<RestaurantDetail | null> {
   // 1. Fetch restaurant row
-  const { data: rest, error: restErr } = await (supabase as any)
+  const { data: rest, error: restErr } = await supabase
     .from("restaurants")
     .select("*")
     .eq("slug", slug)
@@ -418,20 +513,20 @@ export async function getRestaurantBySlug(
   if (restErr || !rest) return null;
 
   // 2. Fetch locations for this restaurant
-  const { data: locs } = await (supabase as any)
+  const { data: locs } = await supabase
     .from("locations")
     .select("*")
     .eq("restaurant_id", rest.id)
     .order("review_count", { ascending: false });
 
   // 3. Fetch menu categories + items
-  const { data: cats } = await (supabase as any)
+  const { data: cats } = await supabase
     .from("menu_categories")
     .select("id, name, sort_order, source")
     .eq("restaurant_id", rest.id)
     .order("sort_order");
 
-  const { data: items } = await (supabase as any)
+  const { data: items } = await supabase
     .from("menu_items")
     .select("name, price, description, item_type, category_id")
     .eq("restaurant_id", rest.id);
@@ -441,7 +536,7 @@ export async function getRestaurantBySlug(
   let openHoursStr = "Hours not available";
 
   if (primaryLoc) {
-    const { data: hours } = await (supabase as any)
+    const { data: hours } = await supabase
       .from("open_hours")
       .select("day_of_week, time_ranges")
       .eq("location_id", primaryLoc.id);
@@ -457,13 +552,11 @@ export async function getRestaurantBySlug(
         "Sunday",
       ];
       const todayIdx = new Date().getDay() === 0 ? 6 : new Date().getDay() - 1;
-      const todayRow = hours.find((h: any) => h.day_of_week === todayIdx);
+      const todayRow = hours.find((h) => h.day_of_week === todayIdx);
       if (todayRow && todayRow.time_ranges?.length) {
         openHoursStr = `Today: ${todayRow.time_ranges.join(", ")}`;
       } else {
-        const first = hours.sort(
-          (a: any, b: any) => a.day_of_week - b.day_of_week,
-        )[0];
+        const first = hours.sort((a, b) => a.day_of_week - b.day_of_week)[0];
         openHoursStr = `${dayNames[first.day_of_week]}: ${first.time_ranges?.join(", ") ?? ""}`;
       }
     }
@@ -500,7 +593,7 @@ export async function getRestaurantBySlug(
   }));
 
   // 6. Build locations list
-  const locations: LocationDetail[] = (locs ?? []).map((loc: any) => ({
+  const locations: LocationDetail[] = (locs ?? []).map((loc: LocationRow) => ({
     title: loc.title ?? "",
     address: loc.address ?? "",
     lat: loc.latitude,
@@ -530,37 +623,40 @@ export async function getRestaurantBySlug(
 
   // Compute cost_per_person from menu prices
   const prices = (items ?? [])
-    .filter((i: any) => i.price && i.price > 0)
-    .map((i: any) => i.price as number);
-  prices.sort((a: any, b: any) => a - b);
+    .filter((item) => item.price != null && item.price > 0)
+    .map((item) => item.price as number);
+  prices.sort((a, b) => a - b);
   let costPerPerson = 15;
   if (prices.length > 0) {
     const lo = Math.floor(prices.length * 0.25);
     const hi = Math.ceil(prices.length * 0.75);
     const mid = prices.slice(lo, hi);
     if (mid.length > 0) {
-      const avg = mid.reduce((s: any, p: any) => s + p, 0) / mid.length;
+      const avg = mid.reduce((sum, price) => sum + price, 0) / mid.length;
       costPerPerson = avg <= 5 ? Math.round(avg * 2) : Math.round(avg);
     }
   }
+
+  const latitude = primaryLoc?.latitude ?? null;
+  const longitude = primaryLoc?.longitude ?? null;
 
   return {
     id: rest.id,
     name: rest.name,
     slug: rest.slug,
-    location: primaryLoc?.address ?? primaryLoc?.title ?? "Harare",
+    location: primaryLoc?.address ?? primaryLoc?.title ?? DEFAULT_CITY_NAME,
     address: primaryLoc?.address ?? "",
-    lat: primaryLoc?.latitude ?? -17.8292,
-    lng: primaryLoc?.longitude ?? 31.0522,
+    lat: latitude,
+    lng: longitude,
     rating: primaryLoc?.review_rating ?? 4.0,
     reviews: formatReviewCount(primaryLoc?.review_count ?? null),
     priceLevel: costPerPerson <= 8 ? "$" : costPerPerson <= 15 ? "$$" : "$$$",
     vibe: vibes[0] ?? "casual",
-    vibeDescription: `A ${vibes.join(" & ")} spot in Harare`,
+    vibeDescription: `A ${vibes.join(" & ")} spot in ${DEFAULT_CITY_NAME}`,
     image: primaryLoc?.thumbnail ?? placeholderImage(slug),
     images,
     costPerPerson,
-    estimatedTaxi: Math.round(3 + Math.random() * 7),
+    estimatedTaxi: estimateTaxiUsd(latitude, longitude),
     openHours: openHoursStr,
     vibes,
     trending: (primaryLoc?.review_count ?? 0) > 100,
@@ -573,14 +669,13 @@ export async function getRestaurantBySlug(
 
 /** Get all locations with coordinates for the interactive map. Now async. */
 export async function getMapLocations(): Promise<MapLocation[]> {
+  const excludedSlugs = new Set(await getExcludedRestaurantSlugs());
   // First get valid menus directly from the list view since map view lacks the count
-  const { data: menuCounts, error: countErr } = await (supabase as any)
+  const { data: menuCounts, error: countErr } = await supabase
     .from("restaurant_list_view")
     .select("slug, menu_item_count");
 
-  const { data, error } = await (supabase as any)
-    .from("map_locations_view")
-    .select("*");
+  const { data, error } = await supabase.from("map_locations_view").select("*");
 
   if (countErr || error || !data || !menuCounts) {
     warnRestaurantsOnce(
@@ -594,25 +689,26 @@ export async function getMapLocations(): Promise<MapLocation[]> {
   // Find IDs that have menus
   const validRestaurantSlugs = new Set(
     menuCounts
-      .filter((r: any) => Number(r.menu_item_count || 0) > 0)
-      .map((r: any) => r.slug),
+      .filter((row) => Number(row.menu_item_count || 0) > 0)
+      .map((row) => row.slug),
   );
 
   return data
     .filter(
-      (r: any) =>
-        r.latitude != null &&
-        r.longitude != null &&
-        validRestaurantSlugs.has(r.slug),
+      (row: MapLocationViewRow) =>
+        row.latitude != null &&
+        row.longitude != null &&
+        validRestaurantSlugs.has(row.slug) &&
+        !excludedSlugs.has(row.slug),
     )
-    .map((r: any) => ({
-      id: r.id,
-      name: r.title ?? r.restaurant_name,
-      lat: r.latitude as number,
-      lng: r.longitude as number,
-      type: r.category ?? "Restaurant",
-      price: r.price_level ?? "$$",
-      slug: r.slug,
+    .map((row: MapLocationViewRow) => ({
+      id: row.id,
+      name: row.title ?? row.restaurant_name,
+      lat: row.latitude,
+      lng: row.longitude,
+      type: row.category ?? "Restaurant",
+      price: row.price_level ?? "$$",
+      slug: row.slug,
     }));
 }
 
@@ -656,17 +752,17 @@ const SET_LABELS = ["Set A", "Set B", "Set C"];
 async function getMenuItemsForPlan(
   restaurantId: string,
 ): Promise<PlanMenuItem[]> {
-  const { data } = await (supabase as any)
+  const { data } = await supabase
     .from("menu_items")
     .select("name, price, item_type")
     .eq("restaurant_id", restaurantId)
     .gt("price", 0);
 
   if (!data) return [];
-  return data.map((i: any) => ({
-    name: i.name,
-    price: i.price ?? 0,
-    type: i.item_type ?? "main",
+  return data.map((item) => ({
+    name: item.name,
+    price: item.price ?? 0,
+    type: item.item_type ?? "main",
   }));
 }
 

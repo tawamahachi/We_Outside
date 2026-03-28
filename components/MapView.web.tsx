@@ -10,6 +10,7 @@ import React, {
   useState,
   useCallback,
 } from "react";
+import { DEFAULT_MAP_REGION } from "@/lib/location-config";
 
 interface Region {
   latitude: number;
@@ -270,7 +271,7 @@ export function MapView({
       const map = L.map(divRef.current, {
         center: center
           ? [center.latitude, center.longitude]
-          : [-17.8292, 31.0522],
+          : [DEFAULT_MAP_REGION.latitude, DEFAULT_MAP_REGION.longitude],
         zoom: 14,
         zoomControl: true,
       });

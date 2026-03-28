@@ -5,6 +5,12 @@ verify_jwt = false
 import_map = "./functions/curate-vibe/deno.json"
 entrypoint = "./functions/curate-vibe/index.ts"
 
+[functions.account-center]
+enabled = true
+verify_jwt = true
+import_map = "./functions/account-center/deno.json"
+entrypoint = "./functions/account-center/index.ts"
+
 [functions.test-ping]
 enabled = true
 verify_jwt = true

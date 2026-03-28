@@ -1,5 +1,6 @@
 import type { User } from "@supabase/supabase-js";
 import { computeWeekendStreak, getLevelMeta } from "./gamification-utils";
+import type { Json } from "./database.types";
 import { supabase } from "./supabase";
 
 export const XP_REWARDS = {
@@ -47,6 +48,21 @@ export interface GamificationSummary {
   badges: UserBadge[];
 }
 
+function toJsonObject(value: Record<string, unknown> | undefined): Json {
+  return (value ?? {}) as unknown as Json;
+}
+
+function getPlanInputVibe(inputParams: Json | null): string {
+  if (
+    !inputParams ||
+    typeof inputParams !== "object" ||
+    Array.isArray(inputParams)
+  ) {
+    return "";
+  }
+  return String((inputParams as { vibe?: string }).vibe ?? "");
+}
+
 function createUsername(user: User): string {
   const fromMeta = String(user.user_metadata?.preferred_username ?? "")
     .trim()
@@ -86,7 +102,7 @@ export async function syncUserProfile(user: User): Promise<void> {
     city: "Harare",
   };
 
-  await (supabase as any)
+  await supabase
     .from("user_public_profiles")
     .upsert(payload, { onConflict: "id" });
 }
@@ -98,7 +114,7 @@ export async function awardXpEvent(params: {
   metadata?: Record<string, unknown>;
 }): Promise<boolean> {
   const userId = await getCurrentUserId();
-  const { data, error } = await (supabase as any)
+  const { data, error } = await supabase
     .from("user_xp_events")
     .upsert(
       {
@@ -106,7 +122,7 @@ export async function awardXpEvent(params: {
         event_type: params.eventType,
         source_key: params.sourceKey,
         points: params.points,
-        metadata: params.metadata ?? {},
+        metadata: toJsonObject(params.metadata),
       },
       {
         onConflict: "user_id,source_key",
@@ -124,7 +140,7 @@ export async function awardXpEvent(params: {
 
 export async function listUserBadges(userId?: string): Promise<UserBadge[]> {
   const resolvedUserId = userId ?? (await getCurrentUserId());
-  const { data, error } = await (supabase as any)
+  const { data, error } = await supabase
     .from("user_badges")
     .select("*")
     .eq("user_id", resolvedUserId)
@@ -144,13 +160,13 @@ async function upsertBadge(params: {
   description: string;
   metadata?: Record<string, unknown>;
 }): Promise<void> {
-  await (supabase as any).from("user_badges").upsert(
+  await supabase.from("user_badges").upsert(
     {
       user_id: params.userId,
       badge_key: params.badgeKey,
       badge_name: params.badgeName,
       description: params.description,
-      metadata: params.metadata ?? {},
+      metadata: toJsonObject(params.metadata),
     },
     {
       onConflict: "user_id,badge_key",
@@ -166,15 +182,15 @@ export async function refreshUserBadges(): Promise<void> {
   monthStart.setHours(0, 0, 0, 0);
 
   const [reviewsRes, visitsRes, plansRes] = await Promise.all([
-    (supabase as any)
+    supabase
       .from("user_reviews")
       .select("restaurant_id", { count: "exact" })
       .eq("user_id", userId),
-    (supabase as any)
+    supabase
       .from("user_visits")
       .select("restaurant_id, visit_date")
       .eq("user_id", userId),
-    (supabase as any)
+    supabase
       .from("saved_plans")
       .select("id, vibe, people, total_estimated_spend, input_params")
       .eq("user_id", userId),
@@ -186,18 +202,18 @@ export async function refreshUserBadges(): Promise<void> {
 
   const visitedThisMonth = new Set(
     visits
-      .filter((visit: any) => new Date(visit.visit_date) >= monthStart)
-      .map((visit: any) => visit.restaurant_id),
+      .filter((visit) => new Date(visit.visit_date) >= monthStart)
+      .map((visit) => visit.restaurant_id),
   );
 
-  const dateNightPlans = plans.filter((plan: any) => {
+  const dateNightPlans = plans.filter((plan) => {
     const vibe = String(
-      plan.vibe ?? plan.input_params?.vibe ?? "",
+      plan.vibe ?? getPlanInputVibe(plan.input_params) ?? "",
     ).toLowerCase();
     return vibe.includes("romantic") || vibe.includes("date");
   }).length;
 
-  const budgetKingPlans = plans.filter((plan: any) => {
+  const budgetKingPlans = plans.filter((plan) => {
     const perPerson =
       Number(plan.total_estimated_spend ?? 0) /
       Math.max(Number(plan.people ?? 1), 1);
@@ -252,22 +268,22 @@ export async function getGamificationSummary(): Promise<GamificationSummary> {
 
   const [xpEventsRes, badges, savedSpotsRes, visitsRes, reviewsRes] =
     await Promise.all([
-      (supabase as any)
+      supabase
         .from("user_xp_events")
         .select("points, created_at, event_type")
         .eq("user_id", userId)
         .order("created_at", { ascending: false }),
       listUserBadges(userId),
-      (supabase as any)
+      supabase
         .from("user_saved_spots")
         .select("id", { count: "exact" })
         .eq("user_id", userId),
-      (supabase as any)
+      supabase
         .from("user_visits")
         .select("visit_date")
         .eq("user_id", userId)
         .order("visit_date", { ascending: false }),
-      (supabase as any)
+      supabase
         .from("user_reviews")
         .select("id", { count: "exact" })
         .eq("user_id", userId),
@@ -275,12 +291,12 @@ export async function getGamificationSummary(): Promise<GamificationSummary> {
 
   const xpEvents = xpEventsRes.data ?? [];
   const totalXp = xpEvents.reduce(
-    (sum: number, event: any) => sum + Number(event.points ?? 0),
+    (sum: number, event) => sum + Number(event.points ?? 0),
     0,
   );
   const monthlyXp = xpEvents
-    .filter((event: any) => new Date(event.created_at) >= monthStart)
-    .reduce((sum: number, event: any) => sum + Number(event.points ?? 0), 0);
+    .filter((event) => new Date(event.created_at) >= monthStart)
+    .reduce((sum: number, event) => sum + Number(event.points ?? 0), 0);
 
   const { level, currentLevelFloor, nextLevelXp, progressToNext, title } =
     getLevelMeta(totalXp);
@@ -300,7 +316,7 @@ export async function getGamificationSummary(): Promise<GamificationSummary> {
       visits: visits.length,
       savedSpots: savedSpotsRes.count ?? savedSpotsRes.data?.length ?? 0,
       sharedPlans: xpEvents.filter(
-        (event: any) => event.event_type === "shared_plan",
+        (event) => event.event_type === "shared_plan",
       ).length,
     },
     badges,
@@ -310,16 +326,11 @@ export async function getGamificationSummary(): Promise<GamificationSummary> {
 export async function getMonthlyLeaderboard(
   limit = 10,
 ): Promise<LeaderboardEntry[]> {
-  const { data, error } = await (supabase as any).rpc(
-    "get_monthly_leaderboard",
-    {
-      limit_count: limit,
-    },
-  );
+  const { data, error } = await supabase.rpc("get_monthly_leaderboard");
 
   if (error || !data) {
     throw new Error(error?.message ?? "Failed to load leaderboard.");
   }
 
-  return data as LeaderboardEntry[];
+  return (data as LeaderboardEntry[]).slice(0, limit);
 }
