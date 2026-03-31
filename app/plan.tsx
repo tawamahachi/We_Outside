@@ -47,16 +47,16 @@ const mono = Platform.select({
 });
 const AnimatedPressableBase = Animated.createAnimatedComponent(Pressable);
 
-function AnimatedPressable(props: any) {
+function AnimatedPressable({ entering, style, children, ...props }: any) {
   const scale = useSharedValue(1);
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
   }));
 
-  return (
+  const content = (
     <AnimatedPressableBase
       {...props}
-      onPress={async (event) => {
+      onPress={async (event: any) => {
         tapHaptic().catch(() => {});
         await props.onPress?.(event);
       }}
@@ -66,11 +66,21 @@ function AnimatedPressable(props: any) {
       onPressOut={() => {
         scale.value = withSpring(1);
       }}
-      style={[props.style, animatedStyle]}
+      style={[style, animatedStyle]}
     >
-      {props.children}
+      {children}
     </AnimatedPressableBase>
   );
+
+  if (entering) {
+    return (
+      <Animated.View entering={entering} style={style}>
+        {content}
+      </Animated.View>
+    );
+  }
+
+  return content;
 }
 
 function showNotice(title: string, message: string) {

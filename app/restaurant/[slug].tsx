@@ -1097,16 +1097,6 @@ export default function RestaurantDetailScreen() {
                         : "transparent",
                     }}
                   >
-                    <Image
-                      source={{ uri: dishPhoto }}
-                      style={{
-                        width: 58,
-                        height: 58,
-                        borderWidth: 1,
-                        borderColor: colors.border,
-                      }}
-                      contentFit="cover"
-                    />
                     <View style={{ flex: 1 }}>
                       <View
                         style={{
@@ -1254,6 +1244,7 @@ export default function RestaurantDetailScreen() {
             ) : null}
           </View>
 
+          {/*
           <View
             style={{
               marginBottom: 24,
@@ -1405,6 +1396,7 @@ export default function RestaurantDetailScreen() {
               </View>
             </Pressable>
           </View>
+          */}
 
           {restaurant.locations.length > 0 ? (
             <View style={{ marginBottom: 24 }}>

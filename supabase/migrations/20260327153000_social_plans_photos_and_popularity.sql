@@ -1,8 +1,10 @@
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
+
 CREATE OR REPLACE FUNCTION public.random_share_token()
 RETURNS text
 LANGUAGE sql
 AS $$
-  SELECT encode(gen_random_bytes(9), 'hex');
+  SELECT encode(extensions.gen_random_bytes(9), 'hex');
 $$;
 
 CREATE TABLE IF NOT EXISTS public.saved_plans (
