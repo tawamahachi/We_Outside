@@ -93,7 +93,7 @@ export default function AdminLocations() {
       <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ padding: 16 }}>
         <View className="flex-row items-center mb-6 mt-2">
           <TouchableOpacity onPress={() => setIsFormOpen(false)} className="mr-3 p-2 rounded-full" style={{ backgroundColor: colors.surface, zIndex: 10 }}>
-            <View pointerEvents="none"><ChevronLeft size={24} color={colors.textPrimary} /></View>
+            <View style={{ pointerEvents: 'none' }}><ChevronLeft size={24} color={colors.textPrimary} /></View>
           </TouchableOpacity>
           <Text style={{ color: colors.textPrimary, fontSize: 24, fontWeight: '700' }}>{editingId ? 'Edit Location' : 'Add New Location'}</Text>
         </View>
@@ -156,7 +156,7 @@ export default function AdminLocations() {
       <View className="px-4 py-6 flex-row justify-between items-center">
         <Text style={{ color: colors.textPrimary, fontSize: 32, fontWeight: '800' }}>Locations</Text>
         <TouchableOpacity style={{ backgroundColor: colors.primary, zIndex: 10 }} className="flex-row items-center px-4 py-2.5 rounded-full shadow-sm" onPress={() => { resetForm(); setIsFormOpen(true); }}>
-          <View pointerEvents="none"><Plus size={20} color={colors.background} className="mr-1.5" /></View>
+          <View style={{ pointerEvents: 'none' }}><Plus size={20} color={colors.background} className="mr-1.5" /></View>
           <Text style={{ color: colors.background, fontWeight: '700' }}>Add New</Text>
         </TouchableOpacity>
       </View>
@@ -176,10 +176,10 @@ export default function AdminLocations() {
               </View>
               <View className="flex-row gap-3">
                 <TouchableOpacity onPress={() => openEditForm(loc)} style={{ backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, zIndex: 10 }} className="p-2.5 rounded-xl">
-                  <View pointerEvents="none"><Pencil size={20} color={colors.primary} /></View>
+                  <View style={{ pointerEvents: 'none' }}><Pencil size={20} color={colors.primary} /></View>
                 </TouchableOpacity>
                 <TouchableOpacity onPress={() => handleDelete(loc.id)} style={{ backgroundColor: '#ef444420', zIndex: 10 }} className="p-2.5 rounded-xl">
-                  <View pointerEvents="none"><Trash2 size={20} color="#ef4444" /></View>
+                  <View style={{ pointerEvents: 'none' }}><Trash2 size={20} color="#ef4444" /></View>
                 </TouchableOpacity>
               </View>
             </View>

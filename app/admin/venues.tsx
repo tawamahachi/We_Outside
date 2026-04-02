@@ -81,7 +81,7 @@ export default function AdminVenues() {
       <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ padding: 16 }}>
         <View className="flex-row items-center mb-6 mt-2">
           <TouchableOpacity onPress={() => setIsFormOpen(false)} className="mr-3 p-2 rounded-full" style={{ backgroundColor: colors.surface }}>
-            <View pointerEvents="none"><ChevronLeft size={24} color={colors.textPrimary} /></View>
+            <View style={{ pointerEvents: 'none' }}><ChevronLeft size={24} color={colors.textPrimary} /></View>
           </TouchableOpacity>
           <Text style={{ color: colors.textPrimary, fontSize: 24, fontWeight: '700' }}>{editingId ? 'Edit Venue' : 'Add New Venue'}</Text>
         </View>
@@ -133,7 +133,7 @@ export default function AdminVenues() {
       <View className="px-4 py-6 flex-row justify-between items-center">
         <Text style={{ color: colors.textPrimary, fontSize: 32, fontWeight: '800' }}>Venues</Text>
         <TouchableOpacity style={{ backgroundColor: colors.primary }} className="flex-row items-center px-4 py-2.5 rounded-full shadow-sm" onPress={() => { setEditingId(null); setFormData({ name: '', slug: '', description: '', price_range: '' }); setIsFormOpen(true); }}>
-          <View pointerEvents="none"><Plus size={20} color={colors.background} className="mr-1.5" /></View>
+          <View style={{ pointerEvents: 'none' }}><Plus size={20} color={colors.background} className="mr-1.5" /></View>
           <Text style={{ color: colors.background, fontWeight: '700' }}>Add New</Text>
         </TouchableOpacity>
       </View>
@@ -148,10 +148,10 @@ export default function AdminVenues() {
               </View>
               <View className="flex-row gap-3 pointer-events-auto">
                 <TouchableOpacity onPress={() => openEditForm(venue)} style={{ backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, zIndex: 10 }} className="p-2.5 rounded-xl">
-                  <View pointerEvents="none"><Pencil size={20} color={colors.primary} /></View>
+                  <View style={{ pointerEvents: 'none' }}><Pencil size={20} color={colors.primary} /></View>
                 </TouchableOpacity>
                 <TouchableOpacity onPress={() => handleDelete(venue.id)} style={{ backgroundColor: '#ef444420', zIndex: 10 }} className="p-2.5 rounded-xl">
-                  <View pointerEvents="none"><Trash2 size={20} color="#ef4444" /></View>
+                  <View style={{ pointerEvents: 'none' }}><Trash2 size={20} color="#ef4444" /></View>
                 </TouchableOpacity>
               </View>
             </View>

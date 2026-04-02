@@ -1,10 +1,9 @@
 import { Tabs } from "expo-router";
 import { useTheme } from "@/context/ThemeContext";
 import {
-  LayoutDashboard,
-  Store,
-  MapPin,
+  Building2,
   Menu as MenuIcon,
+  Image as ImageIcon,
 } from "lucide-react-native";
 
 export default function AdminLayout() {
@@ -35,24 +34,10 @@ export default function AdminLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: "Dashboard",
+          title: "Restaurants",
           tabBarIcon: ({ color, size }) => (
-            <LayoutDashboard size={size} color={color} />
+            <Building2 size={size} color={color} />
           ),
-        }}
-      />
-      <Tabs.Screen
-        name="venues"
-        options={{
-          title: "Venues",
-          tabBarIcon: ({ color, size }) => <Store size={size} color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="locations"
-        options={{
-          title: "Locations",
-          tabBarIcon: ({ color, size }) => <MapPin size={size} color={color} />,
         }}
       />
       <Tabs.Screen
@@ -63,6 +48,28 @@ export default function AdminLayout() {
             <MenuIcon size={size} color={color} />
           ),
         }}
+      />
+      <Tabs.Screen
+        name="photos"
+        options={{
+          title: "Photos",
+          tabBarIcon: ({ color, size }) => (
+            <ImageIcon size={size} color={color} />
+          ),
+        }}
+      />
+      {/* Hidden utility screens — still accessible via router.push */}
+      <Tabs.Screen
+        name="venues"
+        options={{ href: null }}
+      />
+      <Tabs.Screen
+        name="locations"
+        options={{ href: null }}
+      />
+      <Tabs.Screen
+        name="popularity"
+        options={{ href: null }}
       />
     </Tabs>
   );

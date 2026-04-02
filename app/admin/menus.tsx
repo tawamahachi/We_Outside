@@ -280,6 +280,18 @@ export default function AdminMenus() {
         // ── 1. Resolve restaurant ──────────────────────────────────────────
         const restKey = row.restaurant_name.toLowerCase();
         let restaurantId = restaurantCache[restKey];
+
+        // Fuzzy match: if exact match fails, try finding the longest DB name that is contained in the CSV name 
+        if (!restaurantId) {
+          const dbNames = Object.keys(restaurantCache).sort((a, b) => b.length - a.length);
+          for (const dbName of dbNames) {
+            if (restKey.includes(dbName)) {
+              restaurantId = restaurantCache[dbName];
+              break;
+            }
+          }
+        }
+
         if (!restaurantId) {
           results.push({ row: rowNum, status: 'error', message: `Restaurant "${row.restaurant_name}" not found in database.` });
           continue;
@@ -292,23 +304,31 @@ export default function AdminMenus() {
         // ── 3. Upsert category ─────────────────────────────────────────────
         const catKey = `${restaurantId}:${row.menu_section.toLowerCase()}`;
         if (!categoryCache[catKey]) {
-          const { data: existingCat } = await (supabase as any)
+          // Use upsert with onConflict to avoid 409 errors when the category already exists
+          const { data: upsertedCat, error: catErr } = await (supabase as any)
             .from('menu_categories')
+            .upsert(
+              [{ restaurant_id: restaurantId, name: row.menu_section }],
+              { onConflict: 'restaurant_id,name', ignoreDuplicates: true }
+            )
             .select('id')
-            .eq('restaurant_id', restaurantId)
-            .ilike('name', row.menu_section)
-            .maybeSingle();
+            .single();
 
-          if (existingCat) {
-            categoryCache[catKey] = existingCat.id;
-          } else {
-            const { data: newCat, error: catErr } = await (supabase as any)
+          if (catErr || !upsertedCat) {
+            // Fallback: fetch the existing category if upsert didn't return a row
+            const { data: fallbackCat } = await (supabase as any)
               .from('menu_categories')
-              .insert([{ restaurant_id: restaurantId, name: row.menu_section }])
               .select('id')
-              .single();
-            if (catErr) throw new Error(`Category create failed: ${catErr.message}`);
-            categoryCache[catKey] = newCat.id;
+              .eq('restaurant_id', restaurantId)
+              .ilike('name', row.menu_section)
+              .maybeSingle();
+            if (fallbackCat) {
+              categoryCache[catKey] = fallbackCat.id;
+            } else {
+              throw new Error(`Category create failed: ${catErr?.message ?? 'unknown error'}`);
+            }
+          } else {
+            categoryCache[catKey] = upsertedCat.id;
           }
         }
         const categoryId = categoryCache[catKey];
@@ -353,7 +373,7 @@ export default function AdminMenus() {
             onPress={() => { setIsCsvPanelOpen(false); setCsvRows([]); setCsvResults([]); setCsvFileName(''); }}
             style={{ backgroundColor: colors.surface, marginRight: 12, padding: 8, borderRadius: 999, zIndex: 10 }}
           >
-            <View pointerEvents="none"><ChevronLeft size={24} color={colors.textPrimary} /></View>
+            <View style={{ pointerEvents: 'none' }}><ChevronLeft size={24} color={colors.textPrimary} /></View>
           </TouchableOpacity>
           <Text style={{ color: colors.textPrimary, fontSize: 24, fontWeight: '700' }}>Bulk CSV Upload</Text>
         </View>
@@ -374,7 +394,7 @@ export default function AdminMenus() {
             onPress={downloadTemplate}
             style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary + '18', borderColor: colors.primary, borderWidth: 1, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 20 }}
           >
-            <View pointerEvents="none" style={{ marginRight: 8 }}><Download size={18} color={colors.primary} /></View>
+            <View style={{ pointerEvents: 'none', marginRight: 8 }}><Download size={18} color={colors.primary} /></View>
             <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 15 }}>Download Template CSV</Text>
           </TouchableOpacity>
         </View>
@@ -386,7 +406,7 @@ export default function AdminMenus() {
             onPress={pickCsvFile}
             style={{ borderStyle: 'dashed', borderWidth: 2, borderColor: colors.border, borderRadius: 12, paddingVertical: 28, alignItems: 'center', backgroundColor: colors.background }}
           >
-            <View pointerEvents="none" style={{ marginBottom: 10 }}><Upload size={28} color={colors.textSecondary} /></View>
+            <View style={{ pointerEvents: 'none', marginBottom: 10 }}><Upload size={28} color={colors.textSecondary} /></View>
             <Text style={{ color: colors.textSecondary, fontWeight: '600', fontSize: 14 }}>
               {csvFileName ? csvFileName : 'Tap to choose a CSV file'}
             </Text>
@@ -431,7 +451,7 @@ export default function AdminMenus() {
             {csvUploading
               ? <ActivityIndicator color={colors.background} />
               : <>
-                  <View pointerEvents="none" style={{ marginRight: 8 }}><Upload size={18} color={colors.background} /></View>
+                  <View style={{ pointerEvents: 'none', marginRight: 8 }}><Upload size={18} color={colors.background} /></View>
                   <Text style={{ color: colors.background, fontWeight: '700', fontSize: 16 }}>Upload {csvRows.length} Item{csvRows.length !== 1 ? 's' : ''}</Text>
                 </>
             }
@@ -456,7 +476,7 @@ export default function AdminMenus() {
             {/* Error details */}
             {csvResults.filter(r => r.status === 'error').map((r, idx) => (
               <View key={idx} style={{ flexDirection: 'row', alignItems: 'flex-start', marginBottom: 8, gap: 8 }}>
-                <View pointerEvents="none"><AlertCircle size={16} color="#ef4444" /></View>
+                <View style={{ pointerEvents: 'none' }}><AlertCircle size={16} color="#ef4444" /></View>
                 <Text style={{ color: '#ef4444', fontSize: 13, flex: 1 }}>
                   Row {r.row}: {r.message}
                 </Text>
@@ -464,7 +484,7 @@ export default function AdminMenus() {
             ))}
             {csvOk > 0 && csvErrors === 0 && (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <View pointerEvents="none"><CheckCircle size={18} color="#22c55e" /></View>
+                <View style={{ pointerEvents: 'none' }}><CheckCircle size={18} color="#22c55e" /></View>
                 <Text style={{ color: '#22c55e', fontWeight: '600' }}>All items uploaded successfully!</Text>
               </View>
             )}
@@ -480,7 +500,7 @@ export default function AdminMenus() {
       <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ padding: 16 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 24, marginTop: 8 }}>
           <TouchableOpacity onPress={() => setIsItemFormOpen(false)} style={{ backgroundColor: colors.surface, marginRight: 12, padding: 8, borderRadius: 999, zIndex: 10 }}>
-            <View pointerEvents="none"><ChevronLeft size={24} color={colors.textPrimary} /></View>
+            <View style={{ pointerEvents: 'none' }}><ChevronLeft size={24} color={colors.textPrimary} /></View>
           </TouchableOpacity>
           <Text style={{ color: colors.textPrimary, fontSize: 24, fontWeight: '700' }}>{editingItemId ? 'Edit Item' : 'Add Menu Item'}</Text>
         </View>
@@ -538,7 +558,7 @@ export default function AdminMenus() {
             onPress={() => { setIsCsvPanelOpen(true); setCsvRows([]); setCsvResults([]); setCsvFileName(''); }}
             style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.primary + '18', borderColor: colors.primary, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, zIndex: 10 }}
           >
-            <View pointerEvents="none" style={{ marginRight: 6 }}><Upload size={16} color={colors.primary} /></View>
+            <View style={{ pointerEvents: 'none', marginRight: 6 }}><Upload size={16} color={colors.primary} /></View>
             <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 13 }}>Bulk CSV</Text>
           </TouchableOpacity>
         </View>
@@ -567,7 +587,7 @@ export default function AdminMenus() {
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <Text style={{ color: colors.textPrimary, fontSize: 20, fontWeight: '800' }}>Categories</Text>
               <TouchableOpacity onPress={() => setIsCatFormOpen(!isCatFormOpen)} style={{ backgroundColor: colors.primary + '20', padding: 8, borderRadius: 999, zIndex: 10 }}>
-                <View pointerEvents="none"><Plus size={20} color={colors.primary} /></View>
+                <View style={{ pointerEvents: 'none' }}><Plus size={20} color={colors.primary} /></View>
               </TouchableOpacity>
             </View>
             {isCatFormOpen && (
@@ -583,7 +603,7 @@ export default function AdminMenus() {
                 <View key={c.id} style={{ backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, flexDirection: 'row', alignItems: 'center', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}>
                   <Text style={{ color: colors.textPrimary, fontWeight: '600', marginRight: 8 }}>{c.name}</Text>
                   <TouchableOpacity onPress={() => handleDeleteCategory(c.id)} style={{ zIndex: 10 }}>
-                    <View pointerEvents="none"><X size={14} color="#ef4444" /></View>
+                    <View style={{ pointerEvents: 'none' }}><X size={14} color="#ef4444" /></View>
                   </TouchableOpacity>
                 </View>
               ))}
@@ -598,7 +618,7 @@ export default function AdminMenus() {
               style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.primary, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999, zIndex: 10 }}
               onPress={() => { setEditingItemId(null); setItemFormData({ name: '', price: '', description: '', category_id: categories[0]?.id || '', item_type: 'main' }); setIsItemFormOpen(true); }}
             >
-              <View pointerEvents="none" style={{ marginRight: 4 }}><Plus size={16} color={colors.background} /></View>
+              <View style={{ pointerEvents: 'none', marginRight: 4 }}><Plus size={16} color={colors.background} /></View>
               <Text style={{ color: colors.background, fontSize: 14, fontWeight: '700' }}>New Item</Text>
             </TouchableOpacity>
           </View>
@@ -615,10 +635,10 @@ export default function AdminMenus() {
               </View>
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 <TouchableOpacity onPress={() => openEditItem(item)} style={{ backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, padding: 10, borderRadius: 10, zIndex: 10 }}>
-                  <View pointerEvents="none"><Pencil size={17} color={colors.primary} /></View>
+                  <View style={{ pointerEvents: 'none' }}><Pencil size={17} color={colors.primary} /></View>
                 </TouchableOpacity>
                 <TouchableOpacity onPress={() => handleDeleteItem(item.id)} style={{ backgroundColor: '#ef444418', padding: 10, borderRadius: 10, zIndex: 10 }}>
-                  <View pointerEvents="none"><Trash2 size={17} color="#ef4444" /></View>
+                  <View style={{ pointerEvents: 'none' }}><Trash2 size={17} color="#ef4444" /></View>
                 </TouchableOpacity>
               </View>
             </View>
