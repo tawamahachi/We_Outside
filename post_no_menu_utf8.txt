@@ -1,0 +1,53 @@
+﻿Total restaurants: 169
+Total menu items:  7842
+
+WITH menu items:    125
+WITHOUT menu items: 44
+
+============================================================
+Restaurants WITHOUT menu items (44):
+============================================================
+    1. Afters Caf├®.
+    2. Caf├® Urban Heart
+    3. Caf├® de Paris
+    4. Coconut restaurant
+    5. Eats Caf├®
+    6. Fairytale cafe
+    7. Fired Stone Bar & Grill
+    8. Food Nest
+    9. Foodbox Restaurant
+   10. Gavas Restaurant
+   11. Great Zimbabwe Cafe and Curios Shop
+   12. Grey cafe
+   13. HarryÔÇÖs Coffee Shop
+   14. KONKE RESTAURANT AND BAR
+   15. La Fontaine
+   16. Mbare Grills
+   17. Monos Restaurant At Crowne Plaza
+   18. Mozambik Chisipite
+   19. Nandos Avondale
+   20. Nandos Showgrounds Halaal
+   21. OscarÔÇÖs Restaurant
+   22. PaRoots
+   23. Pachedu Restaurant
+   24. Paramount Signature CBD
+   25. Parkview
+   26. Perfect pub and grill
+   27. PogoÔÇÖs
+   28. RICH$GARDNER HOLDINGS
+   29. Spraytech Cafe
+   30. The Cafe
+   31. The Don Bar and Grill
+   32. The DuncanÔÇÖs
+   33. The Fridge
+   34. The Plot
+   35. The Pointe
+   36. The Rabbit Hole PaGomo
+   37. The Style Bar Caf├®
+   38. The Upstate
+   39. The Yard Restro-Bar Harare
+   40. The grill yard
+   41. Tiffany's Restaurant
+   42. Upstate by Pariah
+   43. Warren Bar
+   44. Yanaya Lifestyle Joina

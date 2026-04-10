@@ -1,0 +1,96 @@
+﻿Total restaurants: 169
+Total menu items:  4841
+
+WITH menu items:    82
+WITHOUT menu items: 87
+
+============================================================
+Restaurants WITHOUT menu items (87):
+============================================================
+    1. 7 Rings
+    2. Afters Caf├®.
+    3. Alechi
+    4. Antonio's
+    5. Bukhara
+    6. Cafe Momo
+    7. Cafe Nush
+    8. Caf├® Urban Heart
+    9. Caf├® de Paris
+   10. Chang Thai
+   11. Chicken Basket
+   12. Chicken Hut
+   13. Chicken Inn
+   14. Coconut restaurant
+   15. Coimbra
+   16. Cottage Bites
+   17. Dough by Zo
+   18. Eats Caf├®
+   19. Fairytale cafe
+   20. Fired Stone Bar & Grill
+   21. Fishmonger
+   22. Food Nest
+   23. Foodbox Restaurant
+   24. Garfunkel's on
+   25. Garwe Restaurant
+   26. Gavas Restaurant
+   27. Great Wall
+   28. Great Zimbabwe Cafe and Curios Shop
+   29. Grey cafe
+   30. HarryÔÇÖs Coffee Shop
+   31. KFC
+   32. KONKE RESTAURANT AND BAR
+   33. Kapoto
+   34. Kow Lee
+   35. La Casa
+   36. La Fontaine
+   37. Lugar de Pollo
+   38. Mbare Grills
+   39. Monos Restaurant At Crowne Plaza
+   40. Mozambik Chisipite
+   41. Mtotwe
+   42. Nando's
+   43. Nandos Avondale
+   44. Nandos Showgrounds Halaal
+   45. Noodle Box
+   46. Ocean Basket
+   47. Oh So Sushi
+   48. Organikks
+   49. OscarÔÇÖs Restaurant
+   50. PaRoots
+   51. Pachedu Restaurant
+   52. Paramount Signature CBD
+   53. Parkview
+   54. Perfect pub and grill
+   55. Pizza Hut
+   56. Pizza Inn
+   57. PogoÔÇÖs
+   58. RICH$GARDNER HOLDINGS
+   59. Shangri la
+   60. Shishawarma
+   61. Spice Lounge
+   62. Spraytech Cafe
+   63. Spur Zimbabwe
+   64. St Elmo's
+   65. Steers
+   66. Subs n Mo
+   67. Sushi Shack
+   68. Taco Cabana
+   69. Taj
+   70. The Cafe
+   71. The Don Bar and Grill
+   72. The DuncanÔÇÖs
+   73. The Fridge
+   74. The Plot
+   75. The Pointe
+   76. The Rabbit Hole PaGomo
+   77. The Style Bar Caf├®
+   78. The Upstate
+   79. The Yard Restro-Bar Harare
+   80. The grill yard
+   81. Tiffany's Restaurant
+   82. Tinroof
+   83. Upstate by Pariah
+   84. Warren Bar
+   85. Wonderful
+   86. XO
+   87. Yanaya Lifestyle Joina

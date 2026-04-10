@@ -445,36 +445,40 @@ export default function RestaurantAuditDashboard() {
       </View>
 
       {/* ── Filter chips ──────────────────────────────────────────────── */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={{ flexGrow: 0, marginTop: 8 }}
-        contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 10 }}
-      >
-        {FILTERS.map((f, idx) => {
-          const active = activeFilter === f.key;
-          const count = f.key !== 'all' ? applyFilter(restaurants, f.key).length : restaurants.length;
-          return (
-            <TouchableOpacity
-              key={f.key}
-              onPress={() => setActiveFilter(f.key)}
-              style={{
-                backgroundColor: active ? colors.primary : colors.surface,
-                borderColor: active ? colors.primary : colors.border,
-                borderWidth: 1,
-                borderRadius: 999,
-                paddingHorizontal: 14,
-                paddingVertical: 7,
-                marginRight: idx < FILTERS.length - 1 ? 8 : 0,
-              }}
-            >
-              <Text style={{ color: active ? colors.background : colors.textPrimary, fontWeight: '700', fontSize: 13 }}>
-                {f.label}{!loading ? ` (${count})` : ''}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
+      <View style={{ height: 40, marginTop: 8, marginBottom: 4 }}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ flexShrink: 0 }}
+          contentContainerStyle={{ paddingHorizontal: 12 }}
+        >
+          {FILTERS.map((f, idx) => {
+            const active = activeFilter === f.key;
+            const count = f.key !== 'all' ? applyFilter(restaurants, f.key).length : restaurants.length;
+            return (
+              <TouchableOpacity
+                key={f.key}
+                onPress={() => setActiveFilter(f.key)}
+                style={{
+                  backgroundColor: active ? colors.primary : colors.surface,
+                  borderColor: active ? colors.primary : colors.border,
+                  borderWidth: 1,
+                  borderRadius: 999,
+                  paddingHorizontal: 14,
+                  paddingVertical: 7,
+                  marginRight: idx < FILTERS.length - 1 ? 8 : 0,
+                  justifyContent: 'center',
+                  alignItems: 'center'
+                }}
+              >
+                <Text style={{ color: active ? colors.background : colors.textPrimary, fontWeight: '700', fontSize: 13 }}>
+                  {f.label}{!loading ? ` (${count})` : ''}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </View>
 
       {/* ── Result count ──────────────────────────────────────────────── */}
       <View style={{ paddingHorizontal: 12, marginBottom: 8 }}>

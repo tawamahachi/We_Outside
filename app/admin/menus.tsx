@@ -4,7 +4,7 @@ import {
   Alert, ActivityIndicator, Platform,
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { supabase } from '@/lib/supabase';
 import { Plus, Pencil, Trash2, X, ChevronLeft, Upload, Download, CheckCircle, AlertCircle } from 'lucide-react-native';
