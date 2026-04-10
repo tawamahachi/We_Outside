@@ -109,7 +109,7 @@ function StatusTag({ ok, label }: { ok: boolean; label: string }) {
 // ─── Form defaults ───────────────────────────────────────────────────────────
 
 const emptyVenueForm = { name: '', slug: '', description: '', price_range: '' };
-const emptyLocForm = { restaurant_id: '', title: '', address: '', latitude: '', longitude: '', status: 'Open' };
+const emptyLocForm = { restaurant_id: '', title: '', address: '', latitude: '', longitude: '', status: 'Open', multiLocations: [] as PinnedLocation[] };
 
 // ════════════════════════════════════════════════════════════════════════════
 // Main Component
@@ -324,37 +324,50 @@ export default function RestaurantAuditDashboard() {
       latitude: loc.latitude ? String(loc.latitude) : '',
       longitude: loc.longitude ? String(loc.longitude) : '',
       status: loc.status || 'Open',
+      multiLocations: []
     });
     setLocModal(true);
   }
 
   async function saveLocation() {
     if (!locForm.restaurant_id) { showAlert('Error', 'No restaurant linked'); return; }
-    const payload = {
-      restaurant_id: locForm.restaurant_id,
-      title: locForm.title || null,
-      address: locForm.address || null,
-      latitude: locForm.latitude ? parseFloat(locForm.latitude) : null,
-      longitude: locForm.longitude ? parseFloat(locForm.longitude) : null,
-      status: locForm.status,
-    };
     setLocSaving(true);
     try {
       if (locEditId) {
+        const payload = {
+          restaurant_id: locForm.restaurant_id,
+          title: locForm.title || null,
+          address: locForm.address || null,
+          latitude: locForm.latitude ? parseFloat(locForm.latitude) : null,
+          longitude: locForm.longitude ? parseFloat(locForm.longitude) : null,      
+          status: locForm.status,
+        };
         const { error } = await (supabase as any).from('locations').update(payload as any).eq('id', locEditId);
         if (error) throw error;
       } else {
-        const { error } = await (supabase as any).from('locations').insert([payload] as any);
-        if (error) throw error;
-      }
-      setLocModal(false);
-      await fetchData(true);
-    } catch (e: any) { showAlert('Error', e.message); } finally { setLocSaving(false); }
-  }
-
-  async function deleteLocation(id: string) {
-    const msg = 'Delete this location?';
-    if (Platform.OS === 'web') {
+        if (locForm.multiLocations.length > 0) {
+          const payloads = locForm.multiLocations.map(loc => ({
+            restaurant_id: locForm.restaurant_id,
+            title: locForm.title || null, // Optional base title / name template if needed
+            address: loc.address || null,
+            latitude: loc.latitude,
+            longitude: loc.longitude,
+            status: locForm.status,
+          }));
+          const { error } = await (supabase as any).from('locations').insert(payloads as any);
+          if (error) throw error;
+        } else {
+          const payload = {
+            restaurant_id: locForm.restaurant_id,
+            title: locForm.title || null,
+            address: locForm.address || null,
+            latitude: locForm.latitude ? parseFloat(locForm.latitude) : null,
+            longitude: locForm.longitude ? parseFloat(locForm.longitude) : null,      
+            status: locForm.status,
+          };
+          const { error } = await (supabase as any).from('locations').insert([payload] as any);
+          if (error) throw error;
+        }
       if (!window.confirm(msg)) return;
       try {
         const { error } = await (supabase as any).from('locations').delete().eq('id', id);
@@ -777,12 +790,14 @@ export default function RestaurantAuditDashboard() {
                   <MapPin size={16} color="#f97316" />
                 </View>
                 <Text style={{ color: '#f97316', fontWeight: '700', fontSize: 14 }}>
-                  {locForm.latitude && locForm.longitude ? 'Change Pin on Map' : 'Pin Location on Map'}
+                  {locForm.multiLocations && locForm.multiLocations.length > 0 
+                    ? `Change ${locForm.multiLocations.length} Pinned Location(s)`
+                    : (locForm.latitude && locForm.longitude ? 'Change Pin on Map' : (!locEditId ? 'Pin Locations on Map' : 'Pin Location on Map'))}
                 </Text>
               </TouchableOpacity>
 
               {/* Lat / Lng (read-only preview if pinned, or manual entry fallback) */}
-              <View style={{ flexDirection: 'row', marginBottom: 14 }}>
+              <View style={{ flexDirection: 'row', marginBottom: 14, display: (locForm.multiLocations && locForm.multiLocations.length > 0) ? 'none' : 'flex' }}>
                 <View style={{ flex: 1, marginRight: 10 }}>
                   <Text style={{ color: colors.textSecondary, fontWeight: '600', marginBottom: 6 }}>Latitude</Text>
                   <TextInput
@@ -846,16 +861,25 @@ export default function RestaurantAuditDashboard() {
       {/* ════ MAP PICKER MODAL ══════════════════════════════════════════════════ */}
       <LocationPickerModal
         visible={mapPickerVisible}
+        multiSelect={!locEditId}
         initialLatitude={locForm.latitude ? parseFloat(locForm.latitude) : null}
         initialLongitude={locForm.longitude ? parseFloat(locForm.longitude) : null}
         onClose={() => setMapPickerVisible(false)}
-        onConfirm={(loc: PinnedLocation) => {
-          setLocForm(prev => ({
-            ...prev,
-            latitude: String(loc.latitude),
-            longitude: String(loc.longitude),
-            address: prev.address || loc.address,
-          }));
+        onConfirm={(loc: PinnedLocation | PinnedLocation[]) => {
+          if (Array.isArray(loc)) {
+            setLocForm(prev => ({
+              ...prev,
+              multiLocations: loc,
+            }));
+          } else {
+            setLocForm(prev => ({
+              ...prev,
+              latitude: String(loc.latitude),
+              longitude: String(loc.longitude),
+              address: prev.address || loc.address,
+              multiLocations: [],
+            }));
+          }
           setMapPickerVisible(false);
         }}
       />
