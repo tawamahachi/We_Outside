@@ -4,6 +4,7 @@ import {
   Building2,
   Menu as MenuIcon,
   Image as ImageIcon,
+  CreditCard,
 } from "lucide-react-native";
 
 export default function AdminLayout() {
@@ -55,6 +56,15 @@ export default function AdminLayout() {
           title: "Photos",
           tabBarIcon: ({ color, size }) => (
             <ImageIcon size={size} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="payments"
+        options={{
+          title: "Payments",
+          tabBarIcon: ({ color, size }) => (
+            <CreditCard size={size} color={color} />
           ),
         }}
       />

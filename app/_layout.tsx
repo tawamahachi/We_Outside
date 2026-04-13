@@ -6,6 +6,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { AnalyticsRouteTracker } from "@/components/AnalyticsRouteTracker";
 import { AuthProvider } from "@/context/AuthContext";
 import { ThemeProvider } from "@/context/ThemeContext";
+import { SubscriptionProvider } from "@/context/SubscriptionContext";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ONBOARDING_KEY } from "@/app/onboarding";
 import "../global.css";
@@ -38,10 +39,12 @@ export default function RootLayout() {
     <ErrorBoundary>
       <ThemeProvider>
         <AuthProvider>
-          <View style={{ flex: 1, backgroundColor: "#000000" }}>
-            <StatusBar style="light" />
-            <RootNavigator />
-          </View>
+          <SubscriptionProvider>
+            <View style={{ flex: 1, backgroundColor: "#000000" }}>
+              <StatusBar style="light" />
+              <RootNavigator />
+            </View>
+          </SubscriptionProvider>
         </AuthProvider>
       </ThemeProvider>
     </ErrorBoundary>

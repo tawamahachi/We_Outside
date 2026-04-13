@@ -1,0 +1,225 @@
+# Monetization System — We Outside
+
+Full subscription & tier infrastructure based on the four-tier architecture (Explorer → Vibe Pass → Spot Partner → City Curator) with Zimbabwe-specific payment rails.
+
+## User Review Required
+
+> [!IMPORTANT]
+> **Scope decision needed.** The screenshots describe four tabs of work: Pricing Tiers, Feature Map, Revenue Model, and Go-to-Market. The Go-to-Market tab is a strategic playbook (marketing timeline, sales scripts) — not code. The Revenue Model tab is projections/spreadsheet territory. **This plan focuses on what we can actually build in-app:**
+> 1. Subscription tier definitions & feature gating
+> 2. A `SubscriptionContext` that gates features by tier
+> 3. Upgrade/paywall UI screens
+> 4. Database tables for subscriptions & credit packs
+> 5. Edge function changes for tier-aware rate limits
+> 6. Settings integration (subscription management accordion)
+
+> [!WARNING]
+> **EcoCash / Paynow integration requires merchant credentials** (API keys, merchant ID, return URLs). This plan builds the payment abstraction and UI, but actual EcoCash processing can only go live once you provide merchant credentials. For now we'll stub the payment flow with a placeholder that you can swap in.
+
+> [!IMPORTANT]
+> **B2B Venue Portal (Spot Partner / City Curator)** is a separate web dashboard — not a mobile screen. This plan adds the database tables and tier logic to support it, but the self-serve venue onboarding portal is a follow-up project. Flagging this per your note: *"EcoCash integration and a self-serve venue onboarding portal are what unlock revenue."*
+
+---
+
+## Proposed Changes
+
+### 1. Subscription Tier Definitions & Feature Gating
+
+#### [NEW] [subscription-tiers.ts](file:///c:/Users/tawan/Desktop/We_Outside-1/lib/subscription-tiers.ts)
+
+Central config file that defines the four tiers and their feature entitlements:
+
+```
+Explorer (free)    → 2 AI plans/mo, 5 favourites, browse & map, read reviews
+Vibe Pass ($2.99)  → Unlimited AI, offline mode, Live Pulse, XP/badges, write reviews, share plans (2 people), taxi fare, priority notifications
+Spot Partner ($19.99) → Verified venue badge, featured placement, menu/photo management, occupancy analytics, AI recommends venue, push promos, QR check-in, monthly report
+City Curator ($49.99) → Multi-venue management, event curation, group plan sharing (10+), app-wide banner placement, AI routes to venues, advanced analytics, dedicated onboarding
+```
+
+Exports: `TIERS`, `TierKey`, `getFeatureLimit()`, `hasFeature()`, `getTierPrice()`.
+
+---
+
+#### [NEW] [SubscriptionContext.tsx](file:///c:/Users/tawan/Desktop/We_Outside-1/context/SubscriptionContext.tsx)
+
+React context that:
+- Loads the user's active subscription from Supabase `user_subscriptions` table on auth state change
+- Exposes `tier`, `hasFeature(feature)`, `canUseAI()`, `remainingAIPlans`, `isTrialing`
+- Provides `openUpgradeModal()` to trigger the paywall sheet
+- Falls back to `explorer` tier when not signed in or no subscription
+- Checks for credit pack balance as an alternative to subscription
+
+---
+
+#### [NEW] [useFeatureGate.ts](file:///c:/Users/tawan/Desktop/We_Outside-1/lib/useFeatureGate.ts)
+
+A convenience hook:
+```ts
+const { allowed, gate } = useFeatureGate('unlimited_ai_plans');
+// gate() shows upgrade modal if not allowed, returns boolean
+```
+
+---
+
+### 2. Database Schema
+
+#### [NEW] [20260413000000_subscriptions_and_credits.sql](file:///c:/Users/tawan/Desktop/We_Outside-1/supabase/migrations/20260413000000_subscriptions_and_credits.sql)
+
+New tables:
+
+**`user_subscriptions`**
+| Column | Type | Notes |
+|--------|------|-------|
+| id | uuid PK | |
+| user_id | uuid FK → auth.users | |
+| tier | text | `explorer`, `vibe_pass`, `spot_partner`, `city_curator` |
+| status | text | `active`, `trialing`, `past_due`, `cancelled` |
+| billing_cycle | text | `monthly`, `annual` |
+| payment_method | text | `ecocash`, `visa`, `innbucks`, `onemoney`, `paynow`, `credit_pack` |
+| amount_usd | numeric | |
+| currency | text | `USD` or `ZIG` |
+| started_at | timestamptz | |
+| current_period_end | timestamptz | |
+| cancelled_at | timestamptz nullable | |
+| metadata | jsonb | |
+| created_at / updated_at | timestamptz | |
+
+**`credit_packs`**
+| Column | Type | Notes |
+|--------|------|-------|
+| id | uuid PK | |
+| user_id | uuid FK | |
+| pack_type | text | `5_plans`, `15_plans`, `40_plans` |
+| total_credits | int | 5, 15, 40 |
+| remaining_credits | int | decremented on use |
+| price_usd | numeric | 1.50, 3.50, 7.00 |
+| purchased_at | timestamptz | |
+| expires_at | timestamptz nullable | |
+
+**`venue_subscriptions`** (B2B — Spot Partner / City Curator)
+| Column | Type | Notes |
+|--------|------|-------|
+| id | uuid PK | |
+| user_id | uuid FK → auth.users (venue owner) | |
+| restaurant_id | uuid FK → restaurants | |
+| tier | text | `spot_partner`, `city_curator` |
+| status | text | |
+| features | jsonb | e.g. `{ verified_badge: true, featured: true }` |
+| started_at / current_period_end | timestamptz | |
+
+**RPC: `check_ai_plan_quota`** — returns whether the user can generate an AI plan based on their tier + credit balance. Explorer = 2/mo, Vibe Pass = unlimited, Credit pack = decrement.
+
+RLS policies scoped to `auth.uid()` on all new tables.
+
+---
+
+### 3. Upgrade / Paywall UI
+
+#### [NEW] [upgrade.tsx](file:///c:/Users/tawan/Desktop/We_Outside-1/app/settings/upgrade.tsx)
+
+Full-screen upgrade page showing:
+- Tier comparison cards (Explorer → Vibe Pass → Spot Partner → City Curator)
+- Monthly vs Annual toggle (annual = default, per your instruction)
+- Zimbabwe payment method icons (EcoCash, Paynow, Visa/MC, InnBucks, OneMoney)
+- Credit pack alternative section ("Some users won't subscribe")
+- CTA buttons that call the payment flow stub
+
+Matches the app's existing brutalist/mono aesthetic (black borders, monospace font, box shadows).
+
+#### [NEW] [PaywallModal.tsx](file:///c:/Users/tawan/Desktop/We_Outside-1/components/PaywallModal.tsx)
+
+A modal variant of the upgrade screen that can be triggered inline when a gated feature is accessed. Shows:
+- What the user tried to do
+- Which tier unlocks it
+- Quick upgrade CTA
+- Credit pack option for one-off AI plans
+
+---
+
+### 4. Feature Gating Integration Points
+
+#### [MODIFY] [ai-planner.ts](file:///c:/Users/tawan/Desktop/We_Outside-1/lib/ai-planner.ts)
+- Import subscription context check before `generateAIPlans()`
+- Explorer tier: check monthly count (2/mo) or credit pack balance
+- Vibe Pass+: pass through unlimited
+- Decrement credit pack if using one-off credits
+
+#### [MODIFY] [curate-vibe/index.ts](file:///c:/Users/tawan/Desktop/We_Outside-1/supabase/functions/curate-vibe/index.ts)
+- Tier-aware rate limits: Explorer = 2/mo (hard cap), Vibe Pass = 50/day, Spot Partner/City Curator = unlimited
+- Check `user_subscriptions` table in `enforceAiRateLimit()`
+
+#### [MODIFY] [favourites.ts](file:///c:/Users/tawan/Desktop/We_Outside-1/lib/favourites.ts)
+- Explorer: cap at 5 saved spots
+- Vibe Pass+: unlimited
+
+#### [MODIFY] [gamification.ts](file:///c:/Users/tawan/Desktop/We_Outside-1/lib/gamification.ts)
+- XP/badges system: only active for Vibe Pass+ tiers
+- Explorer can see badges but not earn new ones
+
+#### [MODIFY] [reviews.ts](file:///c:/Users/tawan/Desktop/We_Outside-1/lib/reviews.ts)
+- Read reviews: all tiers
+- Write reviews: Vibe Pass+ only
+- Reply to reviews: Spot Partner+ only
+
+#### [MODIFY] [occupancy.ts](file:///c:/Users/tawan/Desktop/We_Outside-1/lib/occupancy.ts)
+- Live Pulse basic: Explorer gets limited view
+- Full Live Pulse: Vibe Pass+
+- Own venue analytics: Spot Partner
+- All venue analytics: City Curator
+
+---
+
+### 5. Settings Integration
+
+#### [MODIFY] [settings/index.tsx](file:///c:/Users/tawan/Desktop/We_Outside-1/app/settings/index.tsx)
+- Add "Subscription" accordion section between "Curator Logic" and "Notifications"
+- Show current tier badge, expiry date, billing cycle
+- Upgrade/downgrade button
+- Credit pack balance display
+- "Manage Subscription" action
+
+---
+
+### 6. Profile Integration
+
+#### [MODIFY] [profile.tsx](file:///c:/Users/tawan/Desktop/We_Outside-1/app/(tabs)/profile.tsx)
+- Add tier badge next to user avatar (e.g. "VIBE PASS" pill)
+- Show credit pack balance if applicable
+
+---
+
+### 7. Root Layout
+
+#### [MODIFY] [_layout.tsx](file:///c:/Users/tawan/Desktop/We_Outside-1/app/_layout.tsx)
+- Wrap app in `<SubscriptionProvider>` (inside `<AuthProvider>`)
+
+---
+
+## Open Questions
+
+> [!IMPORTANT]
+> 1. **Do you have EcoCash/Paynow merchant credentials yet?** If not, I'll build the full payment UI with a stub that logs the payment intent and simulates success. You can swap in real API calls later.
+
+> [!IMPORTANT]
+> 2. **Annual billing pricing confirmation:** Your screenshots show $2.99/mo or $24.99/yr for Vibe Pass. That's a ~30% annual discount. Shall I use exactly these numbers, or do you want to adjust?
+
+> [!IMPORTANT]
+> 3. **Credit pack pricing confirmation:** 5 plans = $1.50, 15 plans = $3.50, 40 plans = $7.00 — correct?
+
+> [!IMPORTANT]
+> 4. **Should the Spot Partner and City Curator tiers be accessible from within the mobile app, or only from a future web dashboard?** The mobile settings page can show these tiers for awareness, but the actual venue management features are better served by a web portal.
+
+## Verification Plan
+
+### Automated Tests
+- TypeScript type-check: `npx tsc --noEmit`
+- Existing test suite: `npm test`
+- Verify the subscription context correctly returns `explorer` for unauthenticated users
+- Verify feature gating returns correct booleans per tier
+
+### Manual Verification
+- Run `expo start --web` and navigate to Settings → Subscription
+- Verify upgrade page renders all four tiers with correct feature lists
+- Verify the paywall modal appears when an Explorer user tries to generate a 3rd AI plan
+- Verify the credit pack section appears as an alternative to subscription
+- Check that the brutalist design aesthetic matches the rest of the app

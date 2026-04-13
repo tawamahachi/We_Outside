@@ -57,6 +57,7 @@ import {
   type UserReview,
 } from "@/lib/reviews";
 import { buildShareUrl, openShareSheet } from "@/lib/plans";
+import { PaywallModal } from "@/components/PaywallModal";
 
 const mono = Platform.select({
   ios: "Menlo",
@@ -120,6 +121,7 @@ export default function RestaurantDetailScreen() {
   const [uploadCaption, setUploadCaption] = useState("");
   const [uploadDishName, setUploadDishName] = useState("");
   const [uploadKind, setUploadKind] = useState<"ambiance" | "dish">("ambiance");
+  const [paywallVisible, setPaywallVisible] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -221,7 +223,11 @@ export default function RestaurantDetailScreen() {
   const handleToggleSave = useCallback(async () => {
     if (!restaurant) return;
     const next = await toggleSave(restaurant.slug, restaurant.name);
-    setSaved(next);
+    if (next === "quota_exceeded") {
+      setPaywallVisible(true);
+    } else {
+      setSaved(next);
+    }
   }, [restaurant]);
 
   async function fetchCombos() {
@@ -417,6 +423,7 @@ export default function RestaurantDetailScreen() {
     : null;
 
   return (
+    <>
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollView
         style={{ flex: 1 }}
@@ -2377,5 +2384,11 @@ export default function RestaurantDetailScreen() {
         </View>
       ) : null}
     </View>
+    <PaywallModal
+      visible={paywallVisible}
+      feature="unlimited_favourites"
+      onDismiss={() => setPaywallVisible(false)}
+    />
+    </>
   );
 }

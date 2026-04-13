@@ -568,6 +568,124 @@ export interface Database {
         >;
         Relationships: [];
       };
+      user_subscriptions: {
+        Row: {
+          id: string;
+          user_id: string;
+          tier: string;
+          status: string;
+          billing_cycle: string;
+          payment_method: string | null;
+          amount_usd: number;
+          currency: string;
+          started_at: string;
+          current_period_end: string | null;
+          cancelled_at: string | null;
+          metadata: Json;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          tier?: string;
+          status?: string;
+          billing_cycle?: string;
+          payment_method?: string | null;
+          amount_usd?: number;
+          currency?: string;
+          started_at?: string;
+          current_period_end?: string | null;
+          cancelled_at?: string | null;
+          metadata?: Json;
+        };
+        Update: Partial<
+          Database["public"]["Tables"]["user_subscriptions"]["Insert"]
+        >;
+        Relationships: [];
+      };
+      credit_packs: {
+        Row: {
+          id: string;
+          user_id: string;
+          pack_type: string;
+          total_credits: number;
+          remaining_credits: number;
+          price_usd: number;
+          purchased_at: string;
+          expires_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          pack_type: string;
+          total_credits: number;
+          remaining_credits: number;
+          price_usd: number;
+          purchased_at?: string;
+          expires_at?: string | null;
+        };
+        Update: Partial<
+          Database["public"]["Tables"]["credit_packs"]["Insert"]
+        >;
+        Relationships: [];
+      };
+      venue_subscriptions: {
+        Row: {
+          id: string;
+          user_id: string;
+          restaurant_id: string;
+          tier: string;
+          status: string;
+          billing_cycle: string;
+          payment_method: string | null;
+          amount_usd: number;
+          features: Json;
+          started_at: string;
+          current_period_end: string | null;
+          cancelled_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          restaurant_id: string;
+          tier: string;
+          status?: string;
+          billing_cycle?: string;
+          payment_method?: string | null;
+          amount_usd?: number;
+          features?: Json;
+          started_at?: string;
+          current_period_end?: string | null;
+          cancelled_at?: string | null;
+        };
+        Update: Partial<
+          Database["public"]["Tables"]["venue_subscriptions"]["Insert"]
+        >;
+        Relationships: [];
+      };
+      ai_plan_usage: {
+        Row: {
+          id: string;
+          user_id: string;
+          month_key: string;
+          plan_count: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          month_key: string;
+          plan_count?: number;
+        };
+        Update: Partial<
+          Database["public"]["Tables"]["ai_plan_usage"]["Insert"]
+        >;
+        Relationships: [];
+      };
     };
     Views: {
       restaurant_list_view: {
@@ -655,6 +773,18 @@ export interface Database {
           busyness_pct_input: number;
         };
         Returns: Database["public"]["Tables"]["popular_times"]["Row"];
+      };
+      get_user_subscription: {
+        Args: { p_user_id: string };
+        Returns: Json;
+      };
+      check_ai_plan_quota: {
+        Args: { p_user_id: string };
+        Returns: Json;
+      };
+      increment_ai_plan_usage: {
+        Args: { p_user_id: string; p_source?: string };
+        Returns: void;
       };
     };
     Enums: Record<string, never>;

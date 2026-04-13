@@ -57,16 +57,67 @@ async function resolveSubjectKey(req: Request): Promise<string> {
   return `anon:${fingerprint}`;
 }
 
+async function getUserTier(userId: string): Promise<string> {
+  const serviceClient = getServiceClient();
+  const { data } = await serviceClient
+    .from("user_subscriptions")
+    .select("tier")
+    .eq("user_id", userId)
+    .in("status", ["active", "trialing"])
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  return (data?.tier as string) ?? "explorer";
+}
+
+function getRateLimitForTier(tier: string): { max: number; window: number } {
+  switch (tier) {
+    case "city_curator":
+    case "spot_partner":
+      // 500 requests per day
+      return { max: 500, window: 86400 };
+    case "vibe_pass":
+      // 100 requests per day
+      return { max: 100, window: 86400 };
+    default:
+      // Explorer: 5 requests per day (app also enforces 2/month via check_ai_plan_quota)
+      return { max: 5, window: 86400 };
+  }
+}
+
 async function enforceAiRateLimit(req: Request): Promise<void> {
   const subjectKey = await resolveSubjectKey(req);
   const serviceClient = getServiceClient();
+
+  // Determine tier if user is authenticated
+  let tier = "explorer";
+  const authHeader = req.headers.get("Authorization") ?? "";
+  if (authHeader && supabaseUrl && supabaseAnonKey) {
+    const userClient = createClient(supabaseUrl, supabaseAnonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { Authorization: authHeader } },
+    });
+    const token = authHeader.replace(/^Bearer\s+/i, "").trim();
+    const { data } = token
+      ? await userClient.auth
+          .getUser(token)
+          .catch(() => ({ data: { user: null } }))
+      : { data: { user: null } };
+
+    if (data.user?.id) {
+      tier = await getUserTier(data.user.id).catch(() => "explorer");
+    }
+  }
+
+  const { max, window: windowSecs } = getRateLimitForTier(tier);
 
   const { data, error } = await serviceClient.rpc(
     "check_and_increment_ai_rate_limit",
     {
       subject_key_input: subjectKey,
-      max_requests: 5,
-      window_seconds: 60,
+      max_requests: max,
+      window_seconds: windowSecs,
     },
   );
 
@@ -78,7 +129,7 @@ async function enforceAiRateLimit(req: Request): Promise<void> {
   if (!row?.allowed) {
     const resetAt = row?.reset_at
       ? new Date(row.reset_at).toISOString()
-      : "in under a minute";
+      : "in under a day";
     throw new Error(`AI rate limit exceeded. Try again after ${resetAt}.`);
   }
 }

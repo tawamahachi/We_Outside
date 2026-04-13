@@ -7,7 +7,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import {
-  View, Text, TouchableOpacity, ActivityIndicator, Platform, Modal, TextInput, FlatList, Keyboard
+  View, Text, TouchableOpacity, ActivityIndicator, Platform, Modal, TextInput, FlatList, Keyboard, ScrollView
 } from 'react-native';
 import { DEFAULT_MAP_REGION } from '@/lib/location-config';
 import { useTheme } from '@/context/ThemeContext';
@@ -507,8 +507,9 @@ export function LocationPickerModal({ visible, initialLatitude, initialLongitude
                   <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>Confirm {selectedLocations.length} Location(s)</Text>
                 </TouchableOpacity>
               )}
+            </View>
+          )}
         </View>
-
       </View>
     </Modal>
   );

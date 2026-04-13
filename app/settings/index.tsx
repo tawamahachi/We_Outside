@@ -55,6 +55,7 @@ import {
   getPartnerLoyaltyWaitlistEnabled,
   setCalendarSyncEnabled,
 } from "@/lib/user-settings";
+import { useSubscription } from "@/context/SubscriptionContext";
 
 // Enable LayoutAnimation for Android to make accordions smooth natively
 if (
@@ -313,6 +314,7 @@ export default function SettingsScreen() {
   const router = useRouter();
   const { user, authLoading, signInWithGoogle, signOut } = useAuth();
   const version = Constants.expoConfig?.version ?? "1.0.0";
+  const { subscription, tierName } = useSubscription();
 
   // Local states for UI toggles
   const [notifPicks, setNotifPicks] = useState(true);
@@ -530,6 +532,106 @@ export default function SettingsScreen() {
             description="Manage places AI should ignore"
             icon={ShieldBan}
             onPress={() => router.push("./exclusions")}
+            isLast={true}
+          />
+        </Accordion>
+
+        {/* 1b. SUBSCRIPTION */}
+        <Accordion title="Subscription" icon={CreditCard}>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 10,
+              marginBottom: 12,
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: mono,
+                fontSize: 9,
+                color: colors.textSecondary,
+                letterSpacing: 2,
+              }}
+            >
+              CURRENT PLAN
+            </Text>
+            <View
+              style={{
+                backgroundColor: colors.textPrimary,
+                paddingHorizontal: 8,
+                paddingVertical: 3,
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: mono,
+                  fontSize: 9,
+                  fontWeight: "900",
+                  color: colors.background,
+                  letterSpacing: 1,
+                }}
+              >
+                {tierName.toUpperCase()}
+              </Text>
+            </View>
+          </View>
+
+          {subscription.currentPeriodEnd && (
+            <Text
+              style={{
+                fontFamily: mono,
+                fontSize: 9,
+                color: colors.textSecondary,
+                marginBottom: 12,
+              }}
+            >
+              {subscription.status === "active"
+                ? `Renews ${new Date(subscription.currentPeriodEnd).toLocaleDateString()}`
+                : `Expires ${new Date(subscription.currentPeriodEnd).toLocaleDateString()}`}
+              {subscription.billingCycle !== "none" &&
+                ` • ${subscription.billingCycle.toUpperCase()}`}
+            </Text>
+          )}
+
+          {subscription.creditBalance > 0 && (
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 8,
+                paddingVertical: 10,
+                borderBottomWidth: 1,
+                borderBottomColor: colors.textPrimary,
+                marginBottom: 4,
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: mono,
+                  fontSize: 11,
+                  fontWeight: "700",
+                  color: colors.textPrimary,
+                }}
+              >
+                {subscription.creditBalance} AI CREDITS REMAINING
+              </Text>
+            </View>
+          )}
+
+          <SettingAction
+            label={
+              subscription.tier === "explorer"
+                ? "Upgrade to Vibe Pass"
+                : "Manage Subscription"
+            }
+            description={
+              subscription.tier === "explorer"
+                ? "Unlock unlimited AI plans, XP, badges & more"
+                : "View plans, change billing, or cancel"
+            }
+            icon={CreditCard}
+            onPress={() => router.push("/settings/upgrade" as never)}
             isLast={true}
           />
         </Accordion>

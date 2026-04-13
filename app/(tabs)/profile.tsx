@@ -49,6 +49,7 @@ import {
 import { BrandedRefreshBanner } from "@/components/BrandedRefreshBanner";
 import { ShimmerSkeleton } from "@/components/ShimmerSkeleton";
 import { tapHaptic } from "@/lib/haptics";
+import { useSubscription } from "@/context/SubscriptionContext";
 
 const mono = Platform.select({
   ios: "Menlo",
@@ -67,6 +68,7 @@ export default function ProfileScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const { user, authLoading, signInWithGoogle, signOut } = useAuth();
+  const { tierBadge, subscription } = useSubscription();
   const [saved, setSaved] = useState<SavedEntry[]>([]);
   const [plans, setPlans] = useState<SavedPlanRecord[]>([]);
   const [plansLoading, setPlansLoading] = useState(false);
@@ -337,26 +339,56 @@ export default function ProfileScreen() {
                       alignItems: "center",
                       gap: 6,
                       marginTop: 10,
-                      borderWidth: 1,
-                      borderColor: colors.textPrimary,
-                      backgroundColor: colors.textPrimary,
-                      alignSelf: "flex-start",
-                      paddingHorizontal: 8,
-                      paddingVertical: 4,
                     }}
                   >
-                    <Zap size={10} color={colors.background} />
-                    <Text
+                    <View
                       style={{
-                        fontFamily: mono,
-                        fontSize: 9,
-                        fontWeight: "900",
-                        color: colors.background,
-                        letterSpacing: 1,
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 6,
+                        borderWidth: 1,
+                        borderColor: colors.textPrimary,
+                        backgroundColor: colors.textPrimary,
+                        paddingHorizontal: 8,
+                        paddingVertical: 4,
                       }}
                     >
-                      {(summary?.title ?? "Harare Connoisseur").toUpperCase()}
-                    </Text>
+                      <Zap size={10} color={colors.background} />
+                      <Text
+                        style={{
+                          fontFamily: mono,
+                          fontSize: 9,
+                          fontWeight: "900",
+                          color: colors.background,
+                          letterSpacing: 1,
+                        }}
+                      >
+                        {(summary?.title ?? "Harare Connoisseur").toUpperCase()}
+                      </Text>
+                    </View>
+                    {tierBadge && (
+                      <View
+                        style={{
+                          borderWidth: 1,
+                          borderColor: subscription.tier === "vibe_pass" ? "#8B5CF6" : subscription.tier === "spot_partner" ? "#059669" : "#D97706",
+                          backgroundColor: subscription.tier === "vibe_pass" ? "#8B5CF610" : subscription.tier === "spot_partner" ? "#05966910" : "#D9770610",
+                          paddingHorizontal: 6,
+                          paddingVertical: 3,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontFamily: mono,
+                            fontSize: 8,
+                            fontWeight: "900",
+                            color: subscription.tier === "vibe_pass" ? "#8B5CF6" : subscription.tier === "spot_partner" ? "#059669" : "#D97706",
+                            letterSpacing: 1,
+                          }}
+                        >
+                          {tierBadge}
+                        </Text>
+                      </View>
+                    )}
                   </View>
                 </View>
               </View>

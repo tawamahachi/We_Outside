@@ -333,6 +333,42 @@ export async function generateAIPlans(
   stops: number = 2,
   cuisine?: string,
 ): Promise<AIPlan[]> {
+  // ── Quota check ──────────────────────────────────────────────────────────
+  let quotaSource = "free_quota";
+  try {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (user) {
+      const { data: quota } = await supabase.rpc("check_ai_plan_quota", {
+        p_user_id: user.id,
+      });
+
+      const q = quota as Record<string, unknown> | null;
+      if (q && !q.allowed) {
+        throw new Error(
+          "You've used all your AI plans this month. Upgrade to Vibe Pass for unlimited planning, or grab a credit pack.",
+        );
+      }
+      if (q?.source) quotaSource = String(q.source);
+    }
+  } catch (err) {
+    // Re-throw quota errors, but swallow network issues (let the edge function handle it)
+    if (
+      String((err as { message?: string })?.message ?? "").includes(
+        "AI plans this month",
+      )
+    ) {
+      throw err;
+    }
+    warnPlannerOnce(
+      "quota-check-failed",
+      "[ai-planner] quota check unavailable, proceeding",
+      err,
+    );
+  }
+
   let venueContext = "";
   try {
     const contextTimeout = new Promise<string>((_, reject) =>
@@ -406,6 +442,21 @@ export async function generateAIPlans(
       );
       return buildOfflinePlans(budget, people, stops, vibe, location);
     }
+  }
+
+  // ── Increment usage after successful generation ────────────────────────
+  try {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (user) {
+      await supabase.rpc("increment_ai_plan_usage", {
+        p_user_id: user.id,
+        p_source: quotaSource === "subscription" ? "subscription" : quotaSource,
+      });
+    }
+  } catch {
+    // Non-critical — don't fail the plan generation
   }
 
   return parsed.options.map((plan) => ({ ...plan, mode: plan.mode ?? "live" }));

@@ -339,7 +339,7 @@ export default function RestaurantAuditDashboard() {
           title: locForm.title || null,
           address: locForm.address || null,
           latitude: locForm.latitude ? parseFloat(locForm.latitude) : null,
-          longitude: locForm.longitude ? parseFloat(locForm.longitude) : null,      
+          longitude: locForm.longitude ? parseFloat(locForm.longitude) : null,
           status: locForm.status,
         };
         const { error } = await (supabase as any).from('locations').update(payload as any).eq('id', locEditId);
@@ -348,7 +348,7 @@ export default function RestaurantAuditDashboard() {
         if (locForm.multiLocations.length > 0) {
           const payloads = locForm.multiLocations.map(loc => ({
             restaurant_id: locForm.restaurant_id,
-            title: locForm.title || null, // Optional base title / name template if needed
+            title: locForm.title || null,
             address: loc.address || null,
             latitude: loc.latitude,
             longitude: loc.longitude,
@@ -362,12 +362,21 @@ export default function RestaurantAuditDashboard() {
             title: locForm.title || null,
             address: locForm.address || null,
             latitude: locForm.latitude ? parseFloat(locForm.latitude) : null,
-            longitude: locForm.longitude ? parseFloat(locForm.longitude) : null,      
+            longitude: locForm.longitude ? parseFloat(locForm.longitude) : null,
             status: locForm.status,
           };
           const { error } = await (supabase as any).from('locations').insert([payload] as any);
           if (error) throw error;
         }
+      }
+      setLocModal(false);
+      await fetchData(true);
+    } catch (e: any) { showAlert('Error', e.message); } finally { setLocSaving(false); }
+  }
+
+  async function deleteLocation(id: string) {
+    const msg = 'Remove this location?';
+    if (Platform.OS === 'web') {
       if (!window.confirm(msg)) return;
       try {
         const { error } = await (supabase as any).from('locations').delete().eq('id', id);
