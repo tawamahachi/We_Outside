@@ -90,6 +90,7 @@ export default function RestaurantDetailScreen() {
   const { colors } = useTheme();
   const { user } = useAuth();
   const { width } = useWindowDimensions();
+  const isSmall = width < 400;
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const router = useRouter();
 
@@ -602,7 +603,7 @@ export default function RestaurantDetailScreen() {
           </View>
         </View>
 
-        <View style={{ paddingHorizontal: 16, paddingTop: 20 }}>
+        <View style={{ width: "100%", maxWidth: 640, alignSelf: "center", paddingHorizontal: 16, paddingTop: 20 }}>
           <Text
             style={{
               fontFamily: mono,
@@ -2307,41 +2308,49 @@ export default function RestaurantDetailScreen() {
             bottom: 0,
             left: 0,
             right: 0,
-            backgroundColor: colors.background,
-            borderTopWidth: 1,
-            borderTopColor: colors.textPrimary,
-            flexDirection: "row",
-            padding: 12,
-            gap: 8,
+            alignItems: "center",
           }}
         >
-          {primaryPhone ? (
-            <Pressable
+          <View
+            style={{
+              width: "100%",
+              maxWidth: 640,
+              backgroundColor: colors.background,
+              borderTopWidth: 1,
+              borderTopColor: colors.textPrimary,
+              flexDirection: "row",
+              padding: 12,
+              gap: 8,
+            }}
+          >
+            {primaryPhone ? (
+              <Pressable
               onPress={() => Linking.openURL(`tel:${primaryPhone}`)}
               style={({ pressed }) => ({
                 flex: 1,
                 flexDirection: "row",
                 alignItems: "center",
                 justifyContent: "center",
-                gap: 8,
-                paddingVertical: 16,
+                gap: isSmall ? 4 : 8,
+                paddingVertical: isSmall ? 12 : 16,
                 borderWidth: 2,
                 borderColor: colors.textPrimary,
                 backgroundColor: colors.textPrimary,
                 opacity: pressed ? 0.8 : 1,
               })}
             >
-              <Phone size={16} color={colors.background} />
+              <Phone size={isSmall ? 14 : 16} color={colors.background} />
               <Text
                 style={{
                   fontFamily: mono,
-                  fontSize: 13,
+                  fontSize: isSmall ? 10 : 13,
                   fontWeight: "900",
                   color: colors.background,
-                  letterSpacing: 3,
+                  letterSpacing: isSmall ? 1 : 3,
+                  textAlign: "center",
                 }}
               >
-                CALL TO RESERVE
+                CALL OR BOOK
               </Text>
             </Pressable>
           ) : null}
@@ -2354,8 +2363,8 @@ export default function RestaurantDetailScreen() {
                 flexDirection: "row",
                 alignItems: "center",
                 justifyContent: "center",
-                gap: 8,
-                paddingVertical: 16,
+                gap: isSmall ? 4 : 8,
+                paddingVertical: isSmall ? 12 : 16,
                 borderWidth: 2,
                 borderColor: colors.textPrimary,
                 backgroundColor: primaryPhone
@@ -2365,22 +2374,24 @@ export default function RestaurantDetailScreen() {
               })}
             >
               <MapPin
-                size={16}
+                size={isSmall ? 14 : 16}
                 color={primaryPhone ? colors.textPrimary : colors.background}
               />
               <Text
                 style={{
                   fontFamily: mono,
-                  fontSize: 13,
+                  fontSize: isSmall ? 10 : 13,
                   fontWeight: "900",
                   color: primaryPhone ? colors.textPrimary : colors.background,
-                  letterSpacing: 3,
+                  letterSpacing: isSmall ? 1 : 3,
+                  textAlign: "center",
                 }}
               >
-                VIEW ON MAPS
+                VIEW MAPS
               </Text>
             </Pressable>
           ) : null}
+          </View>
         </View>
       ) : null}
     </View>
