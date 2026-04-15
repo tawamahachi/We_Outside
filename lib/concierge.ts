@@ -55,7 +55,7 @@ async function getCurrentCoords(): Promise<LatLng | null> {
   if (status !== "granted") return null;
 
   const position = await Location.getCurrentPositionAsync({
-    accuracy: Location.Accuracy.Balanced,
+    accuracy: Location.Accuracy.Highest,
   });
 
   return {

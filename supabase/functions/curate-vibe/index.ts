@@ -217,7 +217,14 @@ Respond ONLY with valid JSON exactly matching this structure:
           "estimated_cost_usd": Number,
           "meal_options": [
             {
-              "combo_name": "String",
+              "combo_name": "String (e.g. Combo 1 - The Feast)",
+              "combo_total": Number,
+              "items": [
+                { "dish": "String", "price": Number, "is_extra": false }
+              ]
+            },
+            {
+              "combo_name": "String (e.g. Combo 2 - Light & Fresh)",
               "combo_total": Number,
               "items": [
                 { "dish": "String", "price": Number, "is_extra": false }
@@ -228,7 +235,9 @@ Respond ONLY with valid JSON exactly matching this structure:
       ]
     }
   ]
-}`;
+}
+
+IMPORTANT: You MUST generate at least 2 distinct, independent meal_options per stop to show true variety in combos.`;
     } else if (action === "generateRestaurantCombos") {
       const { budget, people, resolvedName, menuContext, preselectedItems } =
         body;

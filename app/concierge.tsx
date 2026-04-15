@@ -17,6 +17,7 @@ import {
   runConciergeChat,
   type ConciergeOption,
 } from "@/lib/concierge";
+import { generateAIPlans, type AIPlan } from "@/lib/ai-planner";
 import { trackEvent } from "@/lib/analytics";
 import { successHaptic, tapHaptic } from "@/lib/haptics";
 import { ShimmerSkeleton } from "@/components/ShimmerSkeleton";
@@ -33,6 +34,7 @@ type ChatMessage = {
   text: string;
   options?: ConciergeOption[];
   followUp?: string[];
+  plans?: AIPlan[];
 };
 
 const QUICK_PROMPTS = [
@@ -115,6 +117,67 @@ export default function ConciergeScreen() {
     }
   }
 
+  async function handleDrillOption(option: ConciergeOption) {
+    if (sending) return;
+
+    tapHaptic().catch(() => {});
+    trackEvent("concierge_option_selected", {
+      title: option.title,
+      budget: option.budget,
+      vibe: option.vibe,
+      location: option.location,
+      people: option.people,
+      stops: option.stops,
+    }).catch(() => {});
+
+    setSending(true);
+    setMessages((current) => [
+      ...current,
+      {
+        id: `user-${Date.now()}`,
+        role: "user",
+        text: `Break down the ${option.title} route for me.`,
+      },
+    ]);
+
+    try {
+      const generated = await generateAIPlans(
+        option.budget,
+        option.vibe,
+        option.location,
+        option.transport,
+        option.people,
+        option.stops,
+        option.cuisine
+      );
+
+      successHaptic().catch(() => {});
+      setMessages((current) => [
+        ...current,
+        {
+          id: `assistant-${Date.now()}`,
+          role: "assistant",
+          text: `Here is exactly how you can play the ${option.title} route, complete with spot suggestions and meal combos.`,
+          plans: generated,
+        },
+      ]);
+    } catch (error: any) {
+      trackEvent("concierge_plan_gen_failed", {
+        message: error?.message ?? "unknown",
+      }).catch(() => {});
+      setMessages((current) => [
+        ...current,
+        {
+          id: `assistant-${Date.now()}`,
+          role: "assistant",
+          text: "I hit a snag pulling up the exact meals for that route. Can you try another one?",
+        },
+      ]);
+    } finally {
+      setSending(false);
+    }
+  }
+
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -134,7 +197,11 @@ export default function ConciergeScreen() {
           <Pressable
             onPress={() => {
               tapHaptic().catch(() => {});
-              router.back();
+              if (router.canGoBack()) {
+                router.back();
+              } else {
+                router.replace("/(tabs)");
+              }
             }}
             style={{
               width: 42,
@@ -265,21 +332,7 @@ export default function ConciergeScreen() {
                     {message.options.map((option) => (
                       <Pressable
                         key={`${message.id}-${option.title}`}
-                        onPress={() => {
-                          tapHaptic().catch(() => {});
-                          trackEvent("concierge_option_selected", {
-                            title: option.title,
-                            budget: option.budget,
-                            vibe: option.vibe,
-                            location: option.location,
-                            people: option.people,
-                            stops: option.stops,
-                          }).catch(() => {});
-                          router.push({
-                            pathname: "/plan",
-                            params: buildPlanParamsFromConciergeOption(option),
-                          });
-                        }}
+                        onPress={() => handleDrillOption(option)}
                         style={{
                           borderWidth: 1,
                           borderColor: colors.textPrimary,
@@ -461,10 +514,160 @@ export default function ConciergeScreen() {
                               textTransform: "uppercase",
                             }}
                           >
-                            Drill Into This Route
+                            Get Meal Options
                           </Text>
                         </View>
                       </Pressable>
+                    ))}
+                  </View>
+                ) : null}
+
+                {message.plans?.length ? (
+                  <View style={{ width: "100%", marginTop: 12, gap: 14 }}>
+                    {message.plans.map((plan, idx) => (
+                      <View
+                        key={`${message.id}-plan-${idx}`}
+                        style={{
+                          borderWidth: 1,
+                          borderColor: colors.textPrimary,
+                          backgroundColor: colors.surface,
+                          padding: 14,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontFamily: mono,
+                            fontSize: 13,
+                            fontWeight: "900",
+                            color: colors.textPrimary,
+                            textTransform: "uppercase",
+                          }}
+                        >
+                          {plan.plan_title}
+                        </Text>
+                        <Text
+                          style={{
+                            fontFamily: mono,
+                            fontSize: 10,
+                            lineHeight: 16,
+                            color: colors.textSecondary,
+                            marginTop: 4,
+                            marginBottom: 12,
+                          }}
+                        >
+                          {plan.tagline}
+                        </Text>
+                        
+                        {plan.itinerary.map((stop, sIdx) => (
+                          <View
+                            key={`stop-${sIdx}`}
+                            style={{
+                              borderTopWidth: 1,
+                              borderTopColor: colors.border,
+                              paddingTop: 12,
+                              marginTop: sIdx > 0 ? 12 : 0,
+                            }}
+                          >
+                            <Text
+                              style={{
+                                fontFamily: mono,
+                                fontSize: 11,
+                                fontWeight: "900",
+                                color: colors.textPrimary,
+                              }}
+                            >
+                              {stop.time} · {stop.location}
+                            </Text>
+                            <Text
+                              style={{
+                                fontFamily: mono,
+                                fontSize: 10,
+                                lineHeight: 16,
+                                color: colors.textSecondary,
+                                marginTop: 4,
+                              }}
+                            >
+                              {stop.activity}
+                            </Text>
+                            
+                            <View style={{ marginTop: 8, gap: 10 }}>
+                              {stop.meal_options.map((meal, mIdx) => (
+                                <View
+                                  key={`meal-${mIdx}`}
+                                  style={{
+                                    borderWidth: 1,
+                                    borderColor: colors.border,
+                                    padding: 10,
+                                    backgroundColor: colors.background,
+                                  }}
+                                >
+                                  <View
+                                    style={{
+                                      flexDirection: "row",
+                                      justifyContent: "space-between",
+                                      marginBottom: 6,
+                                    }}
+                                  >
+                                    <Text
+                                      style={{
+                                        fontFamily: mono,
+                                        fontSize: 10,
+                                        fontWeight: "900",
+                                        color: colors.textPrimary,
+                                      }}
+                                    >
+                                      {meal.combo_name.toUpperCase()}
+                                    </Text>
+                                    <Text
+                                      style={{
+                                        fontFamily: mono,
+                                        fontSize: 10,
+                                        fontWeight: "900",
+                                        color: colors.textPrimary,
+                                      }}
+                                    >
+                                      ${meal.combo_total.toFixed(0)}
+                                    </Text>
+                                  </View>
+                                  {meal.items.map((item, iIdx) => (
+                                    <View
+                                      key={`item-${iIdx}`}
+                                      style={{
+                                        flexDirection: "row",
+                                        justifyContent: "space-between",
+                                        marginTop: 2,
+                                      }}
+                                    >
+                                      <Text
+                                        style={{
+                                          fontFamily: mono,
+                                          fontSize: 9,
+                                          color: item.is_extra
+                                            ? colors.textSecondary
+                                            : colors.textPrimary,
+                                          flex: 1,
+                                        }}
+                                        numberOfLines={1}
+                                      >
+                                        • {item.dish}
+                                      </Text>
+                                      <Text
+                                        style={{
+                                          fontFamily: mono,
+                                          fontSize: 9,
+                                          color: colors.textSecondary,
+                                        }}
+                                      >
+                                        ${item.price.toFixed(0)}
+                                      </Text>
+                                    </View>
+                                  ))}
+                                </View>
+                              ))}
+                            </View>
+                          </View>
+                        ))}
+                      </View>
                     ))}
                   </View>
                 ) : null}

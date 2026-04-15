@@ -902,6 +902,12 @@ export default function HomeScreen() {
                     source={{ uri: r.image }}
                     style={{ width: "100%", height: 110 }}
                     contentFit="cover"
+                    placeholder={`https://picsum.photos/seed/${r.slug}/400/300`}
+                    cachePolicy="memory-disk"
+                    transition={200}
+                    onError={(err) => {
+                      console.warn(`Failed to render image for ${r.slug}`);
+                    }}
                   />
                   <View
                     style={{

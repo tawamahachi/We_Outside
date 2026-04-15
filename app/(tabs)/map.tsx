@@ -327,7 +327,7 @@ export default function InteractiveMapScreen() {
         }
 
         const position = await Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.High,
+          accuracy: Location.Accuracy.Highest,
         });
         const nextLocation = {
           latitude: position.coords.latitude,
@@ -402,7 +402,7 @@ export default function InteractiveMapScreen() {
           style={{
             flexDirection: "row",
             alignItems: "center",
-            backgroundColor: "rgba(0,0,0,0.96)",
+            backgroundColor: colors.background,
             borderWidth: 1,
             borderColor: colors.textPrimary,
             paddingHorizontal: 12,
@@ -544,7 +544,7 @@ export default function InteractiveMapScreen() {
                 borderColor: colors.textPrimary,
                 backgroundColor: chip.active
                   ? colors.textPrimary
-                  : "rgba(0,0,0,0.86)",
+                  : colors.background,
                 paddingHorizontal: 10,
                 paddingVertical: 8,
               }}
@@ -688,7 +688,7 @@ export default function InteractiveMapScreen() {
         >
           <View
             style={{
-              backgroundColor: "rgba(0,0,0,0.96)",
+              backgroundColor: colors.background,
               borderWidth: 1,
               borderColor: colors.textPrimary,
               padding: 12,

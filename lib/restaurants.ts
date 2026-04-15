@@ -366,7 +366,7 @@ function placeholderImage(seed: string | number): string {
 let _listCache: RestaurantListItem[] | null = null;
 let _listCacheTime = 0;
 const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
-const LIST_CACHE_KEY = "@restaurant_list_cache_v1";
+const LIST_CACHE_KEY = "@restaurant_list_cache_v4";
 
 function cacheValid(): boolean {
   return _listCache !== null && Date.now() - _listCacheTime < CACHE_TTL;
@@ -487,7 +487,7 @@ export async function getAllRestaurants(
         description: r.category ?? "Restaurant",
         rating: r.rating ?? 4.0,
         priceLevel: r.price_level ?? "$$",
-        image: r.image ?? placeholderImage(r.slug),
+        image: (r.image && typeof r.image === 'string' && r.image.trim() && r.image.trim() !== 'null') ? r.image.trim() : placeholderImage(r.slug),
         trending: r.trending ?? false,
         estimatedTaxi: estimateTaxiUsd(r.latitude, r.longitude),
         costPerPerson: r.cost_per_person ?? 15,
@@ -653,7 +653,7 @@ export async function getRestaurantBySlug(
     priceLevel: costPerPerson <= 8 ? "$" : costPerPerson <= 15 ? "$$" : "$$$",
     vibe: vibes[0] ?? "casual",
     vibeDescription: `A ${vibes.join(" & ")} spot in ${DEFAULT_CITY_NAME}`,
-    image: primaryLoc?.thumbnail ?? placeholderImage(slug),
+    image: (primaryLoc?.thumbnail && typeof primaryLoc.thumbnail === 'string' && primaryLoc.thumbnail.trim() && primaryLoc.thumbnail.trim() !== 'null') ? primaryLoc.thumbnail.trim() : placeholderImage(slug),
     images,
     costPerPerson,
     estimatedTaxi: estimateTaxiUsd(latitude, longitude),
