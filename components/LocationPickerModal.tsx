@@ -10,6 +10,11 @@ import {
   View, Text, TouchableOpacity, ActivityIndicator, Platform, Modal, TextInput, FlatList, Keyboard, ScrollView
 } from 'react-native';
 import { DEFAULT_MAP_REGION } from '@/lib/location-config';
+import {
+  reverseGeocodeLocation,
+  searchLocations,
+  type LocationSearchResult,
+} from '@/lib/location-search';
 import { useTheme } from '@/context/ThemeContext';
 import { X, MapPin, Check, Search } from 'lucide-react-native';
 
@@ -28,40 +33,11 @@ type Props = {
   onClose: () => void;
 };
 
-type SearchResult = {
-  display_name: string;
-  lat: string;
-  lon: string;
-};
+type SearchResult = LocationSearchResult;
 
 // ── Shared search helper (Nominatim/OSM) ───────────────────────────
-async function searchLocation(query: string): Promise<SearchResult[]> {
-  try {
-    const res = await fetch(
-      `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=5`,
-      { headers: { 'Accept-Language': 'en', 'User-Agent': 'we-outside-admin/1.0' } },
-    );
-    if (!res.ok) return [];
-    return await res.json();
-  } catch {
-    return [];
-  }
-}
 
 // ── Shared reverse-geocode helper (Nominatim/OSM) ───────────────────────────
-async function reverseGeocode(lat: number, lng: number): Promise<string> {
-  try {
-    const res = await fetch(
-      `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`,
-      { headers: { 'Accept-Language': 'en', 'User-Agent': 'we-outside-admin/1.0' } },
-    );
-    if (!res.ok) return `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
-    const json = await res.json();
-    return json.display_name ?? `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
-  } catch {
-    return `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
-  }
-}
 
 // ════════════════════════════════════════════════════════════════════════════
 // WEB – Leaflet implementation
@@ -75,6 +51,8 @@ function LeafletPicker({ onPick, initialLat, initialLng }: {
   const divRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<any>(null);
   const markerRef = useRef<any>(null);
+  const iconRef = useRef<any>(null);
+  const leafletRef = useRef<any>(null);
 
   useEffect(() => {
     if (!divRef.current || mapRef.current) return;
@@ -90,6 +68,7 @@ function LeafletPicker({ onPick, initialLat, initialLng }: {
 
     import('leaflet').then((L: any) => {
       if (!divRef.current || mapRef.current) return;
+      leafletRef.current = L;
 
       delete L.Icon.Default.prototype._getIconUrl;
       L.Icon.Default.mergeOptions({
@@ -103,7 +82,7 @@ function LeafletPicker({ onPick, initialLat, initialLng }: {
 
       const map = L.map(divRef.current, {
         center: [startLat, startLng],
-        zoom: initialLat ? 16 : 13,
+        zoom: initialLat != null && initialLng != null ? 16 : 13,
         zoomControl: true,
       });
 
@@ -123,9 +102,10 @@ function LeafletPicker({ onPick, initialLat, initialLng }: {
         iconSize: [32, 32],
         iconAnchor: [16, 32],
       });
+      iconRef.current = orangeIcon;
 
       // Place initial pin if coordinates exist
-      if (initialLat && initialLng) {
+      if (initialLat != null && initialLng != null) {
         markerRef.current = L.marker([initialLat, initialLng], {
           draggable: true,
           icon: orangeIcon,
@@ -182,6 +162,36 @@ function LeafletPicker({ onPick, initialLat, initialLng }: {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    if (!mapRef.current) return;
+
+    if (initialLat == null || initialLng == null) {
+      if (markerRef.current) {
+        mapRef.current.removeLayer(markerRef.current);
+        markerRef.current = null;
+      }
+      return;
+    }
+
+    if (markerRef.current) {
+      markerRef.current.setLatLng([initialLat, initialLng]);
+    } else if (iconRef.current && leafletRef.current) {
+      markerRef.current = leafletRef.current.marker([initialLat, initialLng], {
+        draggable: true,
+        icon: iconRef.current,
+      }).addTo(mapRef.current);
+
+      markerRef.current?.on('dragend', (event: any) => {
+        const pos = event.target.getLatLng();
+        onPick(pos.lat, pos.lng);
+      });
+    }
+
+    mapRef.current.setView([initialLat, initialLng], Math.max(mapRef.current.getZoom(), 16), {
+      animate: true,
+    });
+  }, [initialLat, initialLng, onPick]);
+
   return (
     <div
       ref={divRef}
@@ -202,8 +212,9 @@ function NativePicker({ onPick, initialLat, initialLng }: {
   // Lazy import so web bundle doesn't pull in react-native-maps
   const [RNMapView, setRNMapView] = useState<any>(null);
   const [Marker, setMarker] = useState<any>(null);
+  const mapRef = useRef<any>(null);
   const [pinned, setPinned] = useState<{ latitude: number; longitude: number } | null>(
-    initialLat && initialLng ? { latitude: initialLat, longitude: initialLng } : null,
+    initialLat != null && initialLng != null ? { latitude: initialLat, longitude: initialLng } : null,
   );
 
   useEffect(() => {
@@ -211,11 +222,26 @@ function NativePicker({ onPick, initialLat, initialLng }: {
       setRNMapView(() => mod.default);
       setMarker(() => mod.Marker);
     });
-    if (initialLat && initialLng) {
+    if (initialLat != null && initialLng != null) {
       onPick(initialLat, initialLng);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (initialLat == null || initialLng == null) {
+      setPinned(null);
+      return;
+    }
+
+    setPinned({ latitude: initialLat, longitude: initialLng });
+    mapRef.current?.animateToRegion({
+      latitude: initialLat,
+      longitude: initialLng,
+      latitudeDelta: 0.01,
+      longitudeDelta: 0.01,
+    }, 250);
+  }, [initialLat, initialLng]);
 
   if (!RNMapView) {
     return (
@@ -227,6 +253,7 @@ function NativePicker({ onPick, initialLat, initialLng }: {
 
   return (
     <RNMapView
+      ref={mapRef}
       style={{ flex: 1 }}
       initialRegion={{
         latitude: initialLat ?? DEFAULT_MAP_REGION.latitude,
@@ -262,27 +289,28 @@ function NativePicker({ onPick, initialLat, initialLng }: {
 
 export function LocationPickerModal({ visible, initialLatitude, initialLongitude, multiSelect, onConfirm, onClose }: Props) {
   const { colors } = useTheme();
+  const searchAbortRef = useRef<AbortController | null>(null);
   const [pinLat, setPinLat] = useState<number | null>(null);
-  const [pinLng, setPinLng] = useState<number | null>(null);
+  const [pinLng, setPinLng] = useState<number | null>(initialLongitude ?? null);
+  const [address, setAddress] = useState<string>('');
   const [geocoding, setGeocoding] = useState(false);
-  const [address, setAddress] = useState('');
-  
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [hasSearched, setHasSearched] = useState(false);
   const [selectedLocations, setSelectedLocations] = useState<PinnedLocation[]>([]);
 
   // Reset when modal opens
   useEffect(() => {
     if (visible) {
-      if (initialLatitude && initialLongitude) {
+      if (initialLatitude != null && initialLongitude != null) {
         setPinLat(initialLatitude);
         setPinLng(initialLongitude);
         fetchAddress(initialLatitude, initialLongitude);
         if (multiSelect) {
-            reverseGeocode(initialLatitude, initialLongitude).then((addr) => {
-                setSelectedLocations([{ latitude: initialLatitude, longitude: initialLongitude, address: addr }]);
-            });
+          reverseGeocodeLocation(initialLatitude, initialLongitude).then((addr) => {
+            setSelectedLocations([{ latitude: initialLatitude, longitude: initialLongitude, address: addr }]);
+          });
         }
       } else {
         setPinLat(null);
@@ -292,33 +320,77 @@ export function LocationPickerModal({ visible, initialLatitude, initialLongitude
       }
       setSearchQuery('');
       setSearchResults([]);
+      setHasSearched(false);
     }
   }, [visible]);
 
-  async function handleSearch() {
-    if (!searchQuery.trim()) return;
+  useEffect(() => {
+    if (!visible) {
+      searchAbortRef.current?.abort();
+      return;
+    }
+
+    const query = searchQuery.trim();
+    if (query.length < 2) {
+      searchAbortRef.current?.abort();
+      setSearchResults([]);
+      setHasSearched(false);
+      setIsSearching(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    searchAbortRef.current?.abort();
+    searchAbortRef.current = controller;
+
+    const timeoutId = setTimeout(async () => {
+      setIsSearching(true);
+      setHasSearched(true);
+
+      try {
+        const results = await searchLocations(query, controller.signal);
+        if (!controller.signal.aborted) {
+          setSearchResults(results);
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setSearchResults([]);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsSearching(false);
+        }
+      }
+    }, 250);
+
+    return () => {
+      clearTimeout(timeoutId);
+      controller.abort();
+    };
+  }, [searchQuery, visible]);
+
+  function handleSearch() {
     Keyboard.dismiss();
-    setIsSearching(true);
-    const results = await searchLocation(searchQuery);
-    setSearchResults(results);
-    setIsSearching(false);
   }
 
   function handleSelectSearchResult(result: SearchResult) {
-    const lat = parseFloat(result.lat);
-    const lng = parseFloat(result.lon);
-    setPinLat(lat);
-    setPinLng(lng);
-    setAddress(result.display_name);
+    setPinLat(result.latitude);
+    setPinLng(result.longitude);
+    setAddress(result.address);
     setSearchResults([]);
+    setHasSearched(false);
     setSearchQuery('');
+    Keyboard.dismiss();
   }
 
   async function fetchAddress(lat: number, lng: number) {
     setGeocoding(true);
-    const result = await reverseGeocode(lat, lng);
-    setAddress(result);
-    setGeocoding(false);
+    try {
+      const result = await reverseGeocodeLocation(lat, lng);
+      setAddress(result);
+    } finally {
+      setGeocoding(false);
+    }
   }
 
   function handlePick(lat: number, lng: number) {
@@ -386,7 +458,7 @@ export function LocationPickerModal({ visible, initialLatitude, initialLongitude
             <Search size={18} color={colors.textSemi} />
             <TextInput
               style={{ flex: 1, color: colors.textPrimary, paddingVertical: 10, paddingHorizontal: 8 }}
-              placeholder="Search for a place..."
+              placeholder="Search Google Maps or type an address..."
               placeholderTextColor={colors.textSemi}
               value={searchQuery}
               onChangeText={setSearchQuery}
@@ -396,21 +468,30 @@ export function LocationPickerModal({ visible, initialLatitude, initialLongitude
             {isSearching && <ActivityIndicator size="small" color={colors.primary} />}
           </View>
           
-          {searchResults.length > 0 && (
+          {(searchResults.length > 0 || (hasSearched && !isSearching)) && (
             <View style={{ maxHeight: 200, backgroundColor: colors.surface, borderRadius: 8, borderWidth: 1, borderColor: colors.border, marginTop: 8 }}>
-              <FlatList
-                data={searchResults}
-                keyExtractor={(item, idx) => item.lat + item.lon + idx}
-                keyboardShouldPersistTaps="handled"
-                renderItem={({ item }) => (
-                  <TouchableOpacity 
-                    style={{ padding: 12, borderBottomWidth: 1, borderBottomColor: colors.border }}
-                    onPress={() => handleSelectSearchResult(item)}
-                  >
-                    <Text style={{ color: colors.textPrimary }} numberOfLines={2}>{item.display_name}</Text>
-                  </TouchableOpacity>
-                )}
-              />
+              {searchResults.length > 0 ? (
+                <FlatList
+                  data={searchResults}
+                  keyExtractor={(item, idx) => item.id + idx}
+                  keyboardShouldPersistTaps="handled"
+                  renderItem={({ item }) => (
+                    <TouchableOpacity 
+                      style={{ padding: 12, borderBottomWidth: 1, borderBottomColor: colors.border }}
+                      onPress={() => handleSelectSearchResult(item)}
+                    >
+                      <Text style={{ color: colors.textPrimary }} numberOfLines={2}>{item.address}</Text>
+                      <Text style={{ color: colors.textSecondary, fontSize: 11, marginTop: 4 }}>
+                        {item.provider === 'google' ? 'Google Maps' : 'OpenStreetMap'}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                />
+              ) : (
+                <View style={{ padding: 16 }}>
+                  <Text style={{ color: colors.textSecondary, textAlign: 'center', fontSize: 13 }}>No matching locations found.</Text>
+                </View>
+              )}
             </View>
           )}
         </View>
@@ -418,8 +499,8 @@ export function LocationPickerModal({ visible, initialLatitude, initialLongitude
         {/* ── Map ── */}
         <View style={{ flex: 1 }}>
           {Platform.OS === 'web'
-            ? <LeafletPicker onPick={handlePick} initialLat={pinLat || initialLatitude} initialLng={pinLng || initialLongitude} />
-            : <NativePicker onPick={handlePick} initialLat={pinLat || initialLatitude} initialLng={pinLng || initialLongitude} />}
+            ? <LeafletPicker onPick={handlePick} initialLat={pinLat ?? initialLatitude} initialLng={pinLng ?? initialLongitude} />
+            : <NativePicker onPick={handlePick} initialLat={pinLat ?? initialLatitude} initialLng={pinLng ?? initialLongitude} />}
         </View>
 
         {/* ── Bottom confirmation bar ── */}

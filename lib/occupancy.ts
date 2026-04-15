@@ -1,5 +1,7 @@
 import type { Database } from "./database.types";
 import { supabase } from "./supabase";
+import { hasFeature } from "./subscription-tiers";
+import { getCurrentUserSubscriptionSnapshot } from "./subscription-access";
 
 type RowLike = {
   hour: number;
@@ -39,6 +41,7 @@ export interface RestaurantPopularity {
   source: "reported" | "estimated" | "none";
   isOpenNow: boolean | null;
   hours: PopularityHour[];
+  isLimitedPreview: boolean;
 }
 
 export interface PopularityMapSpot {
@@ -61,6 +64,7 @@ export interface PopularityMapSpot {
   source: "reported" | "estimated" | "none";
   isOpenNow: boolean | null;
   dietaryTags: string[];
+  isLimitedPreview: boolean;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -331,6 +335,13 @@ function toPopularityHours(rows: RowLike[]): PopularityHour[] {
 export async function getRestaurantPopularity(
   restaurantId: string,
 ): Promise<RestaurantPopularity | null> {
+  const subscription = await getCurrentUserSubscriptionSnapshot().catch(
+    () => null,
+  );
+  const hasFullLivePulse = hasFeature(
+    subscription?.tier ?? "explorer",
+    "live_pulse_full",
+  );
   const dayOfWeek = getCurrentDayOfWeek();
   const hour = getCurrentHour();
 
@@ -376,15 +387,24 @@ export async function getRestaurantPopularity(
     currentBusyness: current?.busyness_pct ?? null,
     currentLabel: getOccupancyLabel(current?.busyness_pct ?? null),
     currentLevel: getOccupancyLevel(current?.busyness_pct ?? null),
-    bestHour,
-    bestTimeLabel: bestHour == null ? null : formatHourWindow(bestHour),
+    bestHour: hasFullLivePulse ? bestHour : null,
+    bestTimeLabel:
+      hasFullLivePulse && bestHour != null ? formatHourWindow(bestHour) : null,
     source,
     isOpenNow: isOpenNowFromRanges(openHours?.time_ranges ?? null),
-    hours: toPopularityHours(merged),
+    hours: hasFullLivePulse ? toPopularityHours(merged) : [],
+    isLimitedPreview: !hasFullLivePulse,
   };
 }
 
 export async function getMapPopularitySnapshot(): Promise<PopularityMapSpot[]> {
+  const subscription = await getCurrentUserSubscriptionSnapshot().catch(
+    () => null,
+  );
+  const hasFullLivePulse = hasFeature(
+    subscription?.tier ?? "explorer",
+    "live_pulse_full",
+  );
   const dayOfWeek = getCurrentDayOfWeek();
   const hour = getCurrentHour();
 
@@ -459,7 +479,8 @@ export async function getMapPopularitySnapshot(): Promise<PopularityMapSpot[]> {
       currentBusyness: current?.busyness_pct ?? null,
       currentLabel: getOccupancyLabel(current?.busyness_pct ?? null),
       currentLevel: getOccupancyLevel(current?.busyness_pct ?? null),
-      bestTimeLabel: bestHour == null ? null : formatHourWindow(bestHour),
+      bestTimeLabel:
+        hasFullLivePulse && bestHour != null ? formatHourWindow(bestHour) : null,
       source: reportedRows.length ? "reported" : "estimated",
       isOpenNow: isOpenNowFromRanges(ranges),
       dietaryTags: deriveDietaryTags(
@@ -467,6 +488,7 @@ export async function getMapPopularitySnapshot(): Promise<PopularityMapSpot[]> {
         meta?.category ?? location.category,
         meta?.about,
       ),
+      isLimitedPreview: !hasFullLivePulse,
     } satisfies PopularityMapSpot;
   });
 }

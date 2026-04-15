@@ -90,6 +90,7 @@ const VIBE_PASS_FEATURES: FeatureKey[] = [
 ];
 
 const SPOT_PARTNER_FEATURES: FeatureKey[] = [
+  ...VIBE_PASS_FEATURES,
   "venue_verified_badge",
   "venue_featured_placement",
   "venue_menu_management",

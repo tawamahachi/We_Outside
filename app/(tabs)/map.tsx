@@ -904,6 +904,16 @@ export default function InteractiveMapScreen() {
                       >
                         BEST: {previewSpot.bestTimeLabel}
                       </Text>
+                    ) : previewSpot.isLimitedPreview ? (
+                      <Text
+                        style={{
+                          fontFamily: mono,
+                          fontSize: 10,
+                          color: colors.textSecondary,
+                        }}
+                      >
+                        BEST: VIBE PASS+
+                      </Text>
                     ) : null}
                   </View>
                 </View>

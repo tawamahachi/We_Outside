@@ -55,9 +55,11 @@ import {
   getReviews,
   submitReview,
   type UserReview,
+  WRITE_REVIEW_GATE_ERROR,
 } from "@/lib/reviews";
 import { buildShareUrl, openShareSheet } from "@/lib/plans";
 import { PaywallModal } from "@/components/PaywallModal";
+import type { FeatureKey } from "@/lib/subscription-tiers";
 
 const mono = Platform.select({
   ios: "Menlo",
@@ -123,6 +125,8 @@ export default function RestaurantDetailScreen() {
   const [uploadDishName, setUploadDishName] = useState("");
   const [uploadKind, setUploadKind] = useState<"ambiance" | "dish">("ambiance");
   const [paywallVisible, setPaywallVisible] = useState(false);
+  const [paywallFeature, setPaywallFeature] =
+    useState<FeatureKey>("unlimited_favourites");
 
   useEffect(() => {
     let mounted = true;
@@ -225,6 +229,7 @@ export default function RestaurantDetailScreen() {
     if (!restaurant) return;
     const next = await toggleSave(restaurant.slug, restaurant.name);
     if (next === "quota_exceeded") {
+      setPaywallFeature("unlimited_favourites");
       setPaywallVisible(true);
     } else {
       setSaved(next);
@@ -878,7 +883,9 @@ export default function RestaurantDetailScreen() {
                     marginTop: 6,
                   }}
                 >
-                  {popularity?.bestTimeLabel ?? "TBD"}
+                  {popularity?.isLimitedPreview
+                    ? "VIBE PASS+"
+                    : popularity?.bestTimeLabel ?? "TBD"}
                 </Text>
               </View>
             </View>
@@ -896,7 +903,43 @@ export default function RestaurantDetailScreen() {
                 : "ESTIMATED FROM TYPICAL TRAFFIC PATTERNS"}
             </Text>
 
-            {timelineBars.length > 0 ? (
+            {popularity?.isLimitedPreview ? (
+              <Pressable
+                onPress={() => {
+                  setPaywallFeature("live_pulse_full");
+                  setPaywallVisible(true);
+                }}
+                style={{
+                  borderWidth: 1,
+                  borderColor: colors.textPrimary,
+                  padding: 14,
+                }}
+              >
+                <Text
+                  style={{
+                    fontFamily: mono,
+                    fontSize: 10,
+                    fontWeight: "900",
+                    color: colors.textPrimary,
+                    letterSpacing: 1,
+                    marginBottom: 6,
+                  }}
+                >
+                  FULL LIVE PULSE REQUIRES VIBE PASS
+                </Text>
+                <Text
+                  style={{
+                    fontFamily: mono,
+                    fontSize: 9,
+                    color: colors.textSecondary,
+                    lineHeight: 16,
+                  }}
+                >
+                  Explorer shows busy-now only. Upgrade to unlock hourly pulse
+                  charts and best-time recommendations.
+                </Text>
+              </Pressable>
+            ) : timelineBars.length > 0 ? (
               <View
                 style={{
                   flexDirection: "row",
@@ -2071,6 +2114,17 @@ export default function RestaurantDetailScreen() {
                               restaurant.id,
                             );
                             setReviews(freshReviews);
+                          } catch (error: any) {
+                            if (error?.message === WRITE_REVIEW_GATE_ERROR) {
+                              setPaywallFeature("write_reviews");
+                              setPaywallVisible(true);
+                            } else {
+                              showNotice(
+                                "Review unavailable",
+                                error?.message ??
+                                  "Could not submit your review right now.",
+                              );
+                            }
                           } finally {
                             setReviewSubmitting(false);
                           }
@@ -2397,7 +2451,7 @@ export default function RestaurantDetailScreen() {
     </View>
     <PaywallModal
       visible={paywallVisible}
-      feature="unlimited_favourites"
+      feature={paywallFeature}
       onDismiss={() => setPaywallVisible(false)}
     />
     </>

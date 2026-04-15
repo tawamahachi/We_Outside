@@ -1,6 +1,8 @@
 import { supabase } from "./supabase";
 import { trackEvent } from "./analytics";
 import { XP_REWARDS, awardXpEvent, refreshUserBadges } from "./gamification";
+import { hasFeature } from "./subscription-tiers";
+import { getCurrentUserSubscriptionSnapshot } from "./subscription-access";
 
 export interface UserReview {
   id: string;
@@ -13,6 +15,8 @@ export interface UserReview {
   user_name?: string;
   user_avatar?: string;
 }
+
+export const WRITE_REVIEW_GATE_ERROR = "WRITE_REVIEW_GATE_REQUIRED";
 
 /** Fetch the 20 most recent reviews for a restaurant */
 export async function getReviews(restaurantId: string): Promise<UserReview[]> {
@@ -72,14 +76,17 @@ export async function submitReview(
   rating: number,
   body: string,
 ): Promise<UserReview> {
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) throw new Error("Must be signed in to leave a review.");
+  const snapshot = await getCurrentUserSubscriptionSnapshot();
+  if (!snapshot.userId) {
+    throw new Error("Must be signed in to leave a review.");
+  }
+  if (!hasFeature(snapshot.tier, "write_reviews")) {
+    throw new Error(WRITE_REVIEW_GATE_ERROR);
+  }
 
   const payload = {
     restaurant_id: restaurantId,
-    user_id: user.id,
+    user_id: snapshot.userId,
     rating,
     body: body.trim() || null,
   };

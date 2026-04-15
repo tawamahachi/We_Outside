@@ -390,6 +390,30 @@ export default function ProfileScreen() {
                       </View>
                     )}
                   </View>
+                  {subscription.creditBalance > 0 ? (
+                    <View
+                      style={{
+                        marginTop: 10,
+                        alignSelf: "flex-start",
+                        borderWidth: 1,
+                        borderColor: colors.textPrimary,
+                        paddingHorizontal: 8,
+                        paddingVertical: 4,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontFamily: mono,
+                          fontSize: 8,
+                          fontWeight: "900",
+                          color: colors.textPrimary,
+                          letterSpacing: 1,
+                        }}
+                      >
+                        {subscription.creditBalance} AI CREDITS
+                      </Text>
+                    </View>
+                  ) : null}
                 </View>
               </View>
 

@@ -7,9 +7,27 @@ import { AnalyticsRouteTracker } from "@/components/AnalyticsRouteTracker";
 import { AuthProvider } from "@/context/AuthContext";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { SubscriptionProvider } from "@/context/SubscriptionContext";
+import { useSubscription } from "@/context/SubscriptionContext";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ONBOARDING_KEY } from "@/app/onboarding";
 import "../global.css";
+
+function SubscriptionUpgradeBridge() {
+  const router = useRouter();
+  const { setUpgradeHandler } = useSubscription();
+
+  useEffect(() => {
+    setUpgradeHandler(() => {
+      router.push("/settings/upgrade" as never);
+    });
+
+    return () => {
+      setUpgradeHandler(() => {});
+    };
+  }, [router, setUpgradeHandler]);
+
+  return null;
+}
 
 function RootNavigator() {
   const router = useRouter();
@@ -23,6 +41,7 @@ function RootNavigator() {
   return (
     <>
       <AnalyticsRouteTracker />
+      <SubscriptionUpgradeBridge />
       <Stack
         screenOptions={{
           headerShown: false,

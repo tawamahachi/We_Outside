@@ -75,14 +75,14 @@ function getRateLimitForTier(tier: string): { max: number; window: number } {
   switch (tier) {
     case "city_curator":
     case "spot_partner":
-      // 500 requests per day
-      return { max: 500, window: 86400 };
+      // Unlimited for paid B2B tiers.
+      return { max: -1, window: 0 };
     case "vibe_pass":
-      // 100 requests per day
-      return { max: 100, window: 86400 };
+      // 50 requests per day
+      return { max: 50, window: 86400 };
     default:
-      // Explorer: 5 requests per day (app also enforces 2/month via check_ai_plan_quota)
-      return { max: 5, window: 86400 };
+      // Explorer hard cap aligned with the app quota.
+      return { max: 2, window: 30 * 86400 };
   }
 }
 
@@ -111,6 +111,10 @@ async function enforceAiRateLimit(req: Request): Promise<void> {
   }
 
   const { max, window: windowSecs } = getRateLimitForTier(tier);
+
+  if (max < 0) {
+    return;
+  }
 
   const { data, error } = await serviceClient.rpc(
     "check_and_increment_ai_rate_limit",
