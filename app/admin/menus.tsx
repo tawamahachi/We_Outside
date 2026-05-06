@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { useLocalSearchParams } from 'expo-router';
 import {
   View, Text, ScrollView, TextInput, TouchableOpacity,
   Alert, ActivityIndicator, Platform,
@@ -89,9 +90,18 @@ async function downloadTemplate() {
 }
 
 export default function AdminMenus() {
+  const { restaurant_id } = useLocalSearchParams<{ restaurant_id: string }>();
+  const resolvedId = Array.isArray(restaurant_id) ? restaurant_id[0] : restaurant_id;
+
   const { colors } = useTheme();
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
-  const [selectedRestaurant, setSelectedRestaurant] = useState<string | null>(null);
+  const [selectedRestaurant, setSelectedRestaurant] = useState<string | null>(resolvedId || null);
+
+  useEffect(() => {
+    if (resolvedId) {
+      setSelectedRestaurant(resolvedId);
+    }
+  }, [resolvedId]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -121,7 +131,7 @@ export default function AdminMenus() {
       const { data, error } = await (supabase as any).from('restaurants').select('id, name').order('name');
       if (error) throw error;
       setRestaurants(data || []);
-      if (data && data.length > 0) setSelectedRestaurant(data[0].id);
+      if (!selectedRestaurant && data && data.length > 0) setSelectedRestaurant(data[0].id);
     } catch (error: any) { showAlert('Error', error.message); } finally { setLoading(false); }
   }
 

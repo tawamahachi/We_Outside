@@ -14,6 +14,7 @@ import {
   CheckCircle2, RefreshCw,
 } from 'lucide-react-native';
 import { LocationPickerModal, type PinnedLocation } from '@/components/LocationPickerModal';
+import { OpenLocationCode } from 'open-location-code';
 
 
 
@@ -109,7 +110,7 @@ function StatusTag({ ok, label }: { ok: boolean; label: string }) {
 // ─── Form defaults ───────────────────────────────────────────────────────────
 
 const emptyVenueForm = { name: '', slug: '', description: '', price_range: '' };
-const emptyLocForm = { restaurant_id: '', title: '', address: '', latitude: '', longitude: '', status: 'Open', multiLocations: [] as PinnedLocation[] };
+const emptyLocForm = { restaurant_id: '', title: '', address: '', latitude: '', longitude: '', plusCode: '', status: 'Open', multiLocations: [] as PinnedLocation[] };
 
 // ════════════════════════════════════════════════════════════════════════════
 // Main Component
@@ -323,6 +324,7 @@ export default function RestaurantAuditDashboard() {
       address: loc.address || '',
       latitude: loc.latitude ? String(loc.latitude) : '',
       longitude: loc.longitude ? String(loc.longitude) : '',
+      plusCode: '',
       status: loc.status || 'Open',
       multiLocations: []
     });
@@ -786,6 +788,42 @@ export default function RestaurantAuditDashboard() {
                 onChangeText={t => setLocForm({ ...locForm, address: t })}
               />
 
+              <Text style={{ color: colors.textSecondary, fontWeight: '600', marginBottom: 6 }}>Plus Code (Optional)</Text>
+              <View style={{ flexDirection: 'row', marginBottom: 14 }}>
+                <TextInput
+                  style={{ flex: 1, backgroundColor: colors.surface, color: colors.textPrimary, borderColor: colors.border, borderWidth: 1, borderRadius: 12, padding: 14, fontSize: 15 }}
+                  placeholder="e.g. 5GJH52RM+QJX"
+                  placeholderTextColor={colors.textSecondary}
+                  value={locForm.plusCode}
+                  onChangeText={t => setLocForm({ ...locForm, plusCode: t })}
+                  autoCapitalize="characters"
+                />
+                <TouchableOpacity
+                  onPress={() => {
+                    const code = locForm.plusCode.trim();
+                    if (!code) return;
+                    try {
+                      // Attempt to decode full Plus Code
+                      const olc = new OpenLocationCode();
+                      // OpenLocationCode throws if it's not a valid or full code
+                      const decoded = olc.decode(code);
+                      if (decoded) {
+                        setLocForm(prev => ({
+                          ...prev,
+                          latitude: decoded.latitudeCenter.toString(),
+                          longitude: decoded.longitudeCenter.toString()
+                        }));
+                      }
+                    } catch (e) {
+                      Alert.alert('Error', 'Invalid or short Plus Code. Please provide a full code (e.g. 5GJH52RM+QJX) or fallback to manual entry.');
+                    }
+                  }}
+                  style={{ marginLeft: 8, backgroundColor: colors.primary, borderRadius: 12, paddingHorizontal: 16, justifyContent: 'center' }}
+                >
+                  <Text style={{ color: colors.background, fontWeight: '700' }}>Decode</Text>
+                </TouchableOpacity>
+              </View>
+
               {/* ── Pin on Map button ── */}
               <TouchableOpacity
                 onPress={() => setMapPickerVisible(true)}
@@ -896,3 +934,6 @@ export default function RestaurantAuditDashboard() {
     </View>
   );
 }
+
+
+
