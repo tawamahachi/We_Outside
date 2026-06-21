@@ -6,11 +6,11 @@ import { useAuth } from "@/context/AuthContext";
 import { ensureCurrentUserAdmin } from "@/lib/admin";
 import {
   Building2,
-  Menu as MenuIcon,
   Image as ImageIcon,
   CreditCard,
   Shield,
   LogIn,
+  Users,
 } from "lucide-react-native";
 
 export default function AdminLayout() {
@@ -57,7 +57,7 @@ export default function AdminLayout() {
           padding: 24,
         }}
       >
-        <ActivityIndicator size="large" color={colors.primary} />
+        <ActivityIndicator size="large" color={colors.accent} />
         <Text
           style={{
             color: colors.textSecondary,
@@ -218,7 +218,7 @@ export default function AdminLayout() {
           paddingBottom: 5,
           paddingTop: 5,
         },
-        tabBarActiveTintColor: colors.primary,
+        tabBarActiveTintColor: colors.accent,
         tabBarInactiveTintColor: colors.textSecondary,
       }}
     >
@@ -226,50 +226,42 @@ export default function AdminLayout() {
         name="index"
         options={{
           title: "Restaurants",
-          tabBarIcon: ({ color, size }) => (
-            <Building2 size={size} color={color} />
-          ),
+          tabBarIcon: ({ color, size }) => <Building2 size={size} color={color} />,
         }}
       />
       <Tabs.Screen
-        name="menus"
+        name="users"
         options={{
-          title: "Menus",
-          tabBarIcon: ({ color, size }) => (
-            <MenuIcon size={size} color={color} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="photos"
-        options={{
-          title: "Photos",
-          tabBarIcon: ({ color, size }) => (
-            <ImageIcon size={size} color={color} />
-          ),
+          title: "Users",
+          tabBarIcon: ({ color, size }) => <Users size={size} color={color} />,
         }}
       />
       <Tabs.Screen
         name="payments"
         options={{
           title: "Payments",
-          tabBarIcon: ({ color, size }) => (
-            <CreditCard size={size} color={color} />
-          ),
+          tabBarIcon: ({ color, size }) => <CreditCard size={size} color={color} />,
         }}
       />
-      {/* Hidden utility screens — still accessible via router.push */}
       <Tabs.Screen
-        name="venues"
-        options={{ href: null }}
+        name="photos"
+        options={{
+          title: "Photos",
+          tabBarIcon: ({ color, size }) => <ImageIcon size={size} color={color} />,
+        }}
       />
+      {/* Hidden routes — accessible via navigation, not tab bar */}
+      <Tabs.Screen name="venues"     options={{ href: null }} />
+      <Tabs.Screen name="locations"  options={{ href: null }} />
+      <Tabs.Screen name="menus"      options={{ href: null }} />
+      <Tabs.Screen name="popularity" options={{ href: null }} />
       <Tabs.Screen
-        name="locations"
-        options={{ href: null }}
-      />
-      <Tabs.Screen
-        name="popularity"
-        options={{ href: null }}
+        name="restaurant/[id]"
+        options={{
+          href: null,
+          tabBarStyle: { display: "none" },
+          headerTitle: "Restaurant",
+        }}
       />
     </Tabs>
   );

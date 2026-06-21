@@ -258,7 +258,7 @@ export default function SharedPlanScreen() {
             style={{
               fontFamily: mono,
               fontSize: 10,
-              color: colors.textSecondary,
+              color: colors.accent,
               marginTop: 18,
               letterSpacing: 3,
             }}
@@ -403,13 +403,16 @@ export default function SharedPlanScreen() {
             <View
               key={`${stop.location}-${index}`}
               style={{
-                borderWidth: 1,
+                borderWidth: 1.5,
                 borderColor: colors.textPrimary,
+                borderRadius: 8,
+                backgroundColor: colors.surface,
                 padding: 16,
-                shadowColor: colors.textPrimary,
-                shadowOffset: { width: 4, height: 4 },
+                shadowColor: colors.hardShadow,
+                shadowOffset: { width: 6, height: 6 },
                 shadowOpacity: 1,
                 shadowRadius: 0,
+                elevation: 6,
               }}
             >
               <View
@@ -425,7 +428,7 @@ export default function SharedPlanScreen() {
                     style={{
                       fontFamily: mono,
                       fontSize: 10,
-                      color: colors.textSecondary,
+                      color: colors.accent,
                       letterSpacing: 2,
                     }}
                   >
@@ -641,11 +644,17 @@ export default function SharedPlanScreen() {
         <Pressable
           onPress={handleShare}
           style={{
-            borderWidth: 1,
+            borderWidth: 1.5,
             borderColor: colors.textPrimary,
+            borderRadius: 6,
             backgroundColor: colors.textPrimary,
             paddingVertical: 16,
             alignItems: "center",
+            shadowColor: colors.accent,
+            shadowOffset: { width: 4, height: 4 },
+            shadowOpacity: 1,
+            shadowRadius: 0,
+            elevation: 5,
           }}
         >
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>

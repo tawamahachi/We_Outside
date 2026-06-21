@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "weboutside",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["-y", "serve", "-s", "dist", "-l", "8077"],
+      "port": 8077
+    }
+  ]
+}

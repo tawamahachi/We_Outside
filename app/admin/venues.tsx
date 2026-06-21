@@ -3,13 +3,88 @@ import { View, Text, ScrollView, TextInput, TouchableOpacity, Alert, ActivityInd
 import { supabase } from '@/lib/supabase';
 import { Plus, Pencil, Trash2, ChevronLeft } from 'lucide-react-native';
 import { useTheme } from '@/context/ThemeContext';
+import { CUISINE_COUNTRY, ACTIVITY_REGEXES } from '@/lib/venue-tags';
+import { VIBE_CATEGORIES, VIBES_BY_CATEGORY, vibeLabel } from '@/lib/vibes';
 
-type Venue = { id: string; name: string; slug: string; description: string; price_range: string; };
+type Venue = {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  price_range: string;
+  cuisines?: string[] | null;
+  activities?: string[] | null;
+  vibes?: string[] | null;
+};
+
+type ThemeColors = ReturnType<typeof useTheme>['colors'];
+
+// Tag vocabularies — single sources of truth shared with the classifier and the
+// home filter, so admin-tagged values match exactly what the planner queries.
+const CUISINE_KEYS = Object.keys(CUISINE_COUNTRY);
+const ACTIVITY_KEYS = Object.keys(ACTIVITY_REGEXES);
+
+const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
+
+const emptyForm = {
+  name: '', slug: '', description: '', price_range: '',
+  cuisines: [] as string[], activities: [] as string[], vibes: [] as string[],
+};
+
+const toggle = (arr: string[], key: string): string[] =>
+  arr.includes(key) ? arr.filter((k) => k !== key) : [...arr, key];
 
 const showAlert = (title: string, message: string) => {
   if (Platform.OS === 'web') window.alert(`${title}: ${message}`);
   else Alert.alert(title, message);
 };
+
+/** A row of quick-select multi-toggle chips. */
+function ChipGroup({
+  options, selected, onToggle, colors,
+}: {
+  options: { key: string; label: string }[];
+  selected: string[];
+  onToggle: (key: string) => void;
+  colors: ThemeColors;
+}) {
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      {options.map((opt) => {
+        const on = selected.includes(opt.key);
+        return (
+          <TouchableOpacity
+            key={opt.key}
+            onPress={() => onToggle(opt.key)}
+            style={{
+              backgroundColor: on ? colors.accent : colors.surface,
+              borderColor: on ? colors.accent : colors.border,
+              borderWidth: 1, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, zIndex: 10,
+            }}
+          >
+            <Text style={{ color: on ? colors.background : colors.textPrimary, fontWeight: on ? '700' : '500', fontSize: 13 }}>
+              {opt.label}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Read-only tag pills shown on each venue card. */
+function TagPills({ items, colors }: { items: string[]; colors: ThemeColors }) {
+  if (!items.length) return null;
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+      {items.map((label) => (
+        <View key={label} style={{ backgroundColor: colors.accent + '20', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 }}>
+          <Text style={{ color: colors.accent, fontSize: 11, fontWeight: '700' }}>{label}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
 
 export default function AdminVenues() {
   const { colors } = useTheme();
@@ -17,7 +92,7 @@ export default function AdminVenues() {
   const [loading, setLoading] = useState(true);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [formData, setFormData] = useState({ name: '', slug: '', description: '', price_range: '' });
+  const [formData, setFormData] = useState({ ...emptyForm });
 
   useEffect(() => { fetchVenues(); }, []);
 
@@ -41,7 +116,7 @@ export default function AdminVenues() {
         const { error } = await (supabase as any).from('restaurants').insert([formData] as any);
         if (error) throw error;
       }
-      setIsFormOpen(false); setEditingId(null); setFormData({ name: '', slug: '', description: '', price_range: '' });
+      setIsFormOpen(false); setEditingId(null); setFormData({ ...emptyForm });
       await fetchVenues();
     } catch (error: any) { showAlert('Error saving venue', error.message); console.error(error); } finally { setLoading(false); }
   }
@@ -71,6 +146,7 @@ export default function AdminVenues() {
   function openEditForm(venue: Venue) {
     setFormData({
       name: venue.name, slug: venue.slug, description: venue.description || '', price_range: venue.price_range || '',
+      cuisines: venue.cuisines || [], activities: venue.activities || [], vibes: venue.vibes || [],
     });
     setEditingId(venue.id);
     setIsFormOpen(true);
@@ -78,7 +154,7 @@ export default function AdminVenues() {
 
   if (isFormOpen) {
     return (
-      <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ padding: 16 }}>
+      <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ padding: 16, paddingBottom: 60 }}>
         <View className="flex-row items-center mb-6 mt-2">
           <TouchableOpacity onPress={() => setIsFormOpen(false)} className="mr-3 p-2 rounded-full" style={{ backgroundColor: colors.surface }}>
             <View style={{ pointerEvents: 'none' }}><ChevronLeft size={24} color={colors.textPrimary} /></View>
@@ -120,7 +196,50 @@ export default function AdminVenues() {
             />
           </View>
 
-          <TouchableOpacity style={{ backgroundColor: colors.primary, shadowColor: colors.cardShadow, shadowOpacity: 0.1, shadowRadius: 4 }} className="p-4 rounded-xl mt-6 items-center shadow-sm" onPress={handleSubmit} disabled={loading}>
+          {/* ── Vibes — grouped quick-select chips (a venue can carry several) ── */}
+          <View style={{ marginTop: 8 }}>
+            <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '700', marginBottom: 2 }}>Vibes & Aesthetic</Text>
+            <Text style={{ color: colors.textSemi, fontSize: 12, marginBottom: 12 }}>
+              Tap to tag the mood of this place — the planner matches users to these.
+            </Text>
+            {VIBE_CATEGORIES.map((cat) => (
+              <View key={cat.key} style={{ marginBottom: 14 }}>
+                <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700', marginBottom: 8 }}>
+                  {cat.label.toUpperCase()} · {cat.blurb}
+                </Text>
+                <ChipGroup
+                  options={VIBES_BY_CATEGORY[cat.key].map((v) => ({ key: v.key, label: v.label }))}
+                  selected={formData.vibes}
+                  onToggle={(k) => setFormData((f) => ({ ...f, vibes: toggle(f.vibes, k) }))}
+                  colors={colors}
+                />
+              </View>
+            ))}
+          </View>
+
+          {/* ── Cuisines ── */}
+          <View style={{ marginTop: 4 }}>
+            <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '700', marginBottom: 8 }}>Cuisines</Text>
+            <ChipGroup
+              options={CUISINE_KEYS.map((k) => ({ key: k, label: titleCase(k) }))}
+              selected={formData.cuisines}
+              onToggle={(k) => setFormData((f) => ({ ...f, cuisines: toggle(f.cuisines, k) }))}
+              colors={colors}
+            />
+          </View>
+
+          {/* ── Activities ── */}
+          <View style={{ marginTop: 16 }}>
+            <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '700', marginBottom: 8 }}>Activities</Text>
+            <ChipGroup
+              options={ACTIVITY_KEYS.map((k) => ({ key: k, label: titleCase(k) }))}
+              selected={formData.activities}
+              onToggle={(k) => setFormData((f) => ({ ...f, activities: toggle(f.activities, k) }))}
+              colors={colors}
+            />
+          </View>
+
+          <TouchableOpacity style={{ backgroundColor: colors.accent, shadowColor: colors.cardShadow, shadowOpacity: 0.1, shadowRadius: 4 }} className="p-4 rounded-xl mt-6 items-center shadow-sm" onPress={handleSubmit} disabled={loading}>
             {loading ? <ActivityIndicator color={colors.background} /> : <Text style={{ color: colors.background, fontWeight: 'bold', fontSize: 18 }}>{editingId ? 'Save Changes' : 'Create Venue'}</Text>}
           </TouchableOpacity>
         </View>
@@ -132,30 +251,49 @@ export default function AdminVenues() {
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <View className="px-4 py-6 flex-row justify-between items-center">
         <Text style={{ color: colors.textPrimary, fontSize: 32, fontWeight: '800' }}>Venues</Text>
-        <TouchableOpacity style={{ backgroundColor: colors.primary }} className="flex-row items-center px-4 py-2.5 rounded-full shadow-sm" onPress={() => { setEditingId(null); setFormData({ name: '', slug: '', description: '', price_range: '' }); setIsFormOpen(true); }}>
+        <TouchableOpacity style={{ backgroundColor: colors.accent }} className="flex-row items-center px-4 py-2.5 rounded-full shadow-sm" onPress={() => { setEditingId(null); setFormData({ ...emptyForm }); setIsFormOpen(true); }}>
           <View style={{ pointerEvents: 'none' }}><Plus size={20} color={colors.background} className="mr-1.5" /></View>
           <Text style={{ color: colors.background, fontWeight: '700' }}>Add New</Text>
         </TouchableOpacity>
       </View>
 
-      {loading ? <ActivityIndicator size="large" color={colors.primary} className="mt-10" /> : venues.length === 0 ? <Text style={{ color: colors.textSecondary, textAlign: 'center', marginTop: 40 }}>No venues found.</Text> : (
+      {loading ? <ActivityIndicator size="large" color={colors.accent} className="mt-10" /> : venues.length === 0 ? <Text style={{ color: colors.textSecondary, textAlign: 'center', marginTop: 40 }}>No venues found.</Text> : (
         <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 30 }}>
-          {venues.map((venue) => (
-            <View key={venue.id} style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }} className="p-5 rounded-2xl mb-4 flex-row justify-between items-center shadow-sm">
-              <View className="flex-1 pr-4">
-                <Text style={{ color: colors.textPrimary, fontSize: 18, fontWeight: '700', marginBottom: 2 }}>{venue.name}</Text>
-                <Text style={{ color: colors.textSecondary, fontSize: 14 }}>/{venue.slug} • {venue.price_range || 'No pricing defined'}</Text>
+          {venues.map((venue) => {
+            const vibeLabels = (venue.vibes || []).map(vibeLabel);
+            const cuisineLabels = (venue.cuisines || []).map(titleCase);
+            const activityLabels = (venue.activities || []).map(titleCase);
+            return (
+              <View key={venue.id} style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }} className="p-5 rounded-2xl mb-4 shadow-sm">
+                <View className="flex-row justify-between items-start">
+                  <View className="flex-1 pr-4">
+                    <Text style={{ color: colors.textPrimary, fontSize: 18, fontWeight: '700', marginBottom: 2 }}>{venue.name}</Text>
+                    <Text style={{ color: colors.textSecondary, fontSize: 14 }}>/{venue.slug} • {venue.price_range || 'No pricing defined'}</Text>
+                  </View>
+                  <View className="flex-row gap-3 pointer-events-auto">
+                    <TouchableOpacity onPress={() => openEditForm(venue)} style={{ backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, zIndex: 10 }} className="p-2.5 rounded-xl">
+                      <View style={{ pointerEvents: 'none' }}><Pencil size={20} color={colors.accent} /></View>
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={() => handleDelete(venue.id)} style={{ backgroundColor: '#ef444420', zIndex: 10 }} className="p-2.5 rounded-xl">
+                      <View style={{ pointerEvents: 'none' }}><Trash2 size={20} color="#ef4444" /></View>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                <TagPills items={vibeLabels} colors={colors} />
+                {(cuisineLabels.length > 0 || activityLabels.length > 0) && (
+                  <Text style={{ color: colors.textSemi, fontSize: 12, marginTop: 8 }}>
+                    {cuisineLabels.length > 0 ? `🍽 ${cuisineLabels.join(', ')}` : ''}
+                    {cuisineLabels.length > 0 && activityLabels.length > 0 ? '   ' : ''}
+                    {activityLabels.length > 0 ? `🎬 ${activityLabels.join(', ')}` : ''}
+                  </Text>
+                )}
+                {vibeLabels.length === 0 && cuisineLabels.length === 0 && activityLabels.length === 0 && (
+                  <Text style={{ color: colors.textSemi, fontSize: 12, marginTop: 8, fontStyle: 'italic' }}>No tags yet — tap edit to add vibes.</Text>
+                )}
               </View>
-              <View className="flex-row gap-3 pointer-events-auto">
-                <TouchableOpacity onPress={() => openEditForm(venue)} style={{ backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, zIndex: 10 }} className="p-2.5 rounded-xl">
-                  <View style={{ pointerEvents: 'none' }}><Pencil size={20} color={colors.primary} /></View>
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => handleDelete(venue.id)} style={{ backgroundColor: '#ef444420', zIndex: 10 }} className="p-2.5 rounded-xl">
-                  <View style={{ pointerEvents: 'none' }}><Trash2 size={20} color="#ef4444" /></View>
-                </TouchableOpacity>
-              </View>
-            </View>
-          ))}
+            );
+          })}
         </ScrollView>
       )}
     </View>

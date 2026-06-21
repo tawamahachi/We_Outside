@@ -22,7 +22,7 @@ export async function bootstrapFirstAdmin(): Promise<boolean> {
 
   if (!user) return false;
 
-  const { data, error } = await supabase.rpc("bootstrap_first_admin");
+  const { data, error } = await (supabase as any).rpc("bootstrap_first_admin");
   if (error) return false;
   return Boolean(data);
 }

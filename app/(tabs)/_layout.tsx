@@ -8,17 +8,42 @@ const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'mon
 export default function TabLayout() {
   const { colors } = useTheme();
 
+  const renderIcon = (Icon: typeof Compass) => ({ color, focused }: { color: string; focused: boolean }) => (
+    <View
+      style={{
+        borderWidth: 1.5,
+        borderColor: focused ? colors.textPrimary : colors.border,
+        borderRadius: 6,
+        padding: 7,
+        backgroundColor: focused ? colors.accent : 'transparent',
+        // Solid offset block shadow on the active pill
+        shadowColor: colors.hardShadow,
+        shadowOffset: { width: focused ? 2 : 0, height: focused ? 2 : 0 },
+        shadowOpacity: focused ? 1 : 0,
+        shadowRadius: 0,
+      }}
+    >
+      <Icon color={focused ? colors.background : color} size={18} />
+    </View>
+  );
+
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarStyle: {
-          backgroundColor: colors.background,
-          borderTopColor: colors.border,
-          borderTopWidth: 1,
-          height: 70,
+          backgroundColor: colors.surface,
+          borderTopWidth: 2,
+          borderTopColor: colors.textPrimary,
+          height: 72,
           paddingBottom: 10,
-          paddingTop: 8,
+          paddingTop: 10,
+          // Lifted block shadow
+          shadowColor: colors.hardShadow,
+          shadowOffset: { width: 0, height: -3 },
+          shadowOpacity: 0.5,
+          shadowRadius: 0,
+          elevation: 12,
         },
         tabBarActiveTintColor: colors.textPrimary,
         tabBarInactiveTintColor: colors.textSecondary,
@@ -33,41 +58,17 @@ export default function TabLayout() {
     >
       <Tabs.Screen
         name="index"
-        options={{
-          title: 'DISCOVER',
-          tabBarIcon: ({ color, focused }) => (
-            <View style={{ borderWidth: 1, borderColor: focused ? colors.primary : colors.border, padding: 6, backgroundColor: focused ? colors.primary : colors.background }}>
-              <Compass color={focused ? colors.background : color} size={18} />
-            </View>
-          ),
-        }}
+        options={{ title: 'DISCOVER', tabBarIcon: renderIcon(Compass) }}
       />
       <Tabs.Screen
         name="map"
-        options={{
-          title: 'MAP',
-          tabBarIcon: ({ color, focused }) => (
-            <View style={{ borderWidth: 1, borderColor: focused ? colors.primary : colors.border, padding: 6, backgroundColor: focused ? colors.primary : colors.background }}>
-              <Map color={focused ? colors.background : color} size={18} />
-            </View>
-          ),
-        }}
+        options={{ title: 'MAP', tabBarIcon: renderIcon(Map) }}
       />
       <Tabs.Screen
         name="profile"
-        options={{
-          title: 'PROFILE',
-          tabBarIcon: ({ color, focused }) => (
-            <View style={{ borderWidth: 1, borderColor: focused ? colors.primary : colors.border, padding: 6, backgroundColor: focused ? colors.primary : colors.background }}>
-              <User color={focused ? colors.background : color} size={18} />
-            </View>
-          ),
-        }}
+        options={{ title: 'PROFILE', tabBarIcon: renderIcon(User) }}
       />
-      <Tabs.Screen
-        name="add-location"
-        options={{ href: null }}
-      />
+      <Tabs.Screen name="add-location" options={{ href: null }} />
     </Tabs>
   );
 }

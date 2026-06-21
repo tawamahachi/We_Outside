@@ -101,7 +101,7 @@ export default function RestaurantExclusionsScreen() {
             style={{
               fontFamily: mono.default,
               fontSize: 10,
-              color: colors.textSecondary,
+              color: colors.accent,
               letterSpacing: 2,
             }}
           >
@@ -124,8 +124,10 @@ export default function RestaurantExclusionsScreen() {
 
       <View
         style={{
-          borderWidth: 1,
+          borderWidth: 1.5,
           borderColor: colors.textPrimary,
+          borderRadius: 8,
+          backgroundColor: colors.surface,
           padding: 16,
           marginBottom: 16,
         }}
@@ -156,8 +158,10 @@ export default function RestaurantExclusionsScreen() {
                 key={restaurant.id}
                 onPress={() => toggleExcluded(restaurant.slug)}
                 style={{
-                  borderWidth: 1,
+                  borderWidth: 1.5,
                   borderColor: colors.textPrimary,
+                  borderRadius: 6,
+                  backgroundColor: colors.surface,
                   padding: 14,
                   flexDirection: "row",
                   alignItems: "center",

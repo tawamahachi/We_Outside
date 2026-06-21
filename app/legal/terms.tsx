@@ -60,7 +60,7 @@ export default function TermsOfServiceScreen() {
             style={{
               fontFamily: mono.default,
               fontSize: 10,
-              color: colors.textSecondary,
+              color: colors.accent,
               letterSpacing: 2,
             }}
           >
@@ -83,8 +83,10 @@ export default function TermsOfServiceScreen() {
 
       <View
         style={{
-          borderWidth: 1,
+          borderWidth: 1.5,
           borderColor: colors.textPrimary,
+          borderRadius: 8,
+          backgroundColor: colors.surface,
           padding: 16,
           marginBottom: 16,
           flexDirection: "row",
@@ -92,7 +94,7 @@ export default function TermsOfServiceScreen() {
           gap: 10,
         }}
       >
-        <Info size={16} color={colors.textPrimary} />
+        <Info size={16} color={colors.accent} />
         <Text
           style={{
             flex: 1,
@@ -112,8 +114,10 @@ export default function TermsOfServiceScreen() {
           <View
             key={section.title}
             style={{
-              borderWidth: 1,
+              borderWidth: 1.5,
               borderColor: colors.textPrimary,
+              borderRadius: 8,
+              backgroundColor: colors.surface,
               padding: 16,
             }}
           >
@@ -122,9 +126,10 @@ export default function TermsOfServiceScreen() {
                 fontFamily: mono.default,
                 fontSize: 12,
                 fontWeight: "900",
-                color: colors.textPrimary,
+                color: colors.accent,
                 textTransform: "uppercase",
                 marginBottom: 8,
+                letterSpacing: 1,
               }}
             >
               {section.title}

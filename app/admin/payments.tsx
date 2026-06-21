@@ -652,7 +652,7 @@ export default function AdminPaymentsScreen() {
       {loading ? (
         <ActivityIndicator
           size="large"
-          color={colors.primary}
+          color={colors.accent}
           style={{ marginTop: 40 }}
         />
       ) : submissions.length === 0 ? (

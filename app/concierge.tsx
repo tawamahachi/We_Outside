@@ -21,12 +21,8 @@ import { generateAIPlans, type AIPlan } from "@/lib/ai-planner";
 import { trackEvent } from "@/lib/analytics";
 import { successHaptic, tapHaptic } from "@/lib/haptics";
 import { ShimmerSkeleton } from "@/components/ShimmerSkeleton";
-
-const mono = Platform.select({
-  ios: "Menlo",
-  android: "monospace",
-  default: "monospace",
-});
+import { OffsetShadowCard } from "@/components/ui";
+import { mono, TRACK, DEPTH } from "@/lib/design";
 
 type ChatMessage = {
   id: string;
@@ -219,7 +215,7 @@ export default function ConciergeScreen() {
               style={{
                 fontFamily: mono,
                 fontSize: 10,
-                color: colors.textSecondary,
+                color: colors.accent,
                 letterSpacing: 3,
                 textTransform: "uppercase",
               }}
@@ -234,6 +230,7 @@ export default function ConciergeScreen() {
                 color: colors.textPrimary,
                 textTransform: "uppercase",
                 marginTop: 4,
+                letterSpacing: TRACK.tight,
               }}
             >
               Talk Your Way In
@@ -328,17 +325,15 @@ export default function ConciergeScreen() {
                 </View>
 
                 {message.options?.length ? (
-                  <View style={{ width: "100%", marginTop: 12, gap: 10 }}>
+                  <View style={{ width: "100%", marginTop: 12, gap: 14 }}>
                     {message.options.map((option) => (
-                      <Pressable
+                      <OffsetShadowCard
                         key={`${message.id}-${option.title}`}
+                        depth={DEPTH.sm}
+                        fill={colors.surface}
+                        radius={6}
                         onPress={() => handleDrillOption(option)}
-                        style={{
-                          borderWidth: 1,
-                          borderColor: colors.textPrimary,
-                          backgroundColor: colors.surface,
-                          padding: 14,
-                        }}
+                        contentStyle={{ padding: 14 }}
                       >
                         <View
                           style={{
@@ -374,8 +369,10 @@ export default function ConciergeScreen() {
                           </View>
                           <View
                             style={{
-                              borderWidth: 1,
+                              borderWidth: 1.5,
                               borderColor: colors.textPrimary,
+                              borderRadius: 4,
+                              backgroundColor: colors.accent,
                               paddingHorizontal: 10,
                               paddingVertical: 8,
                               minWidth: 70,
@@ -387,7 +384,7 @@ export default function ConciergeScreen() {
                                 fontFamily: mono,
                                 fontSize: 12,
                                 fontWeight: "900",
-                                color: colors.textPrimary,
+                                color: colors.background,
                               }}
                             >
                               ${option.budget}
@@ -509,15 +506,15 @@ export default function ConciergeScreen() {
                               fontFamily: mono,
                               fontSize: 10,
                               fontWeight: "900",
-                              color: colors.textPrimary,
+                              color: colors.accent,
                               letterSpacing: 2,
                               textTransform: "uppercase",
                             }}
                           >
-                            Get Meal Options
+                            Get Meal Options →
                           </Text>
                         </View>
-                      </Pressable>
+                      </OffsetShadowCard>
                     ))}
                   </View>
                 ) : null}
@@ -792,12 +789,18 @@ export default function ConciergeScreen() {
           onPress={() => handleSend(undefined, "typed")}
           disabled={sending || !input.trim()}
           style={{
-            borderWidth: 1,
+            borderWidth: 1.5,
             borderColor: colors.textPrimary,
+            borderRadius: 6,
             backgroundColor: input.trim() ? colors.textPrimary : colors.border,
-            paddingVertical: 14,
+            paddingVertical: 15,
             alignItems: "center",
             opacity: sending ? 0.75 : 1,
+            shadowColor: colors.accent,
+            shadowOffset: { width: DEPTH.sm, height: DEPTH.sm },
+            shadowOpacity: input.trim() ? 1 : 0,
+            shadowRadius: 0,
+            elevation: input.trim() ? 5 : 0,
           }}
         >
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>

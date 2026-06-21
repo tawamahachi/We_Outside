@@ -55,7 +55,8 @@
           "cameraPermission": "Allow Harare Vibe to use your camera to scan menus."
         }
       ],
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-video"
     ],
     "experiments": {
       "typedRoutes": true

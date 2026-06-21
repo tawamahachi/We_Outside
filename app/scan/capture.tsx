@@ -12,6 +12,9 @@ import { ArrowLeft, Camera, Upload, Zap } from "lucide-react-native";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { supabase } from "@/lib/supabase";
+import { useTheme } from "@/context/ThemeContext";
+import { OffsetShadowCard, ScanlineOverlay } from "@/components/ui";
+import { mono, TRACK, DEPTH } from "@/lib/design";
 
 export interface ScannedItem {
   name: string;
@@ -20,6 +23,7 @@ export interface ScannedItem {
 }
 
 export default function ScanCaptureScreen() {
+  const { colors } = useTheme();
   const router = useRouter();
   const [image, setImage] = useState<string | null>(null);
   const [imageBase64, setImageBase64] = useState<string | null>(null);
@@ -32,7 +36,6 @@ export default function ScanCaptureScreen() {
       quality: 0.8,
       base64: true,
     });
-
     if (!result.canceled) {
       setImage(result.assets[0].uri);
       setImageBase64(result.assets[0].base64 ?? null);
@@ -42,19 +45,14 @@ export default function ScanCaptureScreen() {
   const takePhoto = async () => {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) {
-      Alert.alert(
-        "Permission needed",
-        "Camera access is required to scan menus.",
-      );
+      Alert.alert("Permission needed", "Camera access is required to scan menus.");
       return;
     }
-
     const result = await ImagePicker.launchCameraAsync({
       allowsEditing: false,
       quality: 0.8,
       base64: true,
     });
-
     if (!result.canceled) {
       setImage(result.assets[0].uri);
       setImageBase64(result.assets[0].base64 ?? null);
@@ -63,26 +61,15 @@ export default function ScanCaptureScreen() {
 
   const analyzeMenu = async () => {
     if (!image || !imageBase64) return;
-
     setAnalyzing(true);
     try {
       const { data, error } = await supabase.functions.invoke("curate-vibe", {
-        body: {
-          action: "analyzeMenuImage",
-          imageBase64,
-          mimeType: "image/jpeg",
-        },
+        body: { action: "analyzeMenuImage", imageBase64, mimeType: "image/jpeg" },
       });
-
       if (error || data?.error) {
-        throw new Error(
-          error?.message ?? data?.error ?? "Menu analysis failed",
-        );
+        throw new Error(error?.message ?? data?.error ?? "Menu analysis failed");
       }
-
       const parsed = data?.data ?? {};
-
-      // Navigate to results screen with the extracted data
       router.push({
         pathname: "/scan",
         params: {
@@ -92,94 +79,81 @@ export default function ScanCaptureScreen() {
       });
     } catch (err: any) {
       console.error("[scan] OCR error:", err);
-      Alert.alert(
-        "Analysis Failed",
-        "Could not extract menu items. Try a clearer photo.",
-      );
+      Alert.alert("Analysis Failed", "Could not extract menu items. Try a clearer photo.");
     } finally {
       setAnalyzing(false);
     }
   };
 
   return (
-    <ScrollView
-      className="flex-1 bg-background-dark"
-      contentContainerStyle={{ paddingBottom: 100 }}
-    >
+    <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ paddingBottom: 100 }}>
       {/* Header */}
-      <View className="px-5 pt-14 pb-4 flex-row items-center gap-3">
+      <View style={{ paddingHorizontal: 20, paddingTop: 56, paddingBottom: 8, flexDirection: "row", alignItems: "center", gap: 14 }}>
         <Pressable
           onPress={() => router.back()}
-          className="bg-surface-dark rounded-full p-2"
+          style={{ width: 40, height: 40, borderWidth: 1.5, borderColor: colors.textPrimary, borderRadius: 4, alignItems: "center", justifyContent: "center" }}
         >
-          <ArrowLeft size={22} color="#ffffff" />
+          <ArrowLeft size={20} color={colors.textPrimary} />
         </Pressable>
-        <Text className="text-xl font-bold text-white flex-1">Scan Menu</Text>
+        <View>
+          <Text style={{ fontFamily: mono, fontSize: 9, color: colors.accent, letterSpacing: TRACK.wide, textTransform: "uppercase", marginBottom: 3 }}>
+            // scan menu
+          </Text>
+          <Text style={{ fontFamily: mono, fontSize: 20, fontWeight: "900", color: colors.textPrimary, textTransform: "uppercase", letterSpacing: TRACK.tight }}>
+            SCAN MENU
+          </Text>
+        </View>
       </View>
 
-      <View className="px-5 gap-5">
+      <View style={{ paddingHorizontal: 20, gap: 18, marginTop: 16 }}>
         {/* Preview */}
-        <View className="h-80 rounded-2xl bg-surface-dark border border-white/10 overflow-hidden">
+        <View style={{ height: 320, borderRadius: 10, borderWidth: 1.5, borderColor: colors.textPrimary, backgroundColor: colors.surface, overflow: "hidden" }}>
           {image ? (
-            <Image
-              source={{ uri: image }}
-              style={{ width: "100%", height: "100%" }}
-              contentFit="contain"
-            />
+            <>
+              <Image source={{ uri: image }} style={{ width: "100%", height: "100%" }} contentFit="contain" />
+              <ScanlineOverlay opacity={0.05} />
+            </>
           ) : (
-            <View className="flex-1 items-center justify-center gap-4">
-              <View className="w-20 h-20 rounded-full bg-primary/10 items-center justify-center">
-                <Camera size={40} color="#13ec5b" />
+            <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 16, padding: 24 }}>
+              <View style={{ width: 76, height: 76, borderRadius: 38, borderWidth: 1.5, borderColor: colors.accent, alignItems: "center", justifyContent: "center" }}>
+                <Camera size={36} color={colors.accent} />
               </View>
-              <Text className="text-text-muted text-center px-8">
-                Take a photo of a menu or upload one from your gallery to get
-                instant insights
+              <Text style={{ fontFamily: mono, fontSize: 11, color: colors.textSecondary, textAlign: "center", lineHeight: 18 }}>
+                Take a photo of a menu or upload one from your gallery to extract items instantly.
               </Text>
             </View>
           )}
         </View>
 
         {/* Action Buttons */}
-        <View className="flex-row gap-3">
-          <Pressable
-            onPress={takePhoto}
-            className="flex-1 bg-surface-dark border border-white/10 rounded-xl py-4 items-center flex-row justify-center gap-2"
-          >
-            <Camera size={20} color="#13ec5b" />
-            <Text className="text-white font-semibold">Camera</Text>
-          </Pressable>
-          <Pressable
-            onPress={pickImage}
-            className="flex-1 bg-surface-dark border border-white/10 rounded-xl py-4 items-center flex-row justify-center gap-2"
-          >
-            <Upload size={20} color="#13ec5b" />
-            <Text className="text-white font-semibold">Gallery</Text>
-          </Pressable>
+        <View style={{ flexDirection: "row", gap: 12 }}>
+          {[
+            { label: "CAMERA", icon: Camera, onPress: takePhoto },
+            { label: "GALLERY", icon: Upload, onPress: pickImage },
+          ].map(({ label, icon: Icon, onPress }) => (
+            <View key={label} style={{ flex: 1 }}>
+              <OffsetShadowCard depth={DEPTH.sm} fill={colors.surface} onPress={onPress} contentStyle={{ paddingVertical: 16, alignItems: "center", flexDirection: "row", justifyContent: "center", gap: 8 }}>
+                <Icon size={18} color={colors.accent} />
+                <Text style={{ fontFamily: mono, fontSize: 12, fontWeight: "900", color: colors.textPrimary, letterSpacing: 1 }}>{label}</Text>
+              </OffsetShadowCard>
+            </View>
+          ))}
         </View>
 
         {/* Analyze Button */}
         {image && (
-          <Pressable
-            onPress={analyzeMenu}
-            disabled={analyzing}
-            className={`rounded-xl py-4 items-center flex-row justify-center gap-2 ${analyzing ? "bg-primary/50" : "bg-primary"}`}
+          <OffsetShadowCard
+            depth={DEPTH.md}
+            fill={colors.textPrimary}
+            shadowColor={colors.accent}
+            onPress={analyzing ? () => {} : analyzeMenu}
+            contentStyle={{ paddingVertical: 16, alignItems: "center", flexDirection: "row", justifyContent: "center", gap: 10, opacity: analyzing ? 0.6 : 1 }}
           >
-            {analyzing ? (
-              <>
-                <ActivityIndicator color="#112217" />
-                <Text className="text-background-dark font-bold text-base">
-                  Analyzing...
-                </Text>
-              </>
-            ) : (
-              <>
-                <Zap size={20} color="#112217" />
-                <Text className="text-background-dark font-bold text-base">
-                  Analyze Menu
-                </Text>
-              </>
-            )}
-          </Pressable>
+            {analyzing ? <ActivityIndicator color={colors.background} /> : <Zap size={20} color={colors.background} />}
+            <Text style={{ fontFamily: mono, fontSize: 13, fontWeight: "900", color: colors.background, textTransform: "uppercase", letterSpacing: TRACK.label }}>
+              {analyzing ? "Analyzing..." : "Analyze Menu"}
+            </Text>
+          </OffsetShadowCard>
         )}
       </View>
     </ScrollView>

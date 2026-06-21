@@ -3,6 +3,7 @@ import { ActivityIndicator, Platform, Pressable, ScrollView, Text, TextInput, Vi
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft, Copy, Share2, Vote } from 'lucide-react-native';
 import { useTheme } from '@/context/ThemeContext';
+import { DEPTH } from '@/lib/design';
 import { copyText } from '@/lib/clipboard';
 import {
   buildShareUrl,
@@ -146,7 +147,7 @@ export default function PollScreen() {
             </View>
           </View>
 
-          <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, marginTop: 18, letterSpacing: 3 }}>
+          <Text style={{ fontFamily: mono, fontSize: 10, color: colors.accent, marginTop: 18, letterSpacing: 3 }}>
             // GROUP DECISION
           </Text>
           <Text style={{ fontFamily: mono, fontSize: 24, fontWeight: '900', color: colors.textPrimary, marginTop: 8, textTransform: 'uppercase' }}>
@@ -198,12 +199,16 @@ export default function PollScreen() {
               <View
                 key={`${option.plan_title}-${index}`}
                 style={{
-                  borderWidth: 1,
+                  borderWidth: 1.5,
                   borderColor: colors.textPrimary,
-                  shadowColor: colors.textPrimary,
-                  shadowOffset: { width: 4, height: 4 },
+                  borderRadius: 8,
+                  backgroundColor: colors.surface,
+                  overflow: "hidden",
+                  shadowColor: colors.hardShadow,
+                  shadowOffset: { width: DEPTH.md, height: DEPTH.md },
                   shadowOpacity: 1,
                   shadowRadius: 0,
+                  elevation: 6,
                 }}
               >
                 <View style={{ padding: 16, borderBottomWidth: 1, borderBottomColor: colors.border }}>
@@ -229,8 +234,8 @@ export default function PollScreen() {
                     </View>
                   </View>
 
-                  <View style={{ height: 8, borderWidth: 1, borderColor: colors.textPrimary, marginTop: 12 }}>
-                    <View style={{ width: `${pct}%`, height: '100%', backgroundColor: colors.textPrimary }} />
+                  <View style={{ height: 8, borderWidth: 1, borderColor: colors.textPrimary, borderRadius: 4, marginTop: 12, overflow: "hidden" }}>
+                    <View style={{ width: `${pct}%`, height: '100%', backgroundColor: colors.accent }} />
                   </View>
                 </View>
 

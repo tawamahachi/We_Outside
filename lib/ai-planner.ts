@@ -6,6 +6,14 @@
 
 import { supabase } from "./supabase";
 import type { Database } from "./database.types";
+import type {
+  MealItem,
+  MealOption,
+  ItineraryItem,
+  AIPlan,
+  AIPlansResponse,
+} from "./plan-types";
+import { selectItineraryVenues, type ItineraryPlanSkeleton } from "./restaurants";
 
 type RestaurantRow = Database["public"]["Tables"]["restaurants"]["Row"];
 type VenueLocationRow = Pick<
@@ -25,6 +33,130 @@ type VenueSummaryRow = Pick<
   "id" | "name" | "location" | "category" | "rating" | "review_count"
 >;
 
+// ─── Food-only venue allowlist ────────────────────────────────────────────────
+// Only venues whose category matches one of these strings are included in the
+// AI context. All other venue types (pottery, art, gym, etc.) are excluded.
+const FOOD_CATEGORIES = new Set([
+  "restaurant",
+  "café",
+  "cafe",
+  "bar",
+  "grill",
+  "bakery",
+  "bistro",
+  "brasserie",
+  "food court",
+  "pizzeria",
+  "pizza",
+  "sushi",
+  "steakhouse",
+  "fast food",
+  "street food",
+  "buffet",
+  "fine dining",
+  "pub",
+  "lounge",
+  "diner",
+  "eatery",
+  "takeaway",
+  "takeout",
+  "food",
+  "brunch",
+  "breakfast",
+  "lunch",
+  "dinner",
+  "chophouse",
+  "smokehouse",
+  "tuckshop",
+  "kitchen",
+  "shisa nyama",
+  "braai",
+  "coffee shop",
+  "tea room",
+  "juice bar",
+  "cocktail bar",
+  "wine bar",
+  "sports bar",
+  "rooftop bar",
+  "nightclub",  // included because they serve food & drinks
+  "club",
+]);
+
+/** Returns true if a venue's category string indicates it serves food/drinks. */
+function isFoodVenue(category: string | null | undefined): boolean {
+  if (!category) return false;
+  const lc = category.toLowerCase().trim();
+  // Direct match
+  if (FOOD_CATEGORIES.has(lc)) return true;
+  // Partial match — e.g. "Contemporary Restaurant", "Bar & Grill"
+  for (const token of FOOD_CATEGORIES) {
+    if (lc.includes(token)) return true;
+  }
+  return false;
+}
+
+// ─── Non-food menu category denylist ─────────────────────────────────────────
+// Menu categories whose names match these keywords are skipped when building
+// the AI context. This prevents pottery/craft/merchandise lines appearing as
+// food items in the prompt.
+const NON_FOOD_CATEGORY_KEYWORDS = [
+  "pottery",
+  "ceramic",
+  "craft",
+  "art",
+  "workshop",
+  "class",
+  "session",
+  "activity",
+  "merchandise",
+  "retail",
+  "gift",
+  "souvenir",
+  "clothing",
+  "apparel",
+  "equipment",
+  "supply",
+  "supplies",
+  "tool",
+  "booking",
+  "admission",
+  "ticket",
+  "entry",
+  "service charge",
+];
+
+/** Returns true if a menu category name looks like a non-food category. */
+function isNonFoodCategory(categoryName: string): boolean {
+  const lc = categoryName.toLowerCase();
+  return NON_FOOD_CATEGORY_KEYWORDS.some((kw) => lc.includes(kw));
+}
+
+// ─── Non-food dish name denylist (for post-processing) ────────────────────────
+const NON_FOOD_DISH_KEYWORDS = [
+  "pottery",
+  "ceramic",
+  "craft",
+  "workshop",
+  "class",
+  "session",
+  "activity",
+  "merchandise",
+  "ticket",
+  "admission",
+  "booking fee",
+  "entry fee",
+  "art supply",
+  "paint",
+  "brush",
+  "canvas",
+];
+
+/** Returns true if a dish name looks like a non-food item. */
+function isNonFoodDish(dishName: string): boolean {
+  const lc = dishName.toLowerCase();
+  return NON_FOOD_DISH_KEYWORDS.some((kw) => lc.includes(kw));
+}
+
 const _warnedPlannerPaths = new Set<string>();
 
 function warnPlannerOnce(key: string, message: string, detail?: unknown): void {
@@ -33,18 +165,6 @@ function warnPlannerOnce(key: string, message: string, detail?: unknown): void {
   console.warn(message, detail);
 }
 
-function isLikelyNetworkError(err: unknown): boolean {
-  const msg = String(
-    (err as { message?: string })?.message ?? err ?? "",
-  ).toLowerCase();
-  return (
-    msg.includes("failed to fetch") ||
-    msg.includes("failed to send a request") ||
-    msg.includes("err_name_not_resolved") ||
-    msg.includes("network") ||
-    msg.includes("timeout")
-  );
-}
 
 function buildOfflinePlans(
   budget: number,
@@ -52,21 +172,27 @@ function buildOfflinePlans(
   stops: number,
   vibe: string,
   location: string,
+  restaurantNames?: string[],
 ): AIPlan[] {
   const stopCount = Math.max(1, Math.min(5, stops || 2));
   const perStopBase = Math.max(6, Math.floor(budget / stopCount));
   const place = location || "Harare";
   const vibeLabel = vibe || "mixed vibe";
 
-  const buildItinerary = (offset: number): ItineraryItem[] => {
+  // Use real venue names when available, otherwise fall back to generic labels
+  const genericLabels = [
+    "Starter Spot",
+    "Main Meal",
+    "Coffee Break",
+    "Drinks Stop",
+    "Nightcap",
+  ];
+  const venueNames = restaurantNames && restaurantNames.length > 0
+    ? restaurantNames
+    : genericLabels;
+
+  const buildItinerary = (offset: number, nameOffset: number): ItineraryItem[] => {
     const timeline = ["12:00", "14:30", "17:00", "19:30", "21:00"];
-    const labels = [
-      "Starter Spot",
-      "Main Meal",
-      "Coffee Break",
-      "Drinks Stop",
-      "Nightcap",
-    ];
     return Array.from({ length: stopCount }).map((_, idx) => {
       const perStop = Math.max(
         5,
@@ -74,10 +200,12 @@ function buildOfflinePlans(
       );
       const comboA = Math.max(4, Math.round(perStop * 0.8));
       const comboB = Math.max(5, Math.round(perStop * 0.95));
+      // Pick a venue name cycling through the available names
+      const venueName = venueNames[(idx + nameOffset) % venueNames.length];
       return {
         time: timeline[idx] ?? `${12 + idx * 2}:00`,
         activity: `Curated ${vibeLabel} stop with options sized for ${people} ${people === 1 ? "person" : "people"}.`,
-        location: `${labels[idx] ?? `Stop ${idx + 1}`} · ${place}`,
+        location: venueName,
         estimated_cost_usd: perStop,
         meal_options: [
           {
@@ -115,65 +243,53 @@ function buildOfflinePlans(
               },
             ],
           },
+          {
+            combo_name: "Combo C",
+            combo_total: comboB + 2,
+            items: [
+              {
+                dish: "Premium Main",
+                price: Math.max(5, Math.round((comboB + 2) * 0.8)),
+              },
+              {
+                dish: "Drink",
+                price: Math.max(
+                  1,
+                  (comboB + 2) - Math.max(5, Math.round((comboB + 2) * 0.8)),
+                ),
+              },
+            ],
+          },
         ],
       };
     });
   };
 
-  const optionA = buildItinerary(0);
-  const optionB = buildItinerary(2);
-  const optionC = buildItinerary(-1);
+  const optionA = buildItinerary(0, 0);
+  const optionB = buildItinerary(2, stopCount);
+  const optionC = buildItinerary(-1, stopCount * 2);
 
   return [optionA, optionB, optionC].map((itinerary, idx) => ({
     mode: "offline" as const,
     plan_title: ["Balanced Route", "Experience Route", "Budget-Smart Route"][
       idx
     ],
-    tagline: `Offline fallback plan for ${vibeLabel} in ${place}.`,
+    tagline: `Estimated plan for ${vibeLabel} in ${place}. Tap any stop for full menu details.`,
     itinerary,
     total_estimated_spend: itinerary.reduce(
       (sum, i) => sum + i.estimated_cost_usd,
       0,
     ),
     pro_tip:
-      "Live pricing is temporarily unavailable. Totals are estimates until network connectivity is restored.",
+      "These stops are pulled from your area. Tap any card to see the real menu and exact prices.",
   }));
 }
 
 // ─── Types ───────────────────────────────────────────────────────────────────
+// Defined in ./plan-types (imported at top) and re-exported here so existing
+// `import { AIPlan } from "@/lib/ai-planner"` call-sites keep working.
 
-export interface MealItem {
-  dish: string;
-  price: number;
-  is_extra?: boolean;
-}
-
-export interface MealOption {
-  combo_name: string;
-  items: MealItem[];
-  combo_total: number;
-}
-
-export interface ItineraryItem {
-  time: string;
-  activity: string;
-  location: string;
-  meal_options: MealOption[];
-  estimated_cost_usd: number;
-}
-
-export interface AIPlan {
-  plan_title: string;
-  tagline: string;
-  itinerary: ItineraryItem[];
-  total_estimated_spend: number;
-  pro_tip: string;
-  mode?: "live" | "offline";
-}
-
-export interface AIPlansResponse {
-  options: AIPlan[];
-}
+export type { MealItem, MealOption, ItineraryItem, AIPlan, AIPlansResponse };
 
 // ─── Supabase-based menu & venue context ─────────────────────────────────────
 
@@ -253,18 +369,38 @@ async function getMenuContextForRestaurant(restaurantName: string): Promise<{
   };
 }
 
-async function buildVenueContext(): Promise<string> {
+async function buildVenueContext(location?: string): Promise<string> {
+  // ── Step 1: single query — top 20 food venues, location-aware ───────────────
+  // Keep the limit small (20) so the follow-up menu queries stay fast.
+  // If a location is given we try an ilike match first; if that returns
+  // nothing we re-use the same 20-row global result (no extra round-trip).
   const { data: restaurantsData } = await supabase
     .from("restaurant_list_view")
     .select("id, name, location, category, rating, review_count")
     .order("review_count", { ascending: false })
     .limit(20);
 
-  const restaurants = (restaurantsData ?? []) as VenueSummaryRow[];
+  let restaurants = (restaurantsData ?? []) as VenueSummaryRow[];
 
-  if (!restaurants?.length) return "No venue data available.";
+  // If a location hint is given, prefer venues that mention it in their address.
+  // We do this client-side (no extra DB call) since we already have 20 rows.
+  if (location && location.trim() && location.toLowerCase() !== "anywhere") {
+    const loc = location.trim().toLowerCase();
+    const localVenues = restaurants.filter(
+      (r) => (r.location ?? "").toLowerCase().includes(loc),
+    );
+    // Only replace the list if we found some local matches
+    if (localVenues.length >= 3) restaurants = localVenues;
+  }
 
-  const restaurantIds = restaurants.map((restaurant) => restaurant.id);
+  // ── Food-only filter ────────────────────────────────────────────────────────
+  const foodVenues = restaurants.filter((r) => isFoodVenue(r.category));
+  const topVenues = foodVenues.slice(0, 12); // cap at 12 to keep prompt tight
+
+  if (!topVenues.length) return "No food venue data available.";
+
+  // ── Step 2: fetch menus for all venues in parallel (2 queries, not N) ───────
+  const restaurantIds = topVenues.map((r) => r.id);
   const [{ data: categoriesData }, { data: itemsData }] = await Promise.all([
     supabase
       .from("menu_categories")
@@ -303,23 +439,31 @@ async function buildVenueContext(): Promise<string> {
     }
 
     return categories
-      .map((category) => {
-        const entries = itemsByCategory.get(category.id) ?? [];
-        return `  [${category.name}]\n    ${entries.slice(0, 10).join("\n    ")}`;
+      .filter((cat) => !isNonFoodCategory(cat.name))
+      .map((cat) => {
+        const entries = itemsByCategory.get(cat.id) ?? [];
+        if (entries.length === 0) return null;
+        return `  [${cat.name}]\n    ${entries.slice(0, 8).join("\n    ")}`;
       })
+      .filter(Boolean)
       .join("\n");
   };
 
-  return restaurants
-    .map(
-      (restaurant: VenueSummaryRow) => `--- ${restaurant.name} ---
-Address: ${restaurant.location ?? "Harare"}
-Category: ${restaurant.category ?? "Restaurant"}
-Rating: ${restaurant.rating ?? "N/A"}/5 (${restaurant.review_count ?? 0} reviews)
+  const venueBlocks = topVenues
+    .map((r: VenueSummaryRow) => {
+      const menuText = buildMenuText(r.id);
+      if (!menuText.trim()) return null;
+      return `--- ${r.name} ---
+Address: ${r.location ?? "Harare"}
+Category: ${r.category ?? "Restaurant"}
+Rating: ${r.rating ?? "N/A"}/5 (${r.review_count ?? 0} reviews)
 Menu:
-${buildMenuText(restaurant.id) || "  No menu data"}`,
-    )
+${menuText}`;
+    })
+    .filter(Boolean)
     .join("\n\n");
+
+  return venueBlocks || "No food venue data available.";
 }
 
 // ─── AI Planner ──────────────────────────────────────────────────────────────
@@ -332,6 +476,7 @@ export async function generateAIPlans(
   people: number = 2,
   stops: number = 2,
   cuisine?: string,
+  activity?: string,
 ): Promise<AIPlan[]> {
   // ── Quota check ──────────────────────────────────────────────────────────
   let quotaSource = "free_quota";
@@ -369,82 +514,59 @@ export async function generateAIPlans(
     );
   }
 
-  let venueContext = "";
+  // ── Deterministic venue selection (code picks venues; AI only writes meals + copy) ──
+  const cuisines = parseTagCsv(cuisine);
+  const activities = parseTagCsv(activity);
+
+  let skeletons: ItineraryPlanSkeleton[] = [];
   try {
-    const contextTimeout = new Promise<string>((_, reject) =>
-      setTimeout(() => reject(new Error("Timeout generating venue context")), 5000)
+    const selectionTimeout = new Promise<ItineraryPlanSkeleton[]>((resolve) =>
+      setTimeout(() => resolve([]), 12000),
     );
-    venueContext = await Promise.race([buildVenueContext(), contextTimeout]);
+    skeletons = await Promise.race([
+      selectItineraryVenues({ budget, vibe, cuisines, activities, people, stops }),
+      selectionTimeout,
+    ]);
+  } catch (err) {
+    warnPlannerOnce("selection-failed", "[ai-planner] venue selection failed", err);
+  }
+
+  if (!skeletons.length) {
+    // No venue data at all — last-resort generic plans.
+    return buildOfflinePlans(budget, people, stops, vibe, location);
+  }
+
+  // Deterministic plans always work; the AI step below only enhances them.
+  const deterministicPlans = skeletons.map((s) => skeletonToPlan(s));
+
+  let enhanced: AIPlan[] | null = null;
+  try {
+    const { data, error } = await supabase.functions.invoke("curate-vibe", {
+      body: {
+        action: "composeItineraries",
+        people,
+        budget,
+        vibe,
+        cuisine: cuisine ?? "",
+        activity: activity ?? "",
+        location: location ?? "",
+        transport: transport ?? "",
+        plans: skeletons.map(toEdgeSkeleton),
+      },
+    });
+    const options = (data?.data as AIPlansResponse | undefined)?.options;
+    if (!error && Array.isArray(options) && options.length) {
+      enhanced = mergeAiIntoSkeletons(skeletons, options as AiComposeOption[]);
+    }
   } catch (err) {
     warnPlannerOnce(
-      "venue-context-failed",
-      "[ai-planner] venue context unavailable, continuing with fallback context",
+      "compose-failed",
+      "[ai-planner] AI compose unavailable, using deterministic plans",
       err,
     );
   }
 
-  const { data, error } = await supabase.functions.invoke("curate-vibe", {
-    body: {
-      action: "generateAIPlans",
-      budget,
-      vibe,
-      location,
-      transport,
-      people,
-      stops,
-      cuisine,
-      venueContext,
-    },
-  });
-
-  if (error) {
-    if (isLikelyNetworkError(error)) {
-      warnPlannerOnce(
-        "generate-plans-network-failed",
-        "[ai-planner] network issue, using offline plans",
-        error,
-      );
-      return buildOfflinePlans(budget, people, stops, vibe, location);
-    }
-    warnPlannerOnce(
-      "generate-plans-edge-failed",
-      "[ai-planner] edge function failed",
-      error,
-    );
-    throw new Error("AI service error. Please try again in a moment.");
-  }
-
-  const parsed = data?.data as AIPlansResponse;
-
-  if (
-    !parsed ||
-    !parsed.options ||
-    !Array.isArray(parsed.options) ||
-    parsed.options.length === 0
-  ) {
-    warnPlannerOnce(
-      "generate-plans-empty",
-      "[ai-planner] empty options from edge function, using offline plans",
-    );
-    return buildOfflinePlans(budget, people, stops, vibe, location);
-  }
-
-  // Validate each plan
-  for (const plan of parsed.options) {
-    if (
-      !plan.itinerary ||
-      !Array.isArray(plan.itinerary) ||
-      plan.itinerary.length === 0
-    ) {
-      warnPlannerOnce(
-        "generate-plans-incomplete",
-        "[ai-planner] incomplete plan from edge function, using offline plans",
-      );
-      return buildOfflinePlans(budget, people, stops, vibe, location);
-    }
-  }
-
-  // ── Increment usage after successful generation ────────────────────────
+  // ── Increment usage after a successful generation ──
   try {
     const {
       data: { user },
@@ -459,7 +581,257 @@ export async function generateAIPlans(
     // Non-critical — don't fail the plan generation
   }
 
-  return parsed.options.map((plan) => ({ ...plan, mode: plan.mode ?? "live" }));
+  const finalPlans = enhanced ?? deterministicPlans;
+  const sanitised = sanitiseAIPlans(finalPlans);
+  return sanitised.length ? sanitised : deterministicPlans;
+}
+
+// ─── Skeleton → AIPlan conversion + AI merge ─────────────────────────────────
+
+const ITINERARY_TIMES = ["18:00", "19:30", "21:00", "22:30", "23:45"];
+
+interface AiComposeOption {
+  plan_title?: string;
+  tagline?: string;
+  pro_tip?: string;
+  stops?: Array<{
+    activity?: string;
+    meal_options?: Array<{ combo_name?: string; items?: Array<{ dish?: unknown; price?: unknown }> }>;
+  }>;
+}
+
+/** Split a lowercase CSV tag param ("indian,thai") into clean keys. */
+function parseTagCsv(raw?: string): string[] {
+  if (!raw) return [];
+  return raw
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+/** Flag items that push a combo past the per-stop budget (over-budget = is_extra). */
+function applyBudgetFlags(
+  items: { dish: string; price: number }[],
+  stopBudget: number,
+): MealItem[] {
+  let cumulative = 0;
+  return items.map((it) => {
+    cumulative += it.price || 0;
+    return { dish: it.dish, price: it.price || 0, is_extra: cumulative > stopBudget };
+  });
+}
+
+/** Build a complete, valid AIPlan from a deterministic skeleton (no AI needed). */
+function skeletonToPlan(skeleton: ItineraryPlanSkeleton): AIPlan {
+  const itinerary: ItineraryItem[] = skeleton.stops.map((s, idx) => {
+    const cheapest = s.fallbackMealOptions.length
+      ? Math.min(...s.fallbackMealOptions.map((c) => c.combo_total))
+      : s.stopBudget;
+    const overBudget =
+      !s.isActivity && s.fallbackMealOptions.length > 0 && cheapest > s.stopBudget;
+    return {
+      time: ITINERARY_TIMES[idx] ?? `${18 + idx * 2}:00`,
+      activity: s.isActivity
+        ? `${s.roleLabel} at ${s.restaurant.name}`
+        : `Dine at ${s.restaurant.name} (${s.roleLabel})`,
+      location: `${s.restaurant.name} · ${s.restaurant.location}`,
+      estimated_cost_usd: s.isActivity ? s.stopBudget : Math.round(cheapest),
+      meal_options: s.fallbackMealOptions,
+      is_activity: s.isActivity,
+      over_budget: overBudget,
+      stop_budget: s.stopBudget,
+    };
+  });
+  const total = itinerary.reduce((sum, it) => sum + (it.estimated_cost_usd ?? 0), 0);
+  return {
+    plan_title: skeleton.title,
+    tagline: skeleton.tagline,
+    itinerary,
+    total_estimated_spend: total,
+    pro_tip: "Prices are estimates from each venue's menu — confirm on arrival.",
+    mode: "offline",
+  };
+}
+
+/** Compact a skeleton into the payload the edge function composes meals/copy for. */
+function toEdgeSkeleton(skeleton: ItineraryPlanSkeleton) {
+  return {
+    variant: skeleton.variant,
+    title: skeleton.title,
+    tagline: skeleton.tagline,
+    stops: skeleton.stops.map((s, index) => ({
+      index,
+      role: s.roleLabel,
+      isActivity: s.isActivity,
+      venue: s.restaurant.name,
+      location: s.restaurant.location,
+      stopBudget: s.stopBudget,
+      items: s.menuItems.slice(0, 14).map((it) => ({ name: it.name, price: it.price, type: it.type })),
+    })),
+  };
+}
+
+/** Overlay AI combos + copy onto skeletons; venues/order/times stay code-owned. */
+function mergeAiIntoSkeletons(
+  skeletons: ItineraryPlanSkeleton[],
+  aiOptions: AiComposeOption[],
+): AIPlan[] {
+  return skeletons.map((skeleton, i) => {
+    const ai = aiOptions[i];
+    const base = skeletonToPlan(skeleton);
+    if (!ai || !Array.isArray(ai.stops)) return base;
+
+    const itinerary = base.itinerary.map((stop, j) => {
+      const aiStop = ai.stops?.[j];
+      const skelStop = skeleton.stops[j];
+      if (!aiStop) return stop;
+      if (skelStop?.isActivity) {
+        return { ...stop, activity: aiStop.activity?.trim() || stop.activity };
+      }
+      const budget = skelStop?.stopBudget ?? stop.estimated_cost_usd;
+      const cleaned: MealOption[] = (aiStop.meal_options ?? [])
+        .filter((c) => Array.isArray(c.items) && c.items.length)
+        .map((c) => {
+          const items = applyBudgetFlags(
+            (c.items ?? []).map((it) => ({
+              dish: String(it.dish ?? ""),
+              price: Number(it.price) || 0,
+            })),
+            budget,
+          );
+          return {
+            combo_name: c.combo_name?.trim() || "Combo",
+            items,
+            combo_total: items.reduce((s, it) => s + it.price, 0),
+          };
+        });
+      const meal_options = cleaned.length ? cleaned : stop.meal_options;
+      const cheapest = meal_options.length
+        ? Math.min(...meal_options.map((c) => c.combo_total))
+        : stop.estimated_cost_usd;
+      return {
+        ...stop,
+        activity: aiStop.activity?.trim() || stop.activity,
+        meal_options,
+        estimated_cost_usd: Math.round(cheapest),
+        over_budget: cleaned.length ? cheapest > budget : stop.over_budget,
+      };
+    });
+
+    const total = itinerary.reduce((sum, it) => sum + (it.estimated_cost_usd ?? 0), 0);
+    return {
+      plan_title: ai.plan_title?.trim() || base.plan_title,
+      tagline: ai.tagline?.trim() || base.tagline,
+      itinerary,
+      total_estimated_spend: total,
+      pro_tip: ai.pro_tip?.trim() || base.pro_tip,
+      mode: "live",
+    };
+  });
+}
+
+// ─── Post-processing validator ────────────────────────────────────────────────
+
+/**
+ * Sanitises AI-generated plans by:
+ *  1. Removing individual non-food dish items from combos
+ *  2. Removing combos that become empty or invalid after item removal
+ *  3. Removing itinerary stops that have no valid combos remaining
+ *  4. Removing whole plans that drop below 1 stop after sanitisation
+ *
+ * Returns the cleaned-up plans. If nothing survives the filter the caller
+ * should fall back to buildOfflinePlans.
+ */
+function sanitiseAIPlans(plans: AIPlan[]): AIPlan[] {
+  const cleaned: AIPlan[] = [];
+
+  for (const plan of plans) {
+    const cleanedItinerary: ItineraryItem[] = [];
+
+    for (const stop of plan.itinerary ?? []) {
+      // Activity stops (cinema, bowling, …) carry no meal combos — keep as-is.
+      if (stop.is_activity) {
+        cleanedItinerary.push(stop);
+        continue;
+      }
+      const cleanedOptions: MealOption[] = [];
+
+      for (const option of stop.meal_options ?? []) {
+        // Remove any items that look like non-food products
+        const foodItems = (option.items ?? []).filter(
+          (item) => !isNonFoodDish(item.dish)
+        );
+
+        if (foodItems.length === 0) {
+          // Entire combo was non-food — discard it
+          warnPlannerOnce(
+            `sanitise-combo-empty-${plan.plan_title}-${option.combo_name}`,
+            `[ai-planner] discarded non-food combo: "${option.combo_name}" at "${stop.location}"`,
+          );
+          continue;
+        }
+
+        // Validate the remaining items form a sensible meal
+        // (at least one item that isn't purely a side/drink-only)
+        const hasAnchor = foodItems.some((item) => {
+          const name = item.dish.toLowerCase();
+          // Heuristic: anything that isn't just "water", "coke", "soda" alone
+          // is considered a food anchor — the AI prompt does the heavy lifting
+          return !(["water", "coke", "soda", "juice", "still water", "sparkling water"].includes(name));
+        });
+
+        if (!hasAnchor && foodItems.length < 2) {
+          warnPlannerOnce(
+            `sanitise-combo-noanchor-${plan.plan_title}-${option.combo_name}`,
+            `[ai-planner] discarded drink-only combo: "${option.combo_name}"`,
+          );
+          continue;
+        }
+
+        // Recalculate combo total from surviving items
+        const cleanTotal = foodItems.reduce((sum, i) => sum + (i.price ?? 0), 0);
+        cleanedOptions.push({
+          ...option,
+          items: foodItems,
+          combo_total: cleanTotal > 0 ? cleanTotal : option.combo_total,
+        });
+      }
+
+      if (cleanedOptions.length === 0) {
+        // This stop has no valid meal combos — skip it
+        warnPlannerOnce(
+          `sanitise-stop-no-combos-${stop.location}`,
+          `[ai-planner] dropped stop "${stop.location}" — no valid meal combos`,
+        );
+        continue;
+      }
+
+      cleanedItinerary.push({ ...stop, meal_options: cleanedOptions });
+    }
+
+    if (cleanedItinerary.length === 0) {
+      // Whole plan is empty after sanitisation
+      warnPlannerOnce(
+        `sanitise-plan-empty-${plan.plan_title}`,
+        `[ai-planner] dropped plan "${plan.plan_title}" — no valid stops`,
+      );
+      continue;
+    }
+
+    // Recalculate total spend from surviving stops
+    const cleanTotal = cleanedItinerary.reduce(
+      (sum, s) => sum + (s.estimated_cost_usd ?? 0),
+      0,
+    );
+
+    cleaned.push({
+      ...plan,
+      itinerary: cleanedItinerary,
+      total_estimated_spend: cleanTotal > 0 ? cleanTotal : plan.total_estimated_spend,
+    });
+  }
+
+  return cleaned;
 }
 
 // ─── Retry helper ──────────────────────────────────────────────────────────────

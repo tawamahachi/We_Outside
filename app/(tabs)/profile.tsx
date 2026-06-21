@@ -50,6 +50,8 @@ import { BrandedRefreshBanner } from "@/components/BrandedRefreshBanner";
 import { ShimmerSkeleton } from "@/components/ShimmerSkeleton";
 import { tapHaptic } from "@/lib/haptics";
 import { useSubscription } from "@/context/SubscriptionContext";
+import { ExtrudedText } from "@/components/ui";
+import { DEPTH } from "@/lib/design";
 
 const mono = Platform.select({
   ios: "Menlo",
@@ -170,14 +172,16 @@ export default function ProfileScreen() {
     <View
       style={[
         {
-          backgroundColor: colors.background,
+          backgroundColor: colors.surface,
           padding: 20,
-          borderWidth: 1,
+          borderWidth: 1.5,
           borderColor: colors.textPrimary,
-          shadowColor: colors.textPrimary,
-          shadowOffset: { width: 4, height: 4 },
+          borderRadius: 8,
+          shadowColor: colors.hardShadow,
+          shadowOffset: { width: DEPTH.md, height: DEPTH.md },
           shadowOpacity: 1,
           shadowRadius: 0,
+          elevation: 6,
         },
         style,
       ]}
@@ -218,26 +222,17 @@ export default function ProfileScreen() {
             style={{
               fontFamily: mono,
               fontSize: 10,
-              color: colors.textSecondary,
+              color: colors.accent,
               letterSpacing: 3,
               textTransform: "uppercase",
-              marginBottom: 4,
+              marginBottom: 6,
             }}
           >
             // user
           </Text>
-          <Text
-            style={{
-              fontFamily: mono,
-              fontSize: 24,
-              fontWeight: "900",
-              color: colors.textPrimary,
-              textTransform: "uppercase",
-              letterSpacing: 2,
-            }}
-          >
-            PROFILE_
-          </Text>
+          <ExtrudedText color={colors.textPrimary} shadowColor={colors.accent} fontSize={28} depth={3} step={1.5}>
+            PROFILE
+          </ExtrudedText>
         </View>
         <Pressable
           onPress={() => {
@@ -458,7 +453,7 @@ export default function ProfileScreen() {
                     style={{
                       width: `${Math.max(8, Math.round((summary?.progressToNext ?? 0) * 100))}%`,
                       height: "100%",
-                      backgroundColor: colors.textPrimary,
+                      backgroundColor: colors.accent,
                     }}
                   />
                 </View>

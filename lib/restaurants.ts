@@ -17,6 +17,12 @@ import {
 } from "./location-config";
 import { getExcludedRestaurantSlugs } from "./user-settings";
 import { supabase } from "./supabase";
+import {
+  classifyActivities,
+  classifyCuisines,
+  cuisineToCountry,
+} from "./venue-tags";
+import type { MealItem, MealOption } from "./plan-types";
 
 type RestaurantRow = Database["public"]["Tables"]["restaurants"]["Row"];
 type LocationRow = Database["public"]["Tables"]["locations"]["Row"];
@@ -54,6 +60,14 @@ export interface RestaurantListItem {
   estimatedTaxi: number;
   costPerPerson: number;
   vibes: string[];
+  /** Canonical cuisine keys (e.g. "indian", "thai") — stored tags or runtime-derived. */
+  cuisines: string[];
+  /** Activity keys this venue offers (e.g. "bowling", "live music"). */
+  activities: string[];
+  /** Country of origin derived from cuisines (e.g. "India"); "Zimbabwe" by default. */
+  country: string;
+  /** Number of priced menu items — 0 for pure activity venues. */
+  menuItemCount: number;
 }
 
 export interface MenuItem {
@@ -156,6 +170,19 @@ type LocationImage = {
 function asAboutArray(raw: unknown): AboutSection[] | null {
   if (!raw || !Array.isArray(raw)) return null;
   return raw as AboutSection[];
+}
+
+/** Flatten enabled `about` amenity labels into one signal string for tagging. */
+function aboutSignalText(about: AboutSection[] | null): string {
+  if (!about) return "";
+  const parts: string[] = [];
+  for (const section of about) {
+    if (section.name) parts.push(section.name);
+    for (const opt of section.options ?? []) {
+      if (opt.enabled && opt.name) parts.push(opt.name);
+    }
+  }
+  return parts.join(" ");
 }
 
 function asLocationImages(raw: unknown): string[] {
@@ -366,7 +393,7 @@ function placeholderImage(seed: string | number): string {
 let _listCache: RestaurantListItem[] | null = null;
 let _listCacheTime = 0;
 const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
-const LIST_CACHE_KEY = "@restaurant_list_cache_v4";
+const LIST_CACHE_KEY = "@restaurant_list_cache_v5";
 
 function cacheValid(): boolean {
   return _listCache !== null && Date.now() - _listCacheTime < CACHE_TTL;
@@ -441,12 +468,84 @@ export function invalidateCache(): void {
 // ─── Public API ──────────────────────────────────────────────────────────────
 
 /** Get the flat list for the home page / listing. Now async. */
+/**
+ * Map a list-view row to a RestaurantListItem, attaching cuisine/activity/
+ * country tags. Prefers stored tags (from the backfilled columns exposed on the
+ * view); falls back to the shared runtime classifier so the planner works even
+ * before the backfill has run.
+ */
+function mapListRow(r: RestaurantListViewRow): RestaurantListItem {
+  const about = asAboutArray(r.about);
+  const stored = r as RestaurantListViewRow & {
+    cuisines?: string[] | null;
+    activities?: string[] | null;
+    country?: string | null;
+    vibes?: string[] | null;
+  };
+  // Prefer admin-tagged / backfilled vibes — the queryable, hand-correctable
+  // source the planner matches on — and fall back to the runtime heuristic only
+  // when a venue has none stored. Mirrors the cuisines/activities preference
+  // below; without this, admin vibe edits would be silently ignored.
+  const vibes =
+    Array.isArray(stored.vibes) && stored.vibes.length
+      ? stored.vibes
+      : deriveVibes(r.category, about, r.name);
+  const cuisines =
+    Array.isArray(stored.cuisines) && stored.cuisines.length
+      ? stored.cuisines
+      : classifyCuisines(r.name, r.category);
+  const activities =
+    Array.isArray(stored.activities) && stored.activities.length
+      ? stored.activities
+      : classifyActivities(r.name, r.category, aboutSignalText(about));
+  const country =
+    typeof stored.country === "string" && stored.country
+      ? stored.country
+      : cuisineToCountry(cuisines);
+
+  return {
+    id: r.id,
+    name: r.name,
+    slug: r.slug,
+    location: r.location ?? DEFAULT_CITY_NAME,
+    description: r.category ?? "Restaurant",
+    rating: r.rating ?? 4.0,
+    priceLevel: r.price_level ?? "$$",
+    image:
+      r.image && typeof r.image === "string" && r.image.trim() && r.image.trim() !== "null"
+        ? r.image.trim()
+        : placeholderImage(r.slug),
+    trending: r.trending ?? false,
+    estimatedTaxi: estimateTaxiUsd(r.latitude, r.longitude),
+    costPerPerson: r.cost_per_person ?? 15,
+    vibes,
+    cuisines,
+    activities,
+    country,
+    menuItemCount: Number(r.menu_item_count || 0),
+  };
+}
+
 export async function getAllRestaurants(
-  options: { includeExcluded?: boolean } = {},
+  options: { includeExcluded?: boolean; includeMenuless?: boolean } = {},
 ): Promise<RestaurantListItem[]> {
   const excludedSlugs = options.includeExcluded
     ? new Set<string>()
     : new Set(await getExcludedRestaurantSlugs());
+
+  // The planner's activity stops need menu-less venues too. This pool is not
+  // cached (used occasionally) and skips the menu_item_count > 0 filter.
+  if (options.includeMenuless) {
+    const { data, error } = await supabase
+      .from("restaurant_list_view")
+      .select("*")
+      .order("trending", { ascending: false });
+    if (error || !data) {
+      return filterExcludedRestaurants(_listCache ?? [], excludedSlugs);
+    }
+    const items = (data as RestaurantListViewRow[]).map(mapListRow);
+    return filterExcludedRestaurants(items, excludedSlugs);
+  }
 
   if (cacheValid()) {
     return filterExcludedRestaurants(_listCache!, excludedSlugs);
@@ -476,24 +575,7 @@ export async function getAllRestaurants(
 
   _listCache = data
     .filter((r: RestaurantListViewRow) => Number(r.menu_item_count || 0) > 0)
-    .map((r: RestaurantListViewRow) => {
-      const about = asAboutArray(r.about);
-      const vibes = deriveVibes(r.category, about, r.name);
-      return {
-        id: r.id,
-        name: r.name,
-        slug: r.slug,
-        location: r.location ?? DEFAULT_CITY_NAME,
-        description: r.category ?? "Restaurant",
-        rating: r.rating ?? 4.0,
-        priceLevel: r.price_level ?? "$$",
-        image: (r.image && typeof r.image === 'string' && r.image.trim() && r.image.trim() !== 'null') ? r.image.trim() : placeholderImage(r.slug),
-        trending: r.trending ?? false,
-        estimatedTaxi: estimateTaxiUsd(r.latitude, r.longitude),
-        costPerPerson: r.cost_per_person ?? 15,
-        vibes,
-      };
-    });
+    .map(mapListRow);
   _listCacheTime = Date.now();
   await persistRestaurantList(_listCache ?? []).catch(() => {});
   return filterExcludedRestaurants(_listCache ?? [], excludedSlugs);
@@ -619,7 +701,12 @@ export async function getRestaurantBySlug(
   if (images.length === 0) images.push(placeholderImage(slug));
 
   const aboutData = asAboutArray(primaryLoc?.about);
-  const vibes = deriveVibes(primaryLoc?.category ?? null, aboutData, rest.name);
+  // Prefer admin-tagged / backfilled vibes; fall back to the runtime heuristic.
+  const storedVibes = (rest as { vibes?: string[] | null }).vibes;
+  const vibes =
+    Array.isArray(storedVibes) && storedVibes.length
+      ? storedVibes
+      : deriveVibes(primaryLoc?.category ?? null, aboutData, rest.name);
 
   // Compute cost_per_person from menu prices
   const prices = (items ?? [])
@@ -883,4 +970,380 @@ export async function getPlanStops(
   }
 
   return stops;
+}
+
+// ─── AI Itinerary Selection (deterministic venue picker) ─────────────────────
+// Code picks the venues — matched by cuisine/country + vibe + activity + budget,
+// de-duplicated across all 3 plan options, with over-budget flagged — then the
+// AI only writes meal combos + copy (see lib/ai-planner.ts). Reuses the same
+// budget split, dedup tracker and combo builder as getPlanStops().
+
+export type ItineraryVariant = "balanced" | "experience" | "budget";
+
+export interface ItineraryStopPlan {
+  role: PlanStop["role"] | "activity";
+  roleLabel: string;
+  /** Per-person budget allotted to this stop. */
+  stopBudget: number;
+  restaurant: RestaurantListItem;
+  isActivity: boolean;
+  /** Priced menu items (empty for a pure activity venue). */
+  menuItems: PlanMenuItem[];
+  /** Deterministic combos with is_extra already computed (AI-failure fallback). */
+  fallbackMealOptions: MealOption[];
+  /** True when the pool was exhausted and this venue is reused — combo differs. */
+  reused: boolean;
+}
+
+export interface ItineraryPlanSkeleton {
+  variant: ItineraryVariant;
+  title: string;
+  tagline: string;
+  stops: ItineraryStopPlan[];
+}
+
+export interface ItineraryCriteria {
+  /** Per-person budget for the whole night. */
+  budget: number;
+  vibe?: string;
+  cuisines?: string[];
+  activities?: string[];
+  people?: number;
+  stops?: number;
+}
+
+const ACTIVITY_EMOJI: Record<string, string> = {
+  movies: "🎬",
+  bowling: "🎳",
+  park: "🌳",
+  painting: "🎨",
+  "roller skating": "⛸️",
+  "live music": "🎵",
+};
+
+const VARIANT_COPY: Record<ItineraryVariant, { title: string; tagline: string }> = {
+  balanced: { title: "The Balanced Night", tagline: "A bit of everything, kept on budget." },
+  experience: { title: "The Experience", tagline: "Lean into the standout spots." },
+  budget: { title: "Budget-Smart", tagline: "Maximum vibes, minimum spend." },
+};
+
+/** Batch-fetch priced menu items for several restaurants at once. */
+async function getMenuItemsForRestaurants(
+  ids: string[],
+): Promise<Map<string, PlanMenuItem[]>> {
+  const out = new Map<string, PlanMenuItem[]>();
+  if (ids.length === 0) return out;
+  const { data } = await supabase
+    .from("menu_items")
+    .select("restaurant_id, name, price, item_type")
+    .in("restaurant_id", ids)
+    .gt("price", 0);
+  for (const item of data ?? []) {
+    const bucket = out.get(item.restaurant_id) ?? [];
+    bucket.push({ name: item.name, price: item.price ?? 0, type: item.item_type ?? "main" });
+    out.set(item.restaurant_id, bucket);
+  }
+  return out;
+}
+
+/** Convert a priced combo into a MealOption, flagging items that spill over budget. */
+export function toMealOption(
+  combo: PlanMenuItem[],
+  stopBudget: number,
+  label: string,
+): MealOption {
+  let cumulative = 0;
+  const items: MealItem[] = combo.map((it) => {
+    cumulative += it.price;
+    return { dish: it.name, price: it.price, is_extra: cumulative > stopBudget };
+  });
+  return {
+    combo_name: label,
+    items,
+    combo_total: combo.reduce((s, i) => s + i.price, 0),
+  };
+}
+
+/** Build up to 3 distinct combos for a stop; each uses a different main. */
+export function buildStopCombos(
+  items: PlanMenuItem[],
+  stopBudget: number,
+  usedMains: Set<string>,
+): MealOption[] {
+  const out: MealOption[] = [];
+  for (let s = 0; s < 3; s++) {
+    const combo = buildMealCombo(items, stopBudget, usedMains);
+    if (!combo) break;
+    if (combo[0]) usedMains.add(combo[0].name);
+    out.push(toMealOption(combo, stopBudget, SET_LABELS[s]));
+  }
+  return out;
+}
+
+/** Rank food venues for a stop. Cuisine match is the top signal; variant tunes the rest. */
+function rankFoodCandidates(
+  pool: RestaurantListItem[],
+  opts: {
+    vibe: string;
+    cuisines: string[];
+    stopBudget: number;
+    variant: ItineraryVariant;
+    chosen: Set<string>;
+  },
+): RestaurantListItem[] {
+  const { vibe, cuisines, stopBudget, variant, chosen } = opts;
+  const score = (r: RestaurantListItem): number => {
+    let s = 0;
+    if (cuisines.length && r.cuisines.some((c) => cuisines.includes(c))) s += 100;
+    if (vibe && r.vibes.includes(vibe)) s += 40;
+    const fits = r.costPerPerson <= stopBudget;
+    if (variant === "budget") s += (fits ? 50 : -20) + Math.max(0, 30 - r.costPerPerson);
+    else if (variant === "experience") s += r.rating * 8 + (fits ? 10 : 0);
+    else s += (fits ? 25 : 0) + r.rating * 4;
+    return s + r.rating;
+  };
+  const fresh = pool.filter((r) => !chosen.has(r.id));
+  const base = fresh.length ? fresh : pool; // allow reuse only when exhausted
+  return [...base].sort((a, b) => score(b) - score(a));
+}
+
+export interface RawItineraryStop {
+  role: PlanStop["role"] | "activity";
+  roleLabel: string;
+  stopBudget: number;
+  restaurant: RestaurantListItem;
+  isActivity: boolean;
+  reused: boolean;
+}
+
+export interface RawItineraryPlan {
+  variant: ItineraryVariant;
+  stops: RawItineraryStop[];
+}
+
+/**
+ * Pure venue assignment for the 3 plan options (no DB). Guarantees no restaurant
+ * repeats across all options/stops unless the candidate pool is exhausted.
+ * Exported for unit testing; `selectItineraryVenues` wraps it with DB I/O.
+ */
+export function assignItineraryVenues(
+  pool: RestaurantListItem[],
+  criteria: ItineraryCriteria,
+): RawItineraryPlan[] {
+  const { budget, vibe = "", cuisines = [], activities = [], stops = 3 } = criteria;
+
+  const foodPool = pool.filter((r) => r.menuItemCount > 0);
+  if (foodPool.length === 0) return [];
+
+  const wantActivity = activities.length > 0;
+  const activityPool = wantActivity
+    ? pool.filter((r) => r.activities.some((a) => activities.includes(a)))
+    : [];
+  const hasActivityStop = wantActivity && activityPool.length > 0;
+
+  const totalStops = Math.max(1, Math.min(stops, STOP_DEFS.length));
+  const foodStopCount = hasActivityStop ? Math.max(1, totalStops - 1) : totalStops;
+  const roles = STOP_DEFS.slice(0, foodStopCount);
+  const perFoodBudget = Math.max(8, Math.round(budget / Math.max(foodStopCount, 1)));
+
+  const chosen = new Set<string>(); // global dedup across all 3 variants
+  const plans: RawItineraryPlan[] = [];
+
+  for (const variant of ["balanced", "experience", "budget"] as ItineraryVariant[]) {
+    const stopsForVariant: RawItineraryStop[] = [];
+
+    for (const def of roles) {
+      const ranked = rankFoodCandidates(foodPool, {
+        vibe,
+        cuisines,
+        stopBudget: perFoodBudget,
+        variant,
+        chosen,
+      });
+      const pick = ranked[0];
+      if (!pick) continue;
+      const reused = chosen.has(pick.id);
+      chosen.add(pick.id);
+      stopsForVariant.push({
+        role: def.role,
+        roleLabel: def.label,
+        stopBudget: perFoodBudget,
+        restaurant: pick,
+        isActivity: false,
+        reused,
+      });
+    }
+
+    if (hasActivityStop) {
+      const fresh = activityPool.filter((r) => !chosen.has(r.id));
+      const pick = (fresh.length ? fresh : activityPool).sort((a, b) => b.rating - a.rating)[0];
+      if (pick) {
+        const reused = chosen.has(pick.id);
+        chosen.add(pick.id);
+        const matched = pick.activities.find((a) => activities.includes(a));
+        stopsForVariant.push({
+          role: "activity",
+          roleLabel: `${ACTIVITY_EMOJI[matched ?? ""] ?? "🎟️"} ${(matched ?? "Activity").toUpperCase()}`,
+          stopBudget: Math.round(budget * 0.2),
+          restaurant: pick,
+          isActivity: true,
+          reused,
+        });
+      }
+    }
+
+    plans.push({ variant, stops: stopsForVariant });
+  }
+
+  return plans;
+}
+
+/**
+ * Select venues for 3 distinct plan options, then fetch menus and build combos.
+ * Wraps the pure `assignItineraryVenues` with DB I/O.
+ */
+export async function selectItineraryVenues(
+  criteria: ItineraryCriteria,
+): Promise<ItineraryPlanSkeleton[]> {
+  const pool = await getAllRestaurants({ includeMenuless: true });
+  const rawByVariant = assignItineraryVenues(pool, criteria);
+  if (rawByVariant.length === 0) return [];
+
+  // ── Batch-fetch menus, then build combos with cross-variant different-main tracking ──
+  const foodIds = Array.from(
+    new Set(rawByVariant.flatMap((v) => v.stops.filter((s) => !s.isActivity).map((s) => s.restaurant.id))),
+  );
+  const menus = await getMenuItemsForRestaurants(foodIds);
+  const usedMainsByVenue = new Map<string, Set<string>>();
+
+  return rawByVariant.map(({ variant, stops: rawStops }) => ({
+    variant,
+    title: VARIANT_COPY[variant].title,
+    tagline: VARIANT_COPY[variant].tagline,
+    stops: rawStops.map((s): ItineraryStopPlan => {
+      const items = s.isActivity ? [] : menus.get(s.restaurant.id) ?? [];
+      const usedMains = usedMainsByVenue.get(s.restaurant.id) ?? new Set<string>();
+      usedMainsByVenue.set(s.restaurant.id, usedMains);
+      return {
+        ...s,
+        menuItems: items,
+        fallbackMealOptions: s.isActivity ? [] : buildStopCombos(items, s.stopBudget, usedMains),
+      };
+    }),
+  }));
+}
+
+// ─── Browse by Food Category ──────────────────────────────────────────────────
+
+/**
+ * Keyword lists for each food category.
+ * These are matched case-insensitively against menu item names.
+ */
+export const FOOD_CATEGORY_KEYWORDS: Record<string, string[]> = {
+  pizza:        ["pizza", "margherita", "pepperoni", "quattro stagioni", "calzone", "napoletana"],
+  burgers:      ["burger", "smash burger", "beef burger", "chicken burger", "veggie burger", "patty", "cheeseburger"],
+  sushi:        ["sushi", "roll", "nigiri", "sashimi", "maki", "temaki", "dragon roll", "california roll"],
+  steak:        ["steak", "t-bone", "ribeye", "sirloin", "fillet", "rump", "braai", "churrasco", "espetada"],
+  chicken:      ["chicken", "wings", "half chicken", "grilled chicken", "quarter chicken", "peri peri", "nandos", "buffalo wings"],
+  salads:       ["salad", "caesar salad", "greek salad", "garden salad", "niçoise", "coleslaw"],
+  pasta:        ["pasta", "spaghetti", "penne", "linguine", "carbonara", "bolognese", "fettuccine", "lasagne", "lasagna"],
+  wraps:        ["wrap", "sandwich", "sub", "toastie", "panini", "baguette", "pita"],
+  desserts:     ["cake", "cheesecake", "ice cream", "gelato", "brownie", "sorbet", "tart", "pudding", "tiramisu", "waffle", "crepe"],
+  coffee:       ["coffee", "latte", "cappuccino", "espresso", "americano", "flat white", "mocha", "smoothie", "juice", "milkshake"],
+  noodles:      ["noodle", "ramen", "fried rice", "stir fry", "pad thai", "chow mein", "udon", "lo mein", "rice bowl"],
+  traditional:  ["sadza", "nyama", "matemba", "muriwo", "mopane", "bota", "pap", "umngqusho", "chakalaka"],
+};
+
+export interface FoodCategoryResult {
+  restaurantId: string;
+  restaurantName: string;
+  slug: string;
+  location: string;
+  image: string;
+  rating: number;
+  cheapestMatch: number;
+  matchingItems: string[];
+  fitsBudget: boolean;
+}
+
+/**
+ * Find restaurants that serve a given food category within the user's budget.
+ * Sorted: budget-fit restaurants first (cheapest item ≤ budget), then by rating desc.
+ */
+export async function getRestaurantsByFoodCategory(
+  category: string,
+  budget: number,
+): Promise<FoodCategoryResult[]> {
+  const keywords = FOOD_CATEGORY_KEYWORDS[category.toLowerCase()] ?? [];
+  if (keywords.length === 0) return [];
+
+  // Build an OR filter: name ilike '%kw1%' or name ilike '%kw2%' ...
+  const orFilter = keywords
+    .map((kw) => `name.ilike.%${kw}%`)
+    .join(",");
+
+  const { data: items, error } = await supabase
+    .from("menu_items")
+    .select("restaurant_id, name, price")
+    .or(orFilter)
+    .gt("price", 0)
+    .order("price", { ascending: true });
+
+  if (error || !items || items.length === 0) return [];
+
+  // Group matching items by restaurant
+  const byRestaurant = new Map<
+    string,
+    { names: string[]; cheapest: number }
+  >();
+  for (const item of items) {
+    const price = item.price ?? 0;
+    if (price <= 0) continue; // skip items with no valid price
+    const rid = item.restaurant_id;
+    const existing = byRestaurant.get(rid);
+    if (existing) {
+      if (price < existing.cheapest) existing.cheapest = price;
+      if (existing.names.length < 3) existing.names.push(item.name);
+    } else {
+      byRestaurant.set(rid, { names: [item.name], cheapest: price });
+    }
+  }
+
+  if (byRestaurant.size === 0) return [];
+
+  // Fetch restaurant details from the list view
+  const restaurantIds = Array.from(byRestaurant.keys());
+  const { data: venues } = await supabase
+    .from("restaurant_list_view")
+    .select("id, name, slug, location, image, rating, latitude, longitude")
+    .in("id", restaurantIds);
+
+  if (!venues || venues.length === 0) return [];
+
+  const results: FoodCategoryResult[] = venues.map((v) => {
+    const match = byRestaurant.get(v.id)!;
+    const img =
+      v.image && typeof v.image === "string" && v.image.trim() && v.image.trim() !== "null"
+        ? v.image.trim()
+        : placeholderImage(v.slug);
+    return {
+      restaurantId: v.id,
+      restaurantName: v.name,
+      slug: v.slug,
+      location: v.location ?? DEFAULT_CITY_NAME,
+      image: img,
+      rating: v.rating ?? 4.0,
+      cheapestMatch: match.cheapest,
+      matchingItems: match.names,
+      fitsBudget: match.cheapest <= budget,
+    };
+  });
+
+  // Sort: budget-fit first (cheapest item ≤ budget), then by rating desc within each group
+  results.sort((a, b) => {
+    if (a.fitsBudget !== b.fitsBudget) return a.fitsBudget ? -1 : 1;
+    return b.rating - a.rating;
+  });
+
+  return results.slice(0, 30);
 }

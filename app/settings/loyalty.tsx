@@ -65,7 +65,7 @@ export default function LoyaltySettingsScreen() {
             style={{
               fontFamily: mono.default,
               fontSize: 10,
-              color: colors.textSecondary,
+              color: colors.accent,
               letterSpacing: 2,
             }}
           >
@@ -88,15 +88,17 @@ export default function LoyaltySettingsScreen() {
 
       <View
         style={{
-          borderWidth: 1,
+          borderWidth: 1.5,
           borderColor: colors.textPrimary,
+          borderRadius: 8,
+          backgroundColor: colors.surface,
           padding: 18,
           marginBottom: 16,
           gap: 12,
         }}
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-          <Shield size={16} color={colors.textPrimary} />
+          <Shield size={16} color={colors.accent} />
           <Text
             style={{
               fontFamily: mono.default,
@@ -125,14 +127,20 @@ export default function LoyaltySettingsScreen() {
           onPress={handleToggle}
           style={{
             marginTop: 4,
-            borderWidth: 1,
+            borderWidth: 1.5,
             borderColor: colors.textPrimary,
+            borderRadius: 6,
             backgroundColor: joined ? colors.textPrimary : colors.background,
             paddingVertical: 14,
             alignItems: "center",
             flexDirection: "row",
             justifyContent: "center",
             gap: 8,
+            shadowColor: colors.accent,
+            shadowOffset: { width: 4, height: 4 },
+            shadowOpacity: joined ? 1 : 0,
+            shadowRadius: 0,
+            elevation: joined ? 5 : 0,
           }}
         >
           <CreditCard size={14} color={joined ? colors.background : colors.textPrimary} />

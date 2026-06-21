@@ -41,6 +41,8 @@ import {
   type TierKey,
   type BillingCycle,
 } from "@/lib/subscription-tiers";
+import { ExtrudedText } from "@/components/ui";
+import { DEPTH } from "@/lib/design";
 
 const mono = Platform.select({
   ios: "Menlo",
@@ -724,25 +726,16 @@ export default function UpgradeScreen() {
               style={{
                 fontFamily: mono,
                 fontSize: 10,
-                color: colors.textSecondary,
+                color: colors.accent,
                 letterSpacing: 3,
-                marginBottom: 4,
+                marginBottom: 6,
               }}
             >
               // monetize
             </Text>
-            <Text
-              style={{
-                fontFamily: mono,
-                fontSize: 22,
-                fontWeight: "900",
-                color: colors.textPrimary,
-                textTransform: "uppercase",
-                letterSpacing: 2,
-              }}
-            >
-              UPGRADE_
-            </Text>
+            <ExtrudedText color={colors.textPrimary} shadowColor={colors.accent} fontSize={24} depth={3} step={1.5}>
+              UPGRADE
+            </ExtrudedText>
           </View>
         </View>
 
@@ -889,13 +882,15 @@ export default function UpgradeScreen() {
                 key={tierKey}
                 onPress={() => setSelectedTier(tierKey)}
                 style={{
-                  borderWidth: isSelected ? 2 : 1,
+                  borderWidth: isSelected ? 2.5 : 1.5,
                   borderColor: isSelected ? ac : colors.textPrimary,
-                  backgroundColor: colors.background,
-                  shadowColor: colors.textPrimary,
-                  shadowOffset: { width: 4, height: 4 },
-                  shadowOpacity: isSelected ? 1 : 0.4,
+                  borderRadius: 10,
+                  backgroundColor: colors.surface,
+                  shadowColor: isSelected ? ac : colors.hardShadow,
+                  shadowOffset: { width: DEPTH.md, height: DEPTH.md },
+                  shadowOpacity: isSelected ? 1 : 0.5,
                   shadowRadius: 0,
+                  elevation: isSelected ? 7 : 3,
                   overflow: "hidden",
                 }}
               >
@@ -1209,13 +1204,15 @@ export default function UpgradeScreen() {
         <View style={{ paddingHorizontal: 20, marginTop: 24 }}>
           <View
             style={{
-              borderWidth: 1,
+              borderWidth: 1.5,
               borderColor: colors.textPrimary,
-              backgroundColor: colors.background,
-              shadowColor: colors.textPrimary,
-              shadowOffset: { width: 4, height: 4 },
+              borderRadius: 8,
+              backgroundColor: colors.surface,
+              shadowColor: colors.hardShadow,
+              shadowOffset: { width: DEPTH.md, height: DEPTH.md },
               shadowOpacity: 1,
               shadowRadius: 0,
+              elevation: 6,
               padding: 16,
             }}
           >

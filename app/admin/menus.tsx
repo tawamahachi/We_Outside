@@ -393,7 +393,7 @@ export default function AdminMenus() {
           <Text style={{ color: colors.textPrimary, fontWeight: '700', fontSize: 17, marginBottom: 6 }}>Step 1 — Download Template</Text>
           <Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 20, marginBottom: 14 }}>
             The CSV must have these exact columns:{'\n'}
-            <Text style={{ color: colors.primary, fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace', fontSize: 12 }}>
+            <Text style={{ color: colors.accent, fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace', fontSize: 12 }}>
               restaurant_name, menu_section, item_name, item_description, item_price
             </Text>
             {'\n\n'}• <Text style={{ fontWeight: '600' }}>restaurant_name</Text> must exactly match a restaurant already in the database (case-insensitive).{'\n'}
@@ -402,10 +402,10 @@ export default function AdminMenus() {
           </Text>
           <TouchableOpacity
             onPress={downloadTemplate}
-            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary + '18', borderColor: colors.primary, borderWidth: 1, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 20 }}
+            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accent + '18', borderColor: colors.accent, borderWidth: 1, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 20 }}
           >
-            <View style={{ pointerEvents: 'none', marginRight: 8 }}><Download size={18} color={colors.primary} /></View>
-            <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 15 }}>Download Template CSV</Text>
+            <View style={{ pointerEvents: 'none', marginRight: 8 }}><Download size={18} color={colors.accent} /></View>
+            <Text style={{ color: colors.accent, fontWeight: '700', fontSize: 15 }}>Download Template CSV</Text>
           </TouchableOpacity>
         </View>
 
@@ -421,7 +421,7 @@ export default function AdminMenus() {
               {csvFileName ? csvFileName : 'Tap to choose a CSV file'}
             </Text>
             {csvRows.length > 0 && (
-              <Text style={{ color: colors.primary, fontWeight: '700', marginTop: 6, fontSize: 13 }}>
+              <Text style={{ color: colors.accent, fontWeight: '700', marginTop: 6, fontSize: 13 }}>
                 {csvRows.length} item{csvRows.length !== 1 ? 's' : ''} parsed ✓
               </Text>
             )}
@@ -456,7 +456,7 @@ export default function AdminMenus() {
           <TouchableOpacity
             onPress={runCsvUpload}
             disabled={csvUploading}
-            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary, borderRadius: 14, paddingVertical: 15, marginBottom: 16 }}
+            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accent, borderRadius: 14, paddingVertical: 15, marginBottom: 16 }}
           >
             {csvUploading
               ? <ActivityIndicator color={colors.background} />
@@ -525,7 +525,7 @@ export default function AdminMenus() {
                 {categories.map(c => (
                   <TouchableOpacity
                     key={c.id} onPress={() => setItemFormData({ ...itemFormData, category_id: c.id })}
-                    style={{ backgroundColor: itemFormData.category_id === c.id ? colors.primary : colors.surface, borderColor: itemFormData.category_id === c.id ? colors.primary : colors.border, borderWidth: 1, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 999, marginRight: 12 }}
+                    style={{ backgroundColor: itemFormData.category_id === c.id ? colors.accent : colors.surface, borderColor: itemFormData.category_id === c.id ? colors.accent : colors.border, borderWidth: 1, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 999, marginRight: 12 }}
                   >
                     <Text style={{ color: itemFormData.category_id === c.id ? colors.background : colors.textPrimary, fontWeight: '700' }}>{c.name}</Text>
                   </TouchableOpacity>
@@ -549,7 +549,7 @@ export default function AdminMenus() {
             <TextInput style={{ backgroundColor: colors.surface, color: colors.textPrimary, borderColor: colors.border, borderWidth: 1, padding: 14, borderRadius: 12, fontSize: 16, height: 100, textAlignVertical: 'top' }} placeholder="Details about the dish..." placeholderTextColor={colors.textSecondary} multiline value={itemFormData.description} onChangeText={t => setItemFormData({ ...itemFormData, description: t })} />
           </View>
 
-          <TouchableOpacity onPress={handleSaveItem} disabled={loading} style={{ backgroundColor: colors.primary, borderRadius: 14, padding: 16, alignItems: 'center', marginTop: 8 }}>
+          <TouchableOpacity onPress={handleSaveItem} disabled={loading} style={{ backgroundColor: colors.accent, borderRadius: 14, padding: 16, alignItems: 'center', marginTop: 8 }}>
             {loading ? <ActivityIndicator color={colors.background} /> : <Text style={{ color: colors.background, fontWeight: '700', fontSize: 17 }}>Save Item</Text>}
           </TouchableOpacity>
         </View>
@@ -566,10 +566,10 @@ export default function AdminMenus() {
           {/* CSV Upload button */}
           <TouchableOpacity
             onPress={() => { setIsCsvPanelOpen(true); setCsvRows([]); setCsvResults([]); setCsvFileName(''); }}
-            style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.primary + '18', borderColor: colors.primary, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, zIndex: 10 }}
+            style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.accent + '18', borderColor: colors.accent, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, zIndex: 10 }}
           >
-            <View style={{ pointerEvents: 'none', marginRight: 6 }}><Upload size={16} color={colors.primary} /></View>
-            <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 13 }}>Bulk CSV</Text>
+            <View style={{ pointerEvents: 'none', marginRight: 6 }}><Upload size={16} color={colors.accent} /></View>
+            <Text style={{ color: colors.accent, fontWeight: '700', fontSize: 13 }}>Bulk CSV</Text>
           </TouchableOpacity>
         </View>
 
@@ -587,7 +587,7 @@ export default function AdminMenus() {
       </View>
 
       {loading ? (
-        <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: 40 }} />
+        <ActivityIndicator size="large" color={colors.accent} style={{ marginTop: 40 }} />
       ) : !selectedRestaurant ? (
         <Text style={{ color: colors.textSecondary, textAlign: 'center', marginTop: 40 }}>Select a venue to manage its menu.</Text>
       ) : (
@@ -596,14 +596,14 @@ export default function AdminMenus() {
           <View style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 16, padding: 20, marginBottom: 20 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <Text style={{ color: colors.textPrimary, fontSize: 20, fontWeight: '800' }}>Categories</Text>
-              <TouchableOpacity onPress={() => setIsCatFormOpen(!isCatFormOpen)} style={{ backgroundColor: colors.primary + '20', padding: 8, borderRadius: 999, zIndex: 10 }}>
-                <View style={{ pointerEvents: 'none' }}><Plus size={20} color={colors.primary} /></View>
+              <TouchableOpacity onPress={() => setIsCatFormOpen(!isCatFormOpen)} style={{ backgroundColor: colors.accent + '20', padding: 8, borderRadius: 999, zIndex: 10 }}>
+                <View style={{ pointerEvents: 'none' }}><Plus size={20} color={colors.accent} /></View>
               </TouchableOpacity>
             </View>
             {isCatFormOpen && (
               <View style={{ flexDirection: 'row', marginBottom: 12 }}>
                 <TextInput style={{ flex: 1, backgroundColor: colors.background, color: colors.textPrimary, borderColor: colors.border, borderWidth: 1, padding: 12, borderTopLeftRadius: 10, borderBottomLeftRadius: 10, fontSize: 15 }} placeholder="New Category Name" placeholderTextColor={colors.textSecondary} value={catName} onChangeText={setCatName} />
-                <TouchableOpacity onPress={handleAddCategory} style={{ backgroundColor: colors.primary, paddingHorizontal: 18, justifyContent: 'center', alignItems: 'center', borderTopRightRadius: 10, borderBottomRightRadius: 10, zIndex: 10 }}>
+                <TouchableOpacity onPress={handleAddCategory} style={{ backgroundColor: colors.accent, paddingHorizontal: 18, justifyContent: 'center', alignItems: 'center', borderTopRightRadius: 10, borderBottomRightRadius: 10, zIndex: 10 }}>
                   <Text style={{ color: colors.background, fontWeight: '700' }}>Add</Text>
                 </TouchableOpacity>
               </View>
@@ -625,7 +625,7 @@ export default function AdminMenus() {
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
             <Text style={{ color: colors.textPrimary, fontSize: 20, fontWeight: '800' }}>Items ({menuItems.length})</Text>
             <TouchableOpacity
-              style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.primary, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999, zIndex: 10 }}
+              style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.accent, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999, zIndex: 10 }}
               onPress={() => { setEditingItemId(null); setItemFormData({ name: '', price: '', description: '', category_id: categories[0]?.id || '', item_type: 'main' }); setIsItemFormOpen(true); }}
             >
               <View style={{ pointerEvents: 'none', marginRight: 4 }}><Plus size={16} color={colors.background} /></View>
@@ -637,7 +637,7 @@ export default function AdminMenus() {
             <View key={item.id} style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 16, padding: 16, marginBottom: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <View style={{ flex: 1, paddingRight: 12 }}>
                 <Text style={{ color: colors.textPrimary, fontSize: 17, fontWeight: '700', marginBottom: 2 }}>{item.name}</Text>
-                <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 14 }}>
+                <Text style={{ color: colors.accent, fontWeight: '700', fontSize: 14 }}>
                   {item.menu_categories?.name}{' '}
                   <Text style={{ color: colors.textSecondary, fontWeight: '400' }}>• ${item.price ?? 'N/A'}</Text>
                 </Text>
@@ -645,7 +645,7 @@ export default function AdminMenus() {
               </View>
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 <TouchableOpacity onPress={() => openEditItem(item)} style={{ backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, padding: 10, borderRadius: 10, zIndex: 10 }}>
-                  <View style={{ pointerEvents: 'none' }}><Pencil size={17} color={colors.primary} /></View>
+                  <View style={{ pointerEvents: 'none' }}><Pencil size={17} color={colors.accent} /></View>
                 </TouchableOpacity>
                 <TouchableOpacity onPress={() => handleDeleteItem(item.id)} style={{ backgroundColor: '#ef444418', padding: 10, borderRadius: 10, zIndex: 10 }}>
                   <View style={{ pointerEvents: 'none' }}><Trash2 size={17} color="#ef4444" /></View>

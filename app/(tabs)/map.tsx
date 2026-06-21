@@ -1142,14 +1142,20 @@ export default function InteractiveMapScreen() {
                 onPress={fetchCombos}
                 style={{
                   backgroundColor: colors.textPrimary,
-                  paddingVertical: 14,
+                  paddingVertical: 15,
                   alignItems: "center",
                   marginBottom: 16,
                   flexDirection: "row",
                   justifyContent: "center",
                   gap: 8,
-                  borderWidth: 1,
+                  borderWidth: 1.5,
                   borderColor: colors.textPrimary,
+                  borderRadius: 6,
+                  shadowColor: colors.accent,
+                  shadowOffset: { width: 4, height: 4 },
+                  shadowOpacity: 1,
+                  shadowRadius: 0,
+                  elevation: 5,
                 }}
               >
                 <Sparkles size={14} color={colors.background} />
@@ -1218,10 +1224,12 @@ export default function InteractiveMapScreen() {
                     <View
                       key={`${combo.combo_name}-${index}`}
                       style={{
-                        marginBottom: 12,
-                        borderWidth: 1,
+                        marginBottom: 14,
+                        borderWidth: 1.5,
                         borderColor: colors.textPrimary,
-                        shadowColor: colors.textPrimary,
+                        borderRadius: 6,
+                        backgroundColor: colors.surface,
+                        shadowColor: colors.hardShadow,
                         shadowOffset: { width: 4, height: 4 },
                         shadowOpacity: 1,
                         shadowRadius: 0,
@@ -1277,9 +1285,9 @@ export default function InteractiveMapScreen() {
                           <Text
                             style={{
                               fontFamily: mono,
-                              fontSize: 14,
+                              fontSize: 15,
                               fontWeight: "900",
-                              color: colors.textPrimary,
+                              color: colors.accent,
                             }}
                           >
                             ${combo.combo_total.toFixed(2)}

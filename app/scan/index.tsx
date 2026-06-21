@@ -6,7 +6,6 @@ import {
   Pressable,
   Alert,
   ActivityIndicator,
-  Platform,
 } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import {
@@ -17,12 +16,9 @@ import {
   Send,
 } from "lucide-react-native";
 import { supabase } from "@/lib/supabase";
-
-const mono = Platform.select({
-  ios: "Menlo",
-  android: "monospace",
-  default: "monospace",
-});
+import { useTheme } from "@/context/ThemeContext";
+import { OffsetShadowCard, ScanlineOverlay } from "@/components/ui";
+import { mono, TRACK, DEPTH } from "@/lib/design";
 
 interface ScannedItem {
   name: string;
@@ -42,11 +38,9 @@ const FALLBACK: { restaurant: string; items: ScannedItem[] } = {
 };
 
 export default function ScanResultsScreen() {
+  const { colors } = useTheme();
   const router = useRouter();
-  const params = useLocalSearchParams<{
-    restaurant?: string;
-    items?: string;
-  }>();
+  const params = useLocalSearchParams<{ restaurant?: string; items?: string }>();
   const [submitting, setSubmitting] = useState(false);
 
   const restaurantName = params.restaurant ?? FALLBACK.restaurant;
@@ -72,14 +66,10 @@ export default function ScanResultsScreen() {
         source: "menu_scan",
         menu_data: { items },
       });
-
       if (error) throw error;
-
-      Alert.alert(
-        "Submitted!",
-        "Menu data sent for review. Thanks for contributing!",
-        [{ text: "OK", onPress: () => router.push("/") }],
-      );
+      Alert.alert("Submitted!", "Menu data sent for review. Thanks for contributing!", [
+        { text: "OK", onPress: () => router.push("/") },
+      ]);
     } catch (err: any) {
       Alert.alert("Error", err?.message ?? "Submission failed. Try again.");
     } finally {
@@ -87,131 +77,48 @@ export default function ScanResultsScreen() {
     }
   };
 
+  const label = (t: string) => (
+    <Text style={{ fontFamily: mono, fontSize: 9, color: colors.accent, letterSpacing: TRACK.wide, textTransform: "uppercase", marginBottom: 12 }}>
+      {t}
+    </Text>
+  );
+
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: "#000" }}
-      contentContainerStyle={{ paddingBottom: 100 }}
-    >
+    <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ paddingBottom: 100 }}>
       {/* Header */}
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 12,
-          paddingHorizontal: 16,
-          paddingTop: 56,
-          paddingBottom: 16,
-          borderBottomWidth: 1,
-          borderBottomColor: "#222",
-        }}
-      >
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingTop: 56, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: colors.border }}>
         <Pressable
           onPress={() => router.back()}
-          style={{
-            borderWidth: 1,
-            borderColor: "#333",
-            width: 36,
-            height: 36,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
+          style={{ borderWidth: 1.5, borderColor: colors.textPrimary, borderRadius: 4, width: 38, height: 38, alignItems: "center", justifyContent: "center" }}
         >
-          <ArrowLeft size={16} color="#FFF" />
+          <ArrowLeft size={16} color={colors.textPrimary} />
         </Pressable>
         <View>
-          <Text
-            style={{
-              fontFamily: mono,
-              fontSize: 8,
-              color: "#555",
-              letterSpacing: 3,
-              textTransform: "uppercase",
-              marginBottom: 2,
-            }}
-          >
+          <Text style={{ fontFamily: mono, fontSize: 9, color: colors.accent, letterSpacing: TRACK.wide, textTransform: "uppercase", marginBottom: 3 }}>
             // scan
           </Text>
-          <Text
-            style={{
-              fontFamily: mono,
-              fontSize: 18,
-              fontWeight: "900",
-              color: "#FFF",
-              textTransform: "uppercase",
-              letterSpacing: 2,
-            }}
-          >
+          <Text style={{ fontFamily: mono, fontSize: 18, fontWeight: "900", color: colors.textPrimary, textTransform: "uppercase", letterSpacing: TRACK.tight }}>
             SCAN RESULTS
           </Text>
         </View>
       </View>
 
-      <View style={{ paddingHorizontal: 16, paddingTop: 20, gap: 16 }}>
+      <View style={{ paddingHorizontal: 16, paddingTop: 20, gap: 18 }}>
         {/* Summary Card */}
-        <View style={{ borderWidth: 1, borderColor: "#333", padding: 16 }}>
-          <Text
-            style={{
-              fontFamily: mono,
-              fontSize: 8,
-              color: "#555",
-              letterSpacing: 3,
-              textTransform: "uppercase",
-              marginBottom: 12,
-            }}
-          >
-            [01] RESTAURANT
-          </Text>
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 8,
-              marginBottom: 12,
-            }}
-          >
-            <Utensils size={14} color="#FFF" />
-            <Text
-              style={{
-                fontFamily: mono,
-                fontSize: 12,
-                fontWeight: "900",
-                color: "#FFF",
-                textTransform: "uppercase",
-                letterSpacing: 1,
-                flex: 1,
-              }}
-              numberOfLines={1}
-            >
+        <OffsetShadowCard depth={DEPTH.sm} fill={colors.surface} contentStyle={{ padding: 16, overflow: "hidden" }}>
+          <ScanlineOverlay opacity={0.04} />
+          {label("[01] Restaurant")}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 14 }}>
+            <Utensils size={14} color={colors.accent} />
+            <Text style={{ fontFamily: mono, fontSize: 12, fontWeight: "900", color: colors.textPrimary, textTransform: "uppercase", letterSpacing: 1, flex: 1 }} numberOfLines={1}>
               {restaurantName}
             </Text>
           </View>
-          <View
-            style={{
-              flexDirection: "row",
-              justifyContent: "space-between",
-              alignItems: "center",
-              marginBottom: 12,
-            }}
-          >
-            <Text
-              style={{
-                fontFamily: mono,
-                fontSize: 9,
-                color: "#555",
-                letterSpacing: 2,
-                textTransform: "uppercase",
-              }}
-            >
-              TOTAL DETECTED
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+            <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textSecondary, letterSpacing: 2, textTransform: "uppercase" }}>
+              Total Detected
             </Text>
-            <Text
-              style={{
-                fontFamily: mono,
-                fontSize: 26,
-                fontWeight: "900",
-                color: "#FFF",
-              }}
-            >
+            <Text style={{ fontFamily: mono, fontSize: 26, fontWeight: "900", color: colors.accent }}>
               ${totalDetected.toFixed(2)}
             </Text>
           </View>
@@ -221,64 +128,31 @@ export default function ScanResultsScreen() {
               alignItems: "center",
               gap: 8,
               padding: 10,
+              borderRadius: 4,
               borderWidth: 1,
-              borderColor: "#333",
-              backgroundColor: budgetFit ? "#0a0a0a" : "#111",
+              borderColor: budgetFit ? "#22c55e" : "#e0894a",
+              backgroundColor: budgetFit ? "#22c55e18" : "#e0894a18",
             }}
           >
-            {budgetFit ? (
-              <>
-                <Check size={14} color="#FFF" />
-                <Text
-                  style={{
-                    fontFamily: mono,
-                    fontSize: 9,
-                    color: "#FFF",
-                    letterSpacing: 2,
-                  }}
-                >
-                  FITS YOUR $25 BUDGET
-                </Text>
-              </>
-            ) : (
-              <>
-                <AlertTriangle size={14} color="#FFF" />
-                <Text
-                  style={{
-                    fontFamily: mono,
-                    fontSize: 9,
-                    color: "#FFF",
-                    letterSpacing: 2,
-                  }}
-                >
-                  OVER BUDGET
-                </Text>
-              </>
-            )}
+            {budgetFit ? <Check size={14} color="#22c55e" /> : <AlertTriangle size={14} color="#e0894a" />}
+            <Text style={{ fontFamily: mono, fontSize: 9, color: budgetFit ? "#22c55e" : "#e0894a", letterSpacing: 2, fontWeight: "700" }}>
+              {budgetFit ? "FITS YOUR $25 BUDGET" : "OVER BUDGET"}
+            </Text>
           </View>
-        </View>
+        </OffsetShadowCard>
 
         {/* Items List */}
         <View>
-          <Text
-            style={{
-              fontFamily: mono,
-              fontSize: 8,
-              color: "#555",
-              letterSpacing: 3,
-              textTransform: "uppercase",
-              marginBottom: 12,
-            }}
-          >
-            [02] MENU ITEMS FOUND ({items.length})
-          </Text>
-          <View style={{ gap: 6 }}>
+          {label(`[02] Menu Items Found (${items.length})`)}
+          <View style={{ gap: 8 }}>
             {items.map((item, idx) => (
               <View
                 key={`scan-item-${idx}`}
                 style={{
-                  borderWidth: 1,
-                  borderColor: "#222",
+                  borderWidth: 1.5,
+                  borderColor: colors.textPrimary,
+                  borderRadius: 6,
+                  backgroundColor: colors.surface,
                   padding: 12,
                   flexDirection: "row",
                   justifyContent: "space-between",
@@ -286,38 +160,14 @@ export default function ScanResultsScreen() {
                 }}
               >
                 <View style={{ flex: 1, marginRight: 12 }}>
-                  <Text
-                    style={{
-                      fontFamily: mono,
-                      fontSize: 11,
-                      fontWeight: "700",
-                      color: "#FFF",
-                      textTransform: "uppercase",
-                      letterSpacing: 1,
-                    }}
-                  >
+                  <Text style={{ fontFamily: mono, fontSize: 11, fontWeight: "700", color: colors.textPrimary, textTransform: "uppercase", letterSpacing: 1 }}>
                     {item.name}
                   </Text>
-                  <Text
-                    style={{
-                      fontFamily: mono,
-                      fontSize: 9,
-                      color: "#555",
-                      letterSpacing: 1,
-                      marginTop: 2,
-                    }}
-                  >
+                  <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textSecondary, letterSpacing: 1, marginTop: 3 }}>
                     {item.category.toUpperCase()}
                   </Text>
                 </View>
-                <Text
-                  style={{
-                    fontFamily: mono,
-                    fontSize: 13,
-                    fontWeight: "900",
-                    color: "#FFF",
-                  }}
-                >
+                <Text style={{ fontFamily: mono, fontSize: 13, fontWeight: "900", color: colors.accent }}>
                   ${(item.price ?? 0).toFixed(2)}
                 </Text>
               </View>
@@ -326,65 +176,26 @@ export default function ScanResultsScreen() {
         </View>
 
         {/* Actions */}
-        <View style={{ gap: 10, marginTop: 8 }}>
-          <Pressable
-            onPress={handleSubmit}
-            disabled={submitting}
-            style={{
-              backgroundColor: "#FFF",
-              padding: 18,
-              alignItems: "center",
-              flexDirection: "row",
-              justifyContent: "center",
-              gap: 10,
-              opacity: submitting ? 0.5 : 1,
-              shadowColor: "#FFF",
-              shadowOffset: { width: 4, height: 4 },
-              shadowOpacity: 1,
-              shadowRadius: 0,
-            }}
+        <View style={{ gap: 12, marginTop: 8 }}>
+          <OffsetShadowCard
+            depth={DEPTH.md}
+            fill={colors.textPrimary}
+            shadowColor={colors.accent}
+            onPress={submitting ? () => {} : handleSubmit}
+            contentStyle={{ paddingVertical: 16, alignItems: "center", flexDirection: "row", justifyContent: "center", gap: 10, opacity: submitting ? 0.6 : 1 }}
           >
-            {submitting ? (
-              <ActivityIndicator size="small" color="#000" />
-            ) : (
-              <>
-                <Send size={16} color="#000" />
-                <Text
-                  style={{
-                    fontFamily: mono,
-                    fontSize: 11,
-                    fontWeight: "900",
-                    color: "#000",
-                    textTransform: "uppercase",
-                    letterSpacing: 3,
-                  }}
-                >
-                  SUBMIT MENU DATA
-                </Text>
-              </>
-            )}
-          </Pressable>
+            {submitting ? <ActivityIndicator size="small" color={colors.background} /> : <Send size={16} color={colors.background} />}
+            <Text style={{ fontFamily: mono, fontSize: 12, fontWeight: "900", color: colors.background, textTransform: "uppercase", letterSpacing: TRACK.label }}>
+              Submit Menu Data
+            </Text>
+          </OffsetShadowCard>
 
           <Pressable
             onPress={() => router.push("/")}
-            style={{
-              borderWidth: 1,
-              borderColor: "#333",
-              padding: 18,
-              alignItems: "center",
-            }}
+            style={{ borderWidth: 1.5, borderColor: colors.textPrimary, borderRadius: 6, padding: 16, alignItems: "center" }}
           >
-            <Text
-              style={{
-                fontFamily: mono,
-                fontSize: 11,
-                fontWeight: "700",
-                color: "#FFF",
-                textTransform: "uppercase",
-                letterSpacing: 3,
-              }}
-            >
-              BACK TO DISCOVER
+            <Text style={{ fontFamily: mono, fontSize: 12, fontWeight: "700", color: colors.textPrimary, textTransform: "uppercase", letterSpacing: TRACK.label }}>
+              Back To Discover
             </Text>
           </Pressable>
         </View>

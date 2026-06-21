@@ -56,6 +56,8 @@ import {
   setCalendarSyncEnabled,
 } from "@/lib/user-settings";
 import { useSubscription } from "@/context/SubscriptionContext";
+import { ExtrudedText } from "@/components/ui";
+import { DEPTH } from "@/lib/design";
 
 // Enable LayoutAnimation for Android to make accordions smooth natively
 if (
@@ -96,15 +98,16 @@ function Accordion({
     <View
       style={{
         marginBottom: 16,
-        backgroundColor: colors.background,
+        backgroundColor: colors.surface,
         overflow: "hidden",
-        borderWidth: 1,
+        borderWidth: 1.5,
         borderColor: colors.textPrimary,
-        shadowColor: colors.textPrimary,
-        shadowOffset: { width: 4, height: 4 },
+        borderRadius: 8,
+        shadowColor: colors.hardShadow,
+        shadowOffset: { width: DEPTH.sm, height: DEPTH.sm },
         shadowOpacity: 1,
         shadowRadius: 0,
-        elevation: 3,
+        elevation: 4,
       }}
     >
       <Pressable
@@ -117,7 +120,7 @@ function Accordion({
         }}
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-          {Icon && <Icon size={18} color={colors.textPrimary} />}
+          {Icon && <Icon size={18} color={colors.accent} />}
           <Text
             style={{
               fontFamily: mono,
@@ -135,10 +138,10 @@ function Accordion({
           style={{
             width: 28,
             height: 28,
-            backgroundColor: expanded ? colors.textPrimary : "transparent",
+            borderRadius: 4,
+            backgroundColor: expanded ? colors.accent : "transparent",
             alignItems: "center",
             justifyContent: "center",
-            borderLeftWidth: expanded ? 0 : 0,
           }}
         >
           {expanded ? (
@@ -492,25 +495,16 @@ export default function SettingsScreen() {
             style={{
               fontFamily: mono,
               fontSize: 10,
-              color: colors.textSecondary,
+              color: colors.accent,
               letterSpacing: 3,
-              marginBottom: 4,
+              marginBottom: 6,
             }}
           >
             // config
           </Text>
-          <Text
-            style={{
-              fontFamily: mono,
-              fontSize: 24,
-              fontWeight: "900",
-              color: colors.textPrimary,
-              textTransform: "uppercase",
-              letterSpacing: 2,
-            }}
-          >
-            SETTINGS_
-          </Text>
+          <ExtrudedText color={colors.textPrimary} shadowColor={colors.accent} fontSize={26} depth={3} step={1.5}>
+            SETTINGS
+          </ExtrudedText>
         </View>
       </View>
 

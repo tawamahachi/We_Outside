@@ -13,8 +13,14 @@ import {
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import Slider from "@react-native-community/slider";
 import * as ImagePicker from "expo-image-picker";
+import Animated, {
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+} from "react-native-reanimated";
 import {
   ArrowLeft,
   Car,
@@ -60,12 +66,15 @@ import {
 import { buildShareUrl, openShareSheet } from "@/lib/plans";
 import { PaywallModal } from "@/components/PaywallModal";
 import type { FeatureKey } from "@/lib/subscription-tiers";
+import { ExtrudedText, ScanlineOverlay } from "@/components/ui";
+import { DEPTH } from "@/lib/design";
 
 const mono = Platform.select({
   ios: "Menlo",
   android: "monospace",
   default: "monospace",
 });
+const HERO_H = 320;
 const ITEMS_PER_PAGE = 20;
 
 function showNotice(title: string, message: string) {
@@ -127,6 +136,17 @@ export default function RestaurantDetailScreen() {
   const [paywallVisible, setPaywallVisible] = useState(false);
   const [paywallFeature, setPaywallFeature] =
     useState<FeatureKey>("unlimited_favourites");
+
+  const scrollY = useSharedValue(0);
+  const scrollHandler = useAnimatedScrollHandler((e) => {
+    scrollY.value = e.contentOffset.y;
+  });
+  const heroParallax = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: scrollY.value * 0.4 },
+      { scale: scrollY.value < 0 ? 1 - scrollY.value / 380 : 1 },
+    ],
+  }));
 
   useEffect(() => {
     let mounted = true;
@@ -332,7 +352,12 @@ export default function RestaurantDetailScreen() {
           justifyContent: "center",
         }}
       >
-        <ActivityIndicator size="large" color={colors.textPrimary} />
+        <View style={{ marginBottom: 22 }}>
+          <ExtrudedText color={colors.textPrimary} shadowColor={colors.accent} fontSize={24} depth={3} step={1.5}>
+            WE OUTSIDE
+          </ExtrudedText>
+        </View>
+        <ActivityIndicator size="large" color={colors.accent} />
         <Text
           style={{
             fontFamily: mono,
@@ -431,11 +456,13 @@ export default function RestaurantDetailScreen() {
   return (
     <>
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <ScrollView
+      <Animated.ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={{ paddingBottom: contentPaddingBottom }}
+        onScroll={scrollHandler}
+        scrollEventThrottle={16}
       >
-        <View style={{ height: 300, position: "relative" }}>
+        <Animated.View style={[{ height: HERO_H, position: "relative", overflow: "hidden" }, heroParallax]}>
           <ScrollView
             horizontal
             pagingEnabled
@@ -452,22 +479,21 @@ export default function RestaurantDetailScreen() {
                 <Image
                   key={`${imageUrl}-${index}`}
                   source={{ uri: imageUrl }}
-                  style={{ width, height: 300 }}
+                  style={{ width, height: HERO_H }}
                   contentFit="cover"
                 />
               ),
             )}
           </ScrollView>
 
-          <View
-            style={{
-              position: "absolute",
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              backgroundColor: "rgba(0,0,0,0.34)",
-            }}
+          <ScanlineOverlay opacity={0.06} />
+
+          {/* Cinematic scrim: darken top (for controls) + bottom (for tags) */}
+          <LinearGradient
+            pointerEvents="none"
+            colors={["rgba(0,0,0,0.55)", "rgba(0,0,0,0.05)", "rgba(0,0,0,0.1)", colors.background] as [string, string, ...string[]]}
+            locations={[0, 0.28, 0.7, 1]}
+            style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
           />
 
           <View
@@ -606,17 +632,17 @@ export default function RestaurantDetailScreen() {
               )}
             </View>
           </View>
-        </View>
+        </Animated.View>
 
         <View style={{ width: "100%", maxWidth: 640, alignSelf: "center", paddingHorizontal: 16, paddingTop: 20 }}>
           <Text
             style={{
               fontFamily: mono,
-              fontSize: 22,
+              fontSize: 25,
               fontWeight: "900",
               color: colors.textPrimary,
               textTransform: "uppercase",
-              letterSpacing: -0.5,
+              letterSpacing: -1,
             }}
           >
             {restaurant.name}
@@ -1740,18 +1766,20 @@ export default function RestaurantDetailScreen() {
               onPress={fetchCombos}
               disabled={comboState === "loading"}
               style={{
-                borderWidth: 1,
+                borderWidth: 1.5,
                 borderColor: colors.textPrimary,
+                borderRadius: 6,
                 backgroundColor: colors.textPrimary,
                 paddingVertical: 16,
                 alignItems: "center",
                 flexDirection: "row",
                 justifyContent: "center",
                 gap: 8,
-                shadowColor: colors.textPrimary,
-                shadowOffset: { width: 4, height: 4 },
+                shadowColor: colors.accent,
+                shadowOffset: { width: DEPTH.md, height: DEPTH.md },
                 shadowOpacity: 1,
                 shadowRadius: 0,
+                elevation: 6,
                 opacity: comboState === "loading" ? 0.6 : 1,
               }}
             >
@@ -1801,13 +1829,16 @@ export default function RestaurantDetailScreen() {
                   <View
                     key={`${combo.combo_name}-${index}`}
                     style={{
-                      borderWidth: 1,
-                      borderColor: colors.border,
-                      marginTop: 12,
-                      shadowColor: colors.textPrimary,
-                      shadowOffset: { width: 4, height: 4 },
+                      borderWidth: 1.5,
+                      borderColor: colors.textPrimary,
+                      borderRadius: 6,
+                      backgroundColor: colors.surface,
+                      marginTop: 14,
+                      shadowColor: colors.hardShadow,
+                      shadowOffset: { width: DEPTH.sm, height: DEPTH.sm },
                       shadowOpacity: 1,
                       shadowRadius: 0,
+                      elevation: 5,
                     }}
                   >
                     <View
@@ -1862,9 +1893,9 @@ export default function RestaurantDetailScreen() {
                         <Text
                           style={{
                             fontFamily: mono,
-                            fontSize: 14,
+                            fontSize: 15,
                             fontWeight: "900",
-                            color: colors.textPrimary,
+                            color: colors.accent,
                           }}
                         >
                           ${combo.combo_total.toFixed(2)}
@@ -2353,7 +2384,7 @@ export default function RestaurantDetailScreen() {
               ))}
           </View>
         </View>
-      </ScrollView>
+      </Animated.ScrollView>
 
       {primaryPhone || primaryMapsLink ? (
         <View

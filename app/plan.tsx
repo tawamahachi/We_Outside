@@ -19,7 +19,6 @@ import Animated, {
 import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
 import { ConfettiBurst } from "@/components/ConfettiBurst";
-import { FlipCard } from "@/components/FlipCard";
 import { ShimmerSkeleton } from "@/components/ShimmerSkeleton";
 import { trackEvent } from "@/lib/analytics";
 import { copyText } from "@/lib/clipboard";
@@ -39,6 +38,8 @@ import {
 import { openPlanCalendarDraft } from "@/lib/calendar";
 import { successHaptic, tapHaptic } from "@/lib/haptics";
 import { getCalendarSyncEnabled } from "@/lib/user-settings";
+import { ExtrudedText, RouteTimeline } from "@/components/ui";
+import { DEPTH } from "@/lib/design";
 
 const mono = Platform.select({
   ios: "Menlo",
@@ -116,6 +117,7 @@ export default function PlanScreen() {
   const people = Number(params.people) || 2;
   const stops = Number(params.stops) || 4;
   const cuisine = (params.cuisine as string) || "";
+  const activity = (params.activity as string) || "";
 
   const [screenState, setScreenState] = useState<
     "generating" | "picking" | "viewing" | "error"
@@ -177,6 +179,7 @@ export default function PlanScreen() {
         people,
         stops,
         cuisine,
+        activity,
       );
       setPlans(nextPlans);
       setConfettiKey(Date.now());
@@ -325,6 +328,11 @@ export default function PlanScreen() {
         }}
       >
         <Animated.View entering={FadeIn.duration(1000)}>
+          <View style={{ alignItems: "center", marginBottom: 18 }}>
+            <ExtrudedText color={colors.textPrimary} shadowColor={colors.accent} fontSize={30} depth={4} step={2}>
+              WE OUTSIDE
+            </ExtrudedText>
+          </View>
           <Text
             style={{
               fontFamily: mono,
@@ -645,14 +653,15 @@ export default function PlanScreen() {
             >
               <View
                 style={{
-                  borderWidth: 1,
+                  borderWidth: 1.5,
                   borderColor: colors.textPrimary,
-                  backgroundColor: colors.background,
-                  shadowColor: colors.textPrimary,
-                  shadowOffset: { width: 4, height: 4 },
+                  borderRadius: 6,
+                  backgroundColor: colors.surface,
+                  shadowColor: colors.hardShadow,
+                  shadowOffset: { width: DEPTH.md, height: DEPTH.md },
                   shadowOpacity: 1,
                   shadowRadius: 0,
-                  elevation: 4,
+                  elevation: 6,
                 }}
               >
                 <View
@@ -674,9 +683,10 @@ export default function PlanScreen() {
                   >
                     <View
                       style={{
-                        width: 32,
-                        height: 32,
-                        backgroundColor: colors.textPrimary,
+                        width: 34,
+                        height: 34,
+                        borderRadius: 4,
+                        backgroundColor: colors.accent,
                         alignItems: "center",
                         justifyContent: "center",
                       }}
@@ -763,40 +773,6 @@ export default function PlanScreen() {
                     </View>
                   ))}
                 </View>
-
-                <View
-                  style={{
-                    flexDirection: "row",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    paddingHorizontal: 16,
-                    paddingVertical: 12,
-                    borderTopWidth: 1,
-                    borderTopColor: colors.border,
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontFamily: mono,
-                      fontSize: 10,
-                      color: colors.textSecondary,
-                      textTransform: "uppercase",
-                      letterSpacing: 2,
-                    }}
-                  >
-                    TOTAL
-                  </Text>
-                  <Text
-                    style={{
-                      fontFamily: mono,
-                      fontSize: 20,
-                      fontWeight: "900",
-                      color: colors.textPrimary,
-                    }}
-                  >
-                    ${plan.total_estimated_spend}
-                  </Text>
-                </View>
               </View>
             </AnimatedPressable>
           ))}
@@ -812,33 +788,24 @@ export default function PlanScreen() {
       <ConfettiBurst runKey={confettiKey} />
       <ScrollView contentContainerStyle={{ paddingBottom: 180 }}>
         <View
-          style={{ paddingTop: 48, paddingBottom: 12, alignItems: "center" }}
+          style={{ paddingTop: 52, paddingBottom: 12, alignItems: "center" }}
         >
-          <Text
-            style={{
-              fontFamily: mono,
-              fontSize: 22,
-              fontWeight: "900",
-              color: colors.textPrimary,
-              letterSpacing: -1,
-              textTransform: "uppercase",
-            }}
-          >
+          <ExtrudedText color={colors.textPrimary} shadowColor={colors.accent} fontSize={26} depth={3} step={1.5}>
             WE OUTSIDE
-          </Text>
+          </ExtrudedText>
           <View
             style={{
-              height: 1,
+              height: 2,
               width: "100%",
               backgroundColor: colors.textPrimary,
-              marginVertical: 12,
+              marginVertical: 14,
             }}
           />
           <Text
             style={{
               fontFamily: mono,
               fontSize: 10,
-              color: colors.textSecondary,
+              color: colors.accent,
               letterSpacing: 4,
             }}
           >
@@ -943,306 +910,14 @@ export default function PlanScreen() {
           ) : null}
         </View>
 
-        <View style={{ paddingHorizontal: 16, gap: 32 }}>
-          {selectedPlan.itinerary.map((item, index) => (
-            <View
-              key={`${item.location}-${index}`}
-              style={{
-                flexDirection: "row",
-                gap: 16,
-                alignItems: "flex-start",
-              }}
-            >
-              <View
-                style={{
-                  width: 40,
-                  height: 40,
-                  backgroundColor: colors.textPrimary,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  borderWidth: 2,
-                  borderColor: colors.textPrimary,
-                }}
-              >
-                <Text
-                  style={{
-                    fontFamily: mono,
-                    fontSize: 14,
-                    fontWeight: "900",
-                    color: colors.background,
-                  }}
-                >
-                  {index + 1}
-                </Text>
-              </View>
-
-              <View
-                style={{
-                  flex: 1,
-                  borderWidth: 1,
-                  borderColor: colors.textPrimary,
-                  backgroundColor: colors.background,
-                  shadowColor: colors.textPrimary,
-                  shadowOffset: { width: 4, height: 4 },
-                  shadowOpacity: 1,
-                  shadowRadius: 0,
-                  elevation: 4,
-                  padding: 16,
-                }}
-              >
-                <Text
-                  style={{
-                    fontFamily: mono,
-                    fontSize: 14,
-                    fontWeight: "900",
-                    color: colors.textPrimary,
-                    textTransform: "uppercase",
-                    marginBottom: 6,
-                  }}
-                >
-                  {item.location}
-                </Text>
-                <View
-                  style={{
-                    flexDirection: "row",
-                    justifyContent: "space-between",
-                    marginBottom: 8,
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontFamily: mono,
-                      fontSize: 11,
-                      color: colors.textSecondary,
-                    }}
-                  >
-                    TIME: {item.time}
-                  </Text>
-                  <Text
-                    style={{
-                      fontFamily: mono,
-                      fontSize: 11,
-                      color: colors.textSecondary,
-                    }}
-                  >
-                    EST: ${item.estimated_cost_usd}
-                  </Text>
-                </View>
-                <Text
-                  style={{
-                    fontFamily: mono,
-                    fontSize: 11,
-                    color: colors.textSecondary,
-                    lineHeight: 18,
-                  }}
-                >
-                  {item.activity}
-                </Text>
-
-                {item.meal_options?.length ? (
-                  <View
-                    style={{
-                      marginTop: 12,
-                      borderTopWidth: 1,
-                      borderTopColor: colors.border,
-                      paddingTop: 10,
-                      gap: 10,
-                    }}
-                  >
-                    {item.meal_options.map((combo, comboIndex) => (
-                      <View
-                        key={`${combo.combo_name}-${comboIndex}`}
-                        style={{
-                          borderWidth: 1,
-                          borderColor: colors.border,
-                          padding: 10,
-                        }}
-                      >
-                        <FlipCard
-                          style={{
-                            borderWidth: 1,
-                            borderColor: colors.textPrimary,
-                            padding: 10,
-                            marginBottom: 10,
-                          }}
-                          front={
-                            <View>
-                              <Text
-                                style={{
-                                  fontFamily: mono,
-                                  fontSize: 10,
-                                  color: colors.textPrimary,
-                                  fontWeight: "700",
-                                  textTransform: "uppercase",
-                                }}
-                              >
-                                {combo.combo_name}
-                              </Text>
-                              <Text
-                                style={{
-                                  fontFamily: mono,
-                                  fontSize: 9,
-                                  color: colors.textSecondary,
-                                  marginTop: 4,
-                                }}
-                              >
-                                Tap to flip and reveal the combo breakdown.
-                              </Text>
-                            </View>
-                          }
-                          back={
-                            <View>
-                              <Text
-                                style={{
-                                  fontFamily: mono,
-                                  fontSize: 9,
-                                  color: colors.textSecondary,
-                                  textTransform: "uppercase",
-                                  marginBottom: 6,
-                                  letterSpacing: 1,
-                                }}
-                              >
-                                Combo reveal
-                              </Text>
-                              {combo.items
-                                .slice(0, 3)
-                                .map((menuItem, menuIndex) => (
-                                  <Text
-                                    key={`${menuItem.dish}-${menuIndex}-preview`}
-                                    style={{
-                                      fontFamily: mono,
-                                      fontSize: 10,
-                                      color: menuItem.is_extra
-                                        ? "#f87171"
-                                        : colors.textSecondary,
-                                      marginBottom: 4,
-                                    }}
-                                    numberOfLines={1}
-                                  >
-                                    {menuItem.is_extra ? "+ " : "· "}
-                                    {menuItem.dish}
-                                  </Text>
-                                ))}
-                            </View>
-                          }
-                        />
-
-                        <View
-                          style={{
-                            flexDirection: "row",
-                            justifyContent: "space-between",
-                            gap: 10,
-                            marginBottom: 8,
-                          }}
-                        >
-                          <View style={{ flex: 1 }}>
-                            <Text
-                              style={{
-                                fontFamily: mono,
-                                fontSize: 10,
-                                color: colors.textPrimary,
-                                fontWeight: "700",
-                                textTransform: "uppercase",
-                              }}
-                            >
-                              {combo.combo_name}
-                            </Text>
-                            <Text
-                              style={{
-                                fontFamily: mono,
-                                fontSize: 9,
-                                color: colors.textSecondary,
-                                marginTop: 2,
-                              }}
-                            >
-                              ${combo.combo_total.toFixed(2)} total · $
-                              {(
-                                combo.combo_total / Math.max(people, 1)
-                              ).toFixed(2)}{" "}
-                              / person
-                            </Text>
-                          </View>
-                          <View style={{ alignItems: "flex-end", gap: 6 }}>
-                            <Text
-                              style={{
-                                fontFamily: mono,
-                                fontSize: 10,
-                                color: colors.textPrimary,
-                                fontWeight: "700",
-                              }}
-                            >
-                              ${combo.combo_total}
-                            </Text>
-                            <Pressable
-                              onPress={() =>
-                                handleCopySplit(item.location, combo)
-                              }
-                              style={{
-                                borderWidth: 1,
-                                borderColor: colors.textPrimary,
-                                paddingHorizontal: 8,
-                                paddingVertical: 4,
-                              }}
-                            >
-                              <Text
-                                style={{
-                                  fontFamily: mono,
-                                  fontSize: 8,
-                                  color: colors.textPrimary,
-                                  letterSpacing: 1,
-                                }}
-                              >
-                                COPY SPLIT
-                              </Text>
-                            </Pressable>
-                          </View>
-                        </View>
-
-                        {combo.items.map((menuItem, menuIndex) => (
-                          <View
-                            key={`${menuItem.dish}-${menuIndex}`}
-                            style={{
-                              flexDirection: "row",
-                              justifyContent: "space-between",
-                              paddingVertical: 2,
-                              alignItems: "center",
-                            }}
-                          >
-                            <Text
-                              style={{
-                                fontFamily: mono,
-                                fontSize: 10,
-                                color: menuItem.is_extra
-                                  ? "#f87171"
-                                  : colors.textSecondary,
-                                flex: 1,
-                              }}
-                              numberOfLines={1}
-                            >
-                              {menuItem.is_extra ? "+ " : "· "}
-                              {menuItem.dish}
-                            </Text>
-                            <Text
-                              style={{
-                                fontFamily: mono,
-                                fontSize: 10,
-                                color: menuItem.is_extra
-                                  ? "#f87171"
-                                  : colors.textSecondary,
-                              }}
-                            >
-                              {menuItem.is_extra ? "+" : ""}${menuItem.price}
-                            </Text>
-                          </View>
-                        ))}
-                      </View>
-                    ))}
-                  </View>
-                ) : null}
-              </View>
-            </View>
-          ))}
+        <View style={{ paddingHorizontal: 16 }}>
+          <RouteTimeline
+            stops={selectedPlan.itinerary}
+            people={people}
+            onCopySplit={handleCopySplit}
+          />
         </View>
+
 
         <View style={{ alignItems: "center", marginTop: 40 }}>
           <Text
@@ -1259,8 +934,8 @@ export default function PlanScreen() {
           </Text>
           <View
             style={{
-              borderTopWidth: 1,
-              borderBottomWidth: 1,
+              borderTopWidth: 2,
+              borderBottomWidth: 2,
               borderColor: colors.textPrimary,
               paddingVertical: 8,
               paddingHorizontal: 32,
@@ -1271,7 +946,7 @@ export default function PlanScreen() {
                 fontFamily: mono,
                 fontSize: 48,
                 fontWeight: "900",
-                color: colors.textPrimary,
+                color: colors.accent,
               }}
             >
               ${selectedPlan.total_estimated_spend}
