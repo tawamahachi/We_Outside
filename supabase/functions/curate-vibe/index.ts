@@ -287,10 +287,14 @@ For each stop generate exactly 3 meal_options. Each option must be distinct.`;
     } else if (action === "composeItineraries") {
       // The venues, stop order and budgets are ALREADY decided by the app's
       // deterministic selector. The model only writes meal combos + copy.
-      const { plans, people, budget } = body;
+      const { plans, people, budget, previousDishes } = body;
       if (!Array.isArray(plans) || plans.length === 0) {
         throw new Error("Missing required parameter: plans.");
       }
+
+      const previousDishList: string[] = Array.isArray(previousDishes)
+        ? (previousDishes as unknown[]).map(String).filter(Boolean)
+        : [];
 
       const planBlocks = (plans as any[])
         .map((p: any, pi: number) => {
@@ -315,10 +319,10 @@ ${planBlocks}
 
 RULES (never break these):
 1. Keep every venue, its order, and the stop count EXACTLY as given. Output the same number of options and the same number of stops per option.
-2. For each FOOD stop, create exactly 3 distinct meal_options using ONLY that stop's listed menu items (use the exact dish names and prices shown). Each combo = one main, optionally a starter/side and a drink. NEVER drink-only or side-only combos. NEVER invent items or prices.
+2. For each FOOD stop, create exactly 3 distinct meal_options using ONLY that stop's listed menu items (use the exact dish names and prices shown). Each combo = one main, optionally a starter/side and a drink. NEVER drink-only or side-only combos. NEVER invent items or prices. No dish may appear in more than one of the 3 meal_options for a stop — every set must use entirely different items (a different main AND different sides/drinks). Only repeat a dish if the stop's menu is too small to fill 3 fully-unique sets.
 3. Keep each combo at or under that stop's per-person budget when possible. If even the cheapest sensible combo exceeds the budget, set "is_extra": true on the specific item(s) that push it over.
 4. For each ACTIVITY stop, write a short "activity" line and return "meal_options": [].
-5. Write a punchy plan_title, a one-line tagline, and one practical pro_tip per option. Overall budget guide: $${budget || 0} per person.
+5. Write a punchy plan_title, a one-line tagline, and one practical pro_tip per option. Overall budget guide: $${budget || 0} per person.${previousDishList.length ? `\n6. FRESH VARIETY REQUIRED: The user already saw these dishes — do NOT reuse them. Choose entirely different items from each stop's menu to give fresh options: ${previousDishList.join(", ")}.` : ""}
 
 Respond ONLY with valid JSON exactly matching this structure:
 {
@@ -339,13 +343,32 @@ Respond ONLY with valid JSON exactly matching this structure:
   ]
 }`;
     } else if (action === "generateRestaurantCombos") {
-      const { budget, people, resolvedName, menuContext, preselectedItems } =
-        body;
+      const {
+        budget,
+        people,
+        resolvedName,
+        menuContext,
+        preselectedItems,
+        previousCombos,
+      } = body;
       if (!budget || !people || !resolvedName || !menuContext) {
         throw new Error(
           "Missing required parameters: budget, people, resolvedName, or menuContext.",
         );
       }
+
+      // Dishes already shown in earlier "get combos" rounds — the model must avoid
+      // these so each round brings fresh choices instead of recycling the same items.
+      const usedDishes: string[] = Array.isArray(previousCombos)
+        ? Array.from(
+            new Set(
+              (previousCombos as Array<{ items?: Array<{ dish?: unknown }> }>)
+                .flatMap((c) => c?.items ?? [])
+                .map((it) => String(it?.dish ?? "").trim())
+                .filter(Boolean),
+            ),
+          )
+        : [];
 
       systemPrompt = `You are an expert food curator for Harare, Zimbabwe.
 Create 3 distinct meal combo options for ${people} people at "${resolvedName}" with a budget of $${budget}.
@@ -354,6 +377,8 @@ Menu:
 ${menuContext}
 
 ${preselectedItems && preselectedItems.length > 0 ? `If possible, include these items the guest wants: ${preselectedItems.join(", ")}` : ""}
+
+${usedDishes.length > 0 ? `ALREADY SUGGESTED in earlier rounds — do NOT reuse any of these dishes; choose different menu items so the guest gets fresh options: ${usedDishes.join(", ")}` : ""}
 
 ━━━ CRITICAL RULES (never break these) ━━━
 
@@ -371,8 +396,10 @@ ${preselectedItems && preselectedItems.length > 0 ? `If possible, include these 
 4. BUDGET: Each combo total must not exceed $${budget}. Show a range — one affordable,
    one mid-range, one closer to the budget limit.
 
-5. VARIETY: The 3 combos must be meaningfully different (different dishes, not just
-   adding an extra side to the same base order).
+5. VARIETY: The 3 combos must be meaningfully different. No single dish may appear in
+   more than one of the 3 combos — each combo must use entirely different items (a
+   different main AND different sides/drinks), not just an extra side on the same base
+   order. Only repeat a dish if the menu is too small to fill 3 fully-unique combos.
 
 Respond ONLY with valid JSON exactly matching this structure:
 {

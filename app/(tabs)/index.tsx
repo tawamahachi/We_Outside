@@ -187,10 +187,11 @@ export default function HomeScreen() {
       const weekSeed = getWeeklySeed();
       const pregenBudget = budgetAmount;
       const pregenPeople = peopleCount;
+      const pregenMeal = selectedMealType;
 
       for (const r of suggestions) {
         if (!isActive) break;
-        const cacheKey = `combos_${weekSeed}_${r.id}_${pregenBudget}_${pregenPeople}`;
+        const cacheKey = `combos_${weekSeed}_${r.id}_${pregenBudget}_${pregenPeople}_${pregenMeal}`;
         try {
           const cached = await AsyncStorage.getItem(cacheKey);
           if (cached) {
@@ -202,6 +203,9 @@ export default function HomeScreen() {
             r.name,
             pregenBudget,
             pregenPeople,
+            [],
+            [],
+            pregenMeal,
           );
           if (isActive) {
             setPregeneratedCombos((prev) => ({ ...prev, [r.id]: generated }));
@@ -220,7 +224,7 @@ export default function HomeScreen() {
     return () => {
       isActive = false;
     };
-  }, [suggestions, budgetAmount, peopleCount]);
+  }, [suggestions, budgetAmount, peopleCount, selectedMealType]);
 
   const handleRestaurantPress = async (restaurant: RestaurantListItem) => {
     blurActiveElementWeb();
@@ -243,9 +247,9 @@ export default function HomeScreen() {
 
     try {
       const weekSeed = getWeeklySeed();
-      const pregenBudget = 25;
-      const pregenPeople = 1;
-      const cacheKey = `combos_${weekSeed}_${restaurant.id}_${pregenBudget}_${pregenPeople}`;
+      const pregenBudget = budgetAmount;
+      const pregenPeople = peopleCount;
+      const cacheKey = `combos_${weekSeed}_${restaurant.id}_${pregenBudget}_${pregenPeople}_${selectedMealType}`;
 
       const cached = await AsyncStorage.getItem(cacheKey);
       if (cached) {
@@ -260,6 +264,9 @@ export default function HomeScreen() {
         restaurant.name,
         pregenBudget,
         pregenPeople,
+        [],
+        [],
+        selectedMealType,
       );
       setCombos(generatedCombos);
       setPregeneratedCombos((prev) => ({ ...prev, [restaurant.id]: generatedCombos }));
@@ -985,7 +992,7 @@ export default function HomeScreen() {
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
               <View style={{ flex: 1 }}>
                 <Text style={{ fontFamily: mono, fontSize: 10, color: colors.accent, textTransform: "uppercase", marginBottom: 4, letterSpacing: 1 }}>
-                  AI SUGGESTIONS // $25 (1 PERSON)
+                  AI {selectedMealType.toUpperCase()} SUGGESTIONS // ${budgetAmount} · {peopleCount === 1 ? "1 PERSON" : `${peopleCount} PEOPLE`}
                 </Text>
                 <Text style={{ fontFamily: mono, fontSize: 22, fontWeight: "900", color: colors.textPrimary, textTransform: "uppercase" }} numberOfLines={1}>
                   {selectedRestaurant?.name}

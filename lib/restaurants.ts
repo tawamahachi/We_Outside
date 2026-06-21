@@ -947,12 +947,12 @@ export async function getPlanStops(
 
     const allItems = await getMenuItemsForPlan(restaurant.id);
     const sets: MealSet[] = [];
-    const usedMains = new Set<string>();
+    const usedItems = new Set<string>();
 
     for (let s = 0; s < 3; s++) {
-      const combo = buildMealCombo(allItems, stopBudget, usedMains);
+      const combo = buildMealCombo(allItems, stopBudget, usedItems);
       if (!combo) break;
-      if (combo[0]) usedMains.add(combo[0].name);
+      for (const it of combo) usedItems.add(it.name); // track every dish, not just the main
       sets.push({
         label: SET_LABELS[s],
         items: combo,
@@ -1010,6 +1010,8 @@ export interface ItineraryCriteria {
   activities?: string[];
   people?: number;
   stops?: number;
+  /** Venue names (lowercased) already shown to the user — excluded from this round. */
+  excludedVenueNames?: string[];
 }
 
 const ACTIVITY_EMOJI: Record<string, string> = {
@@ -1064,17 +1066,26 @@ export function toMealOption(
   };
 }
 
-/** Build up to 3 distinct combos for a stop; each uses a different main. */
+/**
+ * Build up to 3 combos for a stop. Every dish is unique across the sets when the
+ * menu is large enough; on a small menu it falls back to combos that at least use
+ * a main course not yet used at this stop, so the sets never become identical.
+ */
 export function buildStopCombos(
   items: PlanMenuItem[],
   stopBudget: number,
-  usedMains: Set<string>,
+  usedItems: Set<string>,
 ): MealOption[] {
   const out: MealOption[] = [];
+  const usedMains = new Set<string>(); // within-stop floor for the small-menu fallback
   for (let s = 0; s < 3; s++) {
-    const combo = buildMealCombo(items, stopBudget, usedMains);
+    // Prefer a combo that repeats no dish at all; if the menu is too small for
+    // that, accept one that at least uses a main we haven't used here yet.
+    let combo = buildMealCombo(items, stopBudget, usedItems);
+    if (!combo) combo = buildMealCombo(items, stopBudget, usedMains);
     if (!combo) break;
     if (combo[0]) usedMains.add(combo[0].name);
+    for (const it of combo) usedItems.add(it.name); // track EVERY dish, not just the main
     out.push(toMealOption(combo, stopBudget, SET_LABELS[s]));
   }
   return out;
@@ -1130,10 +1141,19 @@ export function assignItineraryVenues(
   pool: RestaurantListItem[],
   criteria: ItineraryCriteria,
 ): RawItineraryPlan[] {
-  const { budget, vibe = "", cuisines = [], activities = [], stops = 3 } = criteria;
+  const { budget, vibe = "", cuisines = [], activities = [], stops = 3, excludedVenueNames = [] } = criteria;
 
-  const foodPool = pool.filter((r) => r.menuItemCount > 0);
-  if (foodPool.length === 0) return [];
+  const allFoodVenues = pool.filter((r) => r.menuItemCount > 0);
+  if (allFoodVenues.length === 0) return [];
+
+  // Exclude venues seen in prior generations; fall back to the full pool if
+  // too few fresh venues remain to fill all 3 variant route slots.
+  const excluded = new Set(excludedVenueNames.map((n) => n.trim().toLowerCase()));
+  const minNeeded = Math.max(1, Math.min(stops, STOP_DEFS.length)) * 3;
+  const freshVenues = excluded.size > 0
+    ? allFoodVenues.filter((r) => !excluded.has(r.name.trim().toLowerCase()))
+    : allFoodVenues;
+  const foodPool = freshVenues.length >= minNeeded ? freshVenues : allFoodVenues;
 
   const wantActivity = activities.length > 0;
   const activityPool = wantActivity
@@ -1209,12 +1229,12 @@ export async function selectItineraryVenues(
   const rawByVariant = assignItineraryVenues(pool, criteria);
   if (rawByVariant.length === 0) return [];
 
-  // ── Batch-fetch menus, then build combos with cross-variant different-main tracking ──
+  // ── Batch-fetch menus, then build combos with cross-variant different-dish tracking ──
   const foodIds = Array.from(
     new Set(rawByVariant.flatMap((v) => v.stops.filter((s) => !s.isActivity).map((s) => s.restaurant.id))),
   );
   const menus = await getMenuItemsForRestaurants(foodIds);
-  const usedMainsByVenue = new Map<string, Set<string>>();
+  const usedItemsByVenue = new Map<string, Set<string>>();
 
   return rawByVariant.map(({ variant, stops: rawStops }) => ({
     variant,
@@ -1222,12 +1242,12 @@ export async function selectItineraryVenues(
     tagline: VARIANT_COPY[variant].tagline,
     stops: rawStops.map((s): ItineraryStopPlan => {
       const items = s.isActivity ? [] : menus.get(s.restaurant.id) ?? [];
-      const usedMains = usedMainsByVenue.get(s.restaurant.id) ?? new Set<string>();
-      usedMainsByVenue.set(s.restaurant.id, usedMains);
+      const usedItems = usedItemsByVenue.get(s.restaurant.id) ?? new Set<string>();
+      usedItemsByVenue.set(s.restaurant.id, usedItems);
       return {
         ...s,
         menuItems: items,
-        fallbackMealOptions: s.isActivity ? [] : buildStopCombos(items, s.stopBudget, usedMains),
+        fallbackMealOptions: s.isActivity ? [] : buildStopCombos(items, s.stopBudget, usedItems),
       };
     }),
   }));

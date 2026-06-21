@@ -989,12 +989,12 @@ export default function InteractiveMapScreen() {
             left: 0,
             right: 0,
             zIndex: 30,
-            maxHeight: "78%",
+            height: "78%",
             borderTopWidth: 1,
             borderTopColor: colors.textPrimary,
           }}
         >
-          <View style={{ backgroundColor: colors.background }}>
+          <View style={{ backgroundColor: colors.background, flex: 1 }}>
             <View
               style={{ alignItems: "center", paddingTop: 10, paddingBottom: 6 }}
             >
@@ -1008,8 +1008,9 @@ export default function InteractiveMapScreen() {
             </View>
 
             <ScrollView
-              style={{ paddingHorizontal: 16 }}
+              style={{ flex: 1, paddingHorizontal: 16 }}
               contentContainerStyle={{ paddingBottom: 100 }}
+              showsVerticalScrollIndicator={false}
             >
               <View
                 style={{
@@ -1020,17 +1021,25 @@ export default function InteractiveMapScreen() {
                 }}
               >
                 <View style={{ flex: 1 }}>
-                  <Text
-                    style={{
-                      fontFamily: mono,
-                      fontSize: 18,
-                      fontWeight: "900",
-                      color: colors.textPrimary,
-                      textTransform: "uppercase",
-                    }}
+                  <Pressable
+                    onPress={() =>
+                      router.push(`/restaurant/${selectedRestaurant.slug}`)
+                    }
+                    hitSlop={8}
                   >
-                    {selectedRestaurant.name}
-                  </Text>
+                    <Text
+                      style={{
+                        fontFamily: mono,
+                        fontSize: 18,
+                        fontWeight: "900",
+                        color: colors.textPrimary,
+                        textTransform: "uppercase",
+                        textDecorationLine: "underline",
+                      }}
+                    >
+                      {selectedRestaurant.name}
+                    </Text>
+                  </Pressable>
                   <Text
                     style={{
                       fontFamily: mono,

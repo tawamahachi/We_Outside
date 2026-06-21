@@ -4,8 +4,9 @@
     {
       "name": "weboutside",
       "runtimeExecutable": "npx",
-      "runtimeArgs": ["-y", "serve", "-s", "dist", "-l", "8077"],
-      "port": 8077
+      "runtimeArgs": ["expo", "start", "--web"],
+      "port": 8081,
+      "autoPort": false
     }
   ]
 }

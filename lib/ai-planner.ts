@@ -290,6 +290,7 @@ function buildOfflinePlans(
 // `import { AIPlan } from "@/lib/ai-planner"` call-sites keep working.
 
 export type { MealItem, MealOption, ItineraryItem, AIPlan, AIPlansResponse };
+export type { ItineraryPlanSkeleton };
 
 // ─── Supabase-based menu & venue context ─────────────────────────────────────
 
@@ -468,6 +469,74 @@ ${menuText}`;
 
 // ─── AI Planner ──────────────────────────────────────────────────────────────
 
+async function _selectAndCompose(
+  budget: number,
+  vibe: string,
+  location: string,
+  transport: string,
+  people: number,
+  stops: number,
+  cuisine: string | undefined,
+  activity: string | undefined,
+  excludedVenueNames: string[] | undefined,
+): Promise<{ plans: AIPlan[]; skeletons: ItineraryPlanSkeleton[] }> {
+  const cuisines = parseTagCsv(cuisine);
+  const activities = parseTagCsv(activity);
+
+  let skeletons: ItineraryPlanSkeleton[] = [];
+  try {
+    const selectionTimeout = new Promise<ItineraryPlanSkeleton[]>((resolve) =>
+      setTimeout(() => resolve([]), 12000),
+    );
+    skeletons = await Promise.race([
+      selectItineraryVenues({ budget, vibe, cuisines, activities, people, stops, excludedVenueNames }),
+      selectionTimeout,
+    ]);
+  } catch (err) {
+    warnPlannerOnce("selection-failed", "[ai-planner] venue selection failed", err);
+  }
+
+  if (!skeletons.length) {
+    return { plans: buildOfflinePlans(budget, people, stops, vibe, location), skeletons: [] };
+  }
+
+  const deterministicPlans = skeletons.map((s) => skeletonToPlan(s));
+
+  let enhanced: AIPlan[] | null = null;
+  try {
+    const { data, error } = await supabase.functions.invoke("curate-vibe", {
+      body: {
+        action: "composeItineraries",
+        people,
+        budget,
+        vibe,
+        cuisine: cuisine ?? "",
+        activity: activity ?? "",
+        location: location ?? "",
+        transport: transport ?? "",
+        plans: skeletons.map(toEdgeSkeleton),
+      },
+    });
+    const options = (data?.data as AIPlansResponse | undefined)?.options;
+    if (!error && Array.isArray(options) && options.length) {
+      enhanced = mergeAiIntoSkeletons(skeletons, options as AiComposeOption[]);
+    }
+  } catch (err) {
+    warnPlannerOnce(
+      "compose-failed",
+      "[ai-planner] AI compose unavailable, using deterministic plans",
+      err,
+    );
+  }
+
+  const finalPlans = enhanced ?? deterministicPlans;
+  const sanitised = sanitiseAIPlans(finalPlans);
+  return {
+    plans: sanitised.length ? sanitised : deterministicPlans,
+    skeletons,
+  };
+}
+
 export async function generateAIPlans(
   budget: number,
   vibe: string,
@@ -477,6 +546,7 @@ export async function generateAIPlans(
   stops: number = 2,
   cuisine?: string,
   activity?: string,
+  excludedVenueNames?: string[],
 ): Promise<AIPlan[]> {
   // ── Quota check ──────────────────────────────────────────────────────────
   let quotaSource = "free_quota";
@@ -514,57 +584,9 @@ export async function generateAIPlans(
     );
   }
 
-  // ── Deterministic venue selection (code picks venues; AI only writes meals + copy) ──
-  const cuisines = parseTagCsv(cuisine);
-  const activities = parseTagCsv(activity);
-
-  let skeletons: ItineraryPlanSkeleton[] = [];
-  try {
-    const selectionTimeout = new Promise<ItineraryPlanSkeleton[]>((resolve) =>
-      setTimeout(() => resolve([]), 12000),
-    );
-    skeletons = await Promise.race([
-      selectItineraryVenues({ budget, vibe, cuisines, activities, people, stops }),
-      selectionTimeout,
-    ]);
-  } catch (err) {
-    warnPlannerOnce("selection-failed", "[ai-planner] venue selection failed", err);
-  }
-
-  if (!skeletons.length) {
-    // No venue data at all — last-resort generic plans.
-    return buildOfflinePlans(budget, people, stops, vibe, location);
-  }
-
-  // Deterministic plans always work; the AI step below only enhances them.
-  const deterministicPlans = skeletons.map((s) => skeletonToPlan(s));
-
-  let enhanced: AIPlan[] | null = null;
-  try {
-    const { data, error } = await supabase.functions.invoke("curate-vibe", {
-      body: {
-        action: "composeItineraries",
-        people,
-        budget,
-        vibe,
-        cuisine: cuisine ?? "",
-        activity: activity ?? "",
-        location: location ?? "",
-        transport: transport ?? "",
-        plans: skeletons.map(toEdgeSkeleton),
-      },
-    });
-    const options = (data?.data as AIPlansResponse | undefined)?.options;
-    if (!error && Array.isArray(options) && options.length) {
-      enhanced = mergeAiIntoSkeletons(skeletons, options as AiComposeOption[]);
-    }
-  } catch (err) {
-    warnPlannerOnce(
-      "compose-failed",
-      "[ai-planner] AI compose unavailable, using deterministic plans",
-      err,
-    );
-  }
+  const { plans } = await _selectAndCompose(
+    budget, vibe, location, transport, people, stops, cuisine, activity, excludedVenueNames,
+  );
 
   // ── Increment usage after a successful generation ──
   try {
@@ -581,9 +603,129 @@ export async function generateAIPlans(
     // Non-critical — don't fail the plan generation
   }
 
-  const finalPlans = enhanced ?? deterministicPlans;
-  const sanitised = sanitiseAIPlans(finalPlans);
-  return sanitised.length ? sanitised : deterministicPlans;
+  return plans;
+}
+
+export async function generateAIPlansWithSkeletons(
+  budget: number,
+  vibe: string,
+  location: string,
+  transport: string,
+  people: number = 2,
+  stops: number = 2,
+  cuisine?: string,
+  activity?: string,
+  excludedVenueNames?: string[],
+): Promise<{ plans: AIPlan[]; skeletons: ItineraryPlanSkeleton[] }> {
+  let quotaSource = "free_quota";
+  try {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (user) {
+      const { data: quota } = await supabase.rpc("check_ai_plan_quota", {
+        p_user_id: user.id,
+      });
+
+      const q = quota as Record<string, unknown> | null;
+      if (q && !q.allowed) {
+        throw new Error(
+          "You've used all your AI plans this month. Upgrade to Vibe Pass for unlimited planning, or grab a credit pack.",
+        );
+      }
+      if (q?.source) quotaSource = String(q.source);
+    }
+  } catch (err) {
+    if (
+      String((err as { message?: string })?.message ?? "").includes(
+        "AI plans this month",
+      )
+    ) {
+      throw err;
+    }
+    warnPlannerOnce(
+      "quota-check-failed",
+      "[ai-planner] quota check unavailable, proceeding",
+      err,
+    );
+  }
+
+  const result = await _selectAndCompose(
+    budget, vibe, location, transport, people, stops, cuisine, activity, excludedVenueNames,
+  );
+
+  try {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (user) {
+      await supabase.rpc("increment_ai_plan_usage", {
+        p_user_id: user.id,
+        p_source: quotaSource === "subscription" ? "subscription" : quotaSource,
+      });
+    }
+  } catch {
+    // Non-critical
+  }
+
+  return result;
+}
+
+export async function reshufflePlanMeals(
+  skeleton: ItineraryPlanSkeleton,
+  params: {
+    people: number;
+    budget: number;
+    vibe: string;
+    cuisine: string;
+    activity: string;
+    location: string;
+    transport: string;
+    previousPlan?: AIPlan;
+  },
+): Promise<AIPlan> {
+  const previousDishes = params.previousPlan
+    ? Array.from(
+        new Set(
+          params.previousPlan.itinerary.flatMap((stop) =>
+            (stop.meal_options ?? []).flatMap((combo) =>
+              (combo.items ?? []).map((it) => it.dish.trim()).filter(Boolean),
+            ),
+          ),
+        ),
+      )
+    : [];
+
+  const base = skeletonToPlan(skeleton);
+  try {
+    const { data, error } = await supabase.functions.invoke("curate-vibe", {
+      body: {
+        action: "composeItineraries",
+        people: params.people,
+        budget: params.budget,
+        vibe: params.vibe,
+        cuisine: params.cuisine,
+        activity: params.activity,
+        location: params.location,
+        transport: params.transport,
+        plans: [toEdgeSkeleton(skeleton)],
+        previousDishes,
+      },
+    });
+    const options = (data?.data as AIPlansResponse | undefined)?.options;
+    if (!error && Array.isArray(options) && options.length) {
+      const merged = mergeAiIntoSkeletons([skeleton], options as AiComposeOption[]);
+      if (merged.length) {
+        const sanitised = sanitiseAIPlans(merged);
+        if (sanitised.length) return sanitised[0];
+        return merged[0];
+      }
+    }
+  } catch (err) {
+    warnPlannerOnce("reshuffle-failed", "[ai-planner] reshuffle failed, using deterministic", err);
+  }
+  return base;
 }
 
 // ─── Skeleton → AIPlan conversion + AI merge ─────────────────────────────────
@@ -671,6 +813,66 @@ function toEdgeSkeleton(skeleton: ItineraryPlanSkeleton) {
   };
 }
 
+/** Drinks that can't stand alone as a meal anchor (shared by dedup + sanitiser). */
+const NON_ANCHOR_DISHES = new Set([
+  "water",
+  "coke",
+  "soda",
+  "juice",
+  "still water",
+  "sparkling water",
+]);
+
+/** True when a combo still has at least one real food item (not just a drink). */
+function comboHasAnchor(items: MealItem[]): boolean {
+  return items.some((it) => !NON_ANCHOR_DISHES.has(it.dish.trim().toLowerCase()));
+}
+
+/** Lowercased, trimmed dish names of a combo (for cross-combo de-duplication). */
+function comboDishKeys(combo: MealOption): string[] {
+  return (combo.items ?? [])
+    .map((it) => it.dish.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+/**
+ * Guarantee no dish repeats across a single stop's meal options. Items already
+ * used in an earlier set are dropped; if that strips a set of its food anchor,
+ * the deterministic (already-unique) fallback combo for that slot is used
+ * instead — so the user always sees three genuinely different sets.
+ */
+function dedupeStopMealOptions(
+  combos: MealOption[],
+  fallback: MealOption[],
+  budget: number,
+): MealOption[] {
+  const used = new Set<string>();
+  return combos.map((combo, ci) => {
+    const fresh = combo.items.filter(
+      (it) => !used.has(it.dish.trim().toLowerCase()),
+    );
+    let next: MealOption;
+    if (fresh.length === combo.items.length) {
+      next = combo; // nothing repeated — keep as-is
+    } else if (comboHasAnchor(fresh)) {
+      const items = applyBudgetFlags(
+        fresh.map((it) => ({ dish: it.dish, price: it.price })),
+        budget,
+      );
+      next = {
+        combo_name: combo.combo_name,
+        items,
+        combo_total: items.reduce((s, it) => s + it.price, 0),
+      };
+    } else {
+      // De-duping gutted the combo — swap in the unique deterministic fallback.
+      next = fallback[ci] ?? combo;
+    }
+    for (const it of next.items) used.add(it.dish.trim().toLowerCase());
+    return next;
+  });
+}
+
 /** Overlay AI combos + copy onto skeletons; venues/order/times stay code-owned. */
 function mergeAiIntoSkeletons(
   skeletons: ItineraryPlanSkeleton[],
@@ -705,7 +907,10 @@ function mergeAiIntoSkeletons(
             combo_total: items.reduce((s, it) => s + it.price, 0),
           };
         });
-      const meal_options = cleaned.length ? cleaned : stop.meal_options;
+      const deduped = cleaned.length
+        ? dedupeStopMealOptions(cleaned, skelStop?.fallbackMealOptions ?? [], budget)
+        : cleaned;
+      const meal_options = deduped.length ? deduped : stop.meal_options;
       const cheapest = meal_options.length
         ? Math.min(...meal_options.map((c) => c.combo_total))
         : stop.estimated_cost_usd;
@@ -714,7 +919,7 @@ function mergeAiIntoSkeletons(
         activity: aiStop.activity?.trim() || stop.activity,
         meal_options,
         estimated_cost_usd: Math.round(cheapest),
-        over_budget: cleaned.length ? cheapest > budget : stop.over_budget,
+        over_budget: deduped.length ? cheapest > budget : stop.over_budget,
       };
     });
 
@@ -773,12 +978,11 @@ function sanitiseAIPlans(plans: AIPlan[]): AIPlan[] {
 
         // Validate the remaining items form a sensible meal
         // (at least one item that isn't purely a side/drink-only)
-        const hasAnchor = foodItems.some((item) => {
-          const name = item.dish.toLowerCase();
-          // Heuristic: anything that isn't just "water", "coke", "soda" alone
-          // is considered a food anchor — the AI prompt does the heavy lifting
-          return !(["water", "coke", "soda", "juice", "still water", "sparkling water"].includes(name));
-        });
+        // Anything that isn't a bare drink counts as a food anchor — the AI
+        // prompt does the heavy lifting (see NON_ANCHOR_DISHES).
+        const hasAnchor = foodItems.some(
+          (item) => !NON_ANCHOR_DISHES.has(item.dish.trim().toLowerCase()),
+        );
 
         if (!hasAnchor && foodItems.length < 2) {
           warnPlannerOnce(
@@ -859,19 +1063,55 @@ async function withRetry<T>(
 
 const COMBO_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 h
 
+/**
+ * Client-side safety net for repeated dishes (the edge prompt is the primary
+ * guard). Drops combos that recycle only already-seen dishes — whether from an
+ * earlier "get combos" round (previousCombos) or an earlier combo this round —
+ * and trims duplicate dishes from partially-overlapping combos when a food anchor
+ * survives. Falls back to the raw list if filtering would leave nothing.
+ */
+function freshenRestaurantCombos(
+  combos: MealOption[],
+  previousCombos: MealOption[],
+): MealOption[] {
+  const seen = new Set<string>(previousCombos.flatMap(comboDishKeys));
+  const out: MealOption[] = [];
+  for (const combo of combos) {
+    const keys = comboDishKeys(combo);
+    // Wholly stale combo (every dish already shown) — skip it.
+    if (keys.length > 0 && keys.every((k) => seen.has(k))) continue;
+    // Trim already-seen dishes, but only if a real meal anchor remains.
+    const fresh = combo.items.filter(
+      (it) => !seen.has(it.dish.trim().toLowerCase()),
+    );
+    const next =
+      fresh.length < combo.items.length && comboHasAnchor(fresh)
+        ? {
+            combo_name: combo.combo_name,
+            items: fresh,
+            combo_total: fresh.reduce((s, it) => s + it.price, 0),
+          }
+        : combo;
+    for (const it of next.items) seen.add(it.dish.trim().toLowerCase());
+    out.push(next);
+  }
+  return out.length ? out : combos;
+}
+
 export async function generateRestaurantCombos(
   restaurantName: string,
   budget: number,
   people: number = 2,
   preselectedItems: string[] = [],
   previousCombos: MealOption[] = [],
+  mealType: string = "",
 ): Promise<MealOption[]> {
   // Try to load a cached result as fallback
   let cachedCombos: MealOption[] | null = null;
   try {
     const { default: AsyncStorage } =
       await import("@react-native-async-storage/async-storage");
-    const cacheKey = `@combos_v1_${restaurantName}_${budget}_${people}`;
+    const cacheKey = `@combos_v1_${restaurantName}_${budget}_${people}_${mealType}`;
     const raw = await AsyncStorage.getItem(cacheKey);
     if (raw) {
       const { ts, data } = JSON.parse(raw);
@@ -892,6 +1132,7 @@ export async function generateRestaurantCombos(
           action: "generateRestaurantCombos",
           budget,
           people,
+          mealType: mealType || "any",
           resolvedName: ctx.name,
           menuContext: ctx.menu,
           preselectedItems,
@@ -904,14 +1145,14 @@ export async function generateRestaurantCombos(
       const parsed = data?.data as { combos: MealOption[] };
       if (!parsed?.combos?.length)
         throw new Error("No combos generated. Try a higher budget.");
-      return parsed.combos;
+      return freshenRestaurantCombos(parsed.combos, previousCombos);
     });
 
     // Persist to cache
     try {
       const { default: AsyncStorage } =
         await import("@react-native-async-storage/async-storage");
-      const cacheKey = `@combos_v1_${restaurantName}_${budget}_${people}`;
+      const cacheKey = `@combos_v1_${restaurantName}_${budget}_${people}_${mealType}`;
       await AsyncStorage.setItem(
         cacheKey,
         JSON.stringify({ ts: Date.now(), data: result }),

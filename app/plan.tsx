@@ -5,6 +5,7 @@ import {
   Pressable,
   ScrollView,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -23,9 +24,11 @@ import { ShimmerSkeleton } from "@/components/ShimmerSkeleton";
 import { trackEvent } from "@/lib/analytics";
 import { copyText } from "@/lib/clipboard";
 import {
-  generateAIPlans,
+  generateAIPlansWithSkeletons,
+  reshufflePlanMeals,
   type AIPlan,
   type MealOption,
+  type ItineraryPlanSkeleton,
 } from "@/lib/ai-planner";
 import {
   buildShareUrl,
@@ -40,6 +43,50 @@ import { successHaptic, tapHaptic } from "@/lib/haptics";
 import { getCalendarSyncEnabled } from "@/lib/user-settings";
 import { ExtrudedText, RouteTimeline } from "@/components/ui";
 import { DEPTH } from "@/lib/design";
+
+const VIBE_QUESTIONS = [
+  {
+    id: "mealWeight",
+    index: "01",
+    label: "HOW ARE YOU EATING TONIGHT?",
+    options: [
+      { value: "heavy", label: "FULL SPREAD", sub: "Proper mains, courses, sides" },
+      { value: "light", label: "LIGHT BITES", sub: "Small plates and snacks" },
+      { value: "drinks", label: "DRINKS HEAVY", sub: "Mostly drinks, minimal food" },
+    ],
+  },
+  {
+    id: "drinkPref",
+    index: "02",
+    label: "WHAT'S FLOWING?",
+    options: [
+      { value: "sober", label: "KEEPING IT CLEAN", sub: "Non-alcoholic all the way" },
+      { value: "mixed", label: "BOTH WELCOME", sub: "Mocktails & cocktails" },
+      { value: "alcoholic", label: "DRINKS FLOWING", sub: "Cocktails, wine, beers" },
+    ],
+  },
+  {
+    id: "diningPace",
+    index: "03",
+    label: "WHAT'S THE ENERGY?",
+    options: [
+      { value: "sitdown", label: "SIT DOWN & SAVOUR", sub: "Full restaurant experience" },
+      { value: "fast", label: "FAST & MOVE", sub: "Quick stops, keep it moving" },
+      { value: "mixed", label: "MIXED STOPS", sub: "Fast and sit-down combined" },
+    ],
+  },
+  {
+    id: "occasion",
+    index: "04",
+    label: "WHO'S THE NIGHT FOR?",
+    options: [
+      { value: "date", label: "DATE NIGHT", sub: "Romantic, intimate setting" },
+      { value: "squad", label: "SQUAD UP", sub: "Group plans, high energy" },
+      { value: "family", label: "FAMILY MODE", sub: "Family-friendly venues" },
+      { value: "solo", label: "SOLO MISSION", sub: "Just me, no limits" },
+    ],
+  },
+] as const;
 
 const mono = Platform.select({
   ios: "Menlo",
@@ -124,15 +171,60 @@ export default function PlanScreen() {
   >("generating");
   const [plans, setPlans] = useState<AIPlan[]>([]);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const [seenVenueNames, setSeenVenueNames] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [creatingPoll, setCreatingPoll] = useState(false);
   const [savedPlan, setSavedPlan] = useState<SavedPlanRecord | null>(null);
+  const [skeletons, setSkeletons] = useState<ItineraryPlanSkeleton[]>([]);
+  const [reshuffling, setReshuffling] = useState(false);
   const [confettiKey, setConfettiKey] = useState(0);
+  const [showQuestionnaire, setShowQuestionnaire] = useState(true);
+  const [qAnswers, setQAnswers] = useState<Record<string, string>>({});
+  const [qCustomText, setQCustomText] = useState("");
+  const [userPrefs, setUserPrefs] = useState("");
 
   useEffect(() => {
-    generate();
+    // Questionnaire handles the generation trigger on first load
   }, []);
+
+  function compilePrefs(answers: Record<string, string>, customText: string): string {
+    const mealMap: Record<string, string> = {
+      heavy: "serve a full heavy meal with proper mains and sides",
+      light: "keep it light with small plates and snacks",
+      drinks: "focus on drinks with minimal food",
+    };
+    const drinkMap: Record<string, string> = {
+      sober: "non-alcoholic drinks only, absolutely no alcohol",
+      mixed: "mix of alcoholic and non-alcoholic drinks",
+      alcoholic: "alcoholic drinks preferred — cocktails, wine, or beers",
+    };
+    const paceMap: Record<string, string> = {
+      sitdown: "sit-down restaurant dining experience, take time at each stop",
+      fast: "fast casual or quick service preferred, keep the night moving",
+      mixed: "mix of fast casual and sit-down dining",
+    };
+    const occasionMap: Record<string, string> = {
+      date: "romantic date night atmosphere",
+      squad: "group squad energy, lively fun setting",
+      family: "family-friendly venues and menus",
+      solo: "solo dining experience",
+    };
+    const parts: string[] = [];
+    if (answers.mealWeight && mealMap[answers.mealWeight]) parts.push(mealMap[answers.mealWeight]);
+    if (answers.drinkPref && drinkMap[answers.drinkPref]) parts.push(drinkMap[answers.drinkPref]);
+    if (answers.diningPace && paceMap[answers.diningPace]) parts.push(paceMap[answers.diningPace]);
+    if (answers.occasion && occasionMap[answers.occasion]) parts.push(occasionMap[answers.occasion]);
+    if (customText.trim()) parts.push(customText.trim());
+    return parts.join("; ");
+  }
+
+  function handleQuestionnaireSubmit(skip = false) {
+    const prefs = skip ? "" : compilePrefs(qAnswers, qCustomText);
+    setUserPrefs(prefs);
+    setShowQuestionnaire(false);
+    generate(prefs);
+  }
 
   const selectedPlan = useMemo(
     () => (selectedIndex == null ? null : (plans[selectedIndex] ?? null)),
@@ -155,7 +247,18 @@ export default function PlanScreen() {
     }).catch(() => {});
   }, [budget, people, screenState, selectedIndex, selectedPlan, stops]);
 
-  async function generate() {
+  async function generate(extraPrefs?: string) {
+    // Collect the venue names shown in the current plans so the next generation
+    // avoids repeating them. Accumulate across all rounds.
+    const currentVenueNames = plans.flatMap((p) =>
+      p.itinerary.map((s) => {
+        const raw = s.location ?? "";
+        return (raw.includes(" · ") ? raw.split(" · ")[0] : raw).trim().toLowerCase();
+      }),
+    ).filter(Boolean);
+    const exclusions = [...seenVenueNames, ...currentVenueNames];
+    if (currentVenueNames.length) setSeenVenueNames(exclusions);
+
     setScreenState("generating");
     setError("");
     setSelectedIndex(null);
@@ -171,17 +274,23 @@ export default function PlanScreen() {
     }).catch(() => {});
 
     try {
-      const nextPlans = await generateAIPlans(
+      const effectivePrefs = extraPrefs !== undefined ? extraPrefs : userPrefs;
+      const effectiveVibe = effectivePrefs
+        ? `${vibe}${vibe ? " | " : ""}${effectivePrefs}`.trim()
+        : vibe;
+      const { plans: nextPlans, skeletons: nextSkeletons } = await generateAIPlansWithSkeletons(
         budget,
-        vibe,
+        effectiveVibe,
         location,
         transport,
         people,
         stops,
         cuisine,
         activity,
+        exclusions.length ? exclusions : undefined,
       );
       setPlans(nextPlans);
+      setSkeletons(nextSkeletons);
       setConfettiKey(Date.now());
       trackEvent("plan_generation_completed", {
         result_count: nextPlans.length,
@@ -205,6 +314,34 @@ export default function PlanScreen() {
         err?.message ?? "Something went wrong while generating the plan.",
       );
       setScreenState("error");
+    }
+  }
+
+  async function reshuffleMeals() {
+    if (selectedIndex == null || !skeletons[selectedIndex]) return;
+    setReshuffling(true);
+    setSavedPlan(null);
+    setError("");
+    try {
+      const updatedPlan = await reshufflePlanMeals(skeletons[selectedIndex], {
+        people,
+        budget,
+        vibe,
+        cuisine,
+        activity,
+        location,
+        transport,
+        previousPlan: selectedPlan ?? undefined,
+      });
+      setPlans((prev) => {
+        const next = [...prev];
+        next[selectedIndex] = updatedPlan;
+        return next;
+      });
+    } catch (err: any) {
+      setError(err?.message ?? "Failed to reshuffle meals.");
+    } finally {
+      setReshuffling(false);
     }
   }
 
@@ -317,6 +454,288 @@ export default function PlanScreen() {
     );
   }
 
+  if (showQuestionnaire) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.background }}>
+        {/* Faint skeleton visible behind the questionnaire for context */}
+        <View
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            opacity: 0.1,
+            paddingHorizontal: 20,
+            paddingTop: 72,
+          }}
+        >
+          <View style={{ alignItems: "center", marginBottom: 18 }}>
+            <ExtrudedText color={colors.textPrimary} shadowColor={colors.accent} fontSize={30} depth={4} step={2}>
+              WE OUTSIDE
+            </ExtrudedText>
+          </View>
+          <View style={{ gap: 14, marginTop: 28 }}>
+            <ShimmerSkeleton height={92} radius={18} />
+            <ShimmerSkeleton height={170} radius={18} />
+            <ShimmerSkeleton height={170} radius={18} />
+          </View>
+        </View>
+
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ paddingBottom: 160 }}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={{ paddingTop: 64, paddingHorizontal: 16 }}>
+            <Text
+              style={{
+                fontFamily: mono,
+                fontSize: 10,
+                color: colors.accent,
+                letterSpacing: 3,
+                marginBottom: 4,
+                textTransform: "uppercase",
+              }}
+            >
+              BEFORE WE BUILD YOUR NIGHT
+            </Text>
+            <Text
+              style={{
+                fontFamily: mono,
+                fontSize: 22,
+                fontWeight: "900",
+                color: colors.textPrimary,
+                textTransform: "uppercase",
+                letterSpacing: 2,
+                marginBottom: 6,
+              }}
+            >
+              LOCK IN YOUR VIBE
+            </Text>
+            <Text
+              style={{
+                fontFamily: mono,
+                fontSize: 11,
+                color: colors.textSecondary,
+                lineHeight: 18,
+              }}
+            >
+              Help the AI understand exactly what you need tonight.
+            </Text>
+            <View
+              style={{
+                height: 1,
+                backgroundColor: colors.textPrimary,
+                marginTop: 16,
+                marginBottom: 28,
+              }}
+            />
+
+            {VIBE_QUESTIONS.map((q) => (
+              <View key={q.id} style={{ marginBottom: 28 }}>
+                <Text
+                  style={{
+                    fontFamily: mono,
+                    fontSize: 10,
+                    color: colors.accent,
+                    letterSpacing: 3,
+                    marginBottom: 4,
+                  }}
+                >
+                  [{q.index}]
+                </Text>
+                <Text
+                  style={{
+                    fontFamily: mono,
+                    fontSize: 13,
+                    fontWeight: "700",
+                    color: colors.textPrimary,
+                    textTransform: "uppercase",
+                    letterSpacing: 1.5,
+                    marginBottom: 10,
+                  }}
+                >
+                  {q.label}
+                </Text>
+                <View style={{ gap: 8 }}>
+                  {q.options.map((opt) => {
+                    const isSelected = qAnswers[q.id] === opt.value;
+                    return (
+                      <Pressable
+                        key={opt.value}
+                        onPress={() =>
+                          setQAnswers((prev) => ({ ...prev, [q.id]: opt.value }))
+                        }
+                        style={{
+                          borderWidth: 1.5,
+                          borderColor: isSelected ? colors.textPrimary : colors.border,
+                          backgroundColor: isSelected ? colors.textPrimary : "transparent",
+                          padding: 14,
+                          flexDirection: "row",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                        }}
+                      >
+                        <View style={{ flex: 1 }}>
+                          <Text
+                            style={{
+                              fontFamily: mono,
+                              fontSize: 12,
+                              fontWeight: "700",
+                              color: isSelected ? colors.background : colors.textPrimary,
+                              textTransform: "uppercase",
+                              letterSpacing: 1.5,
+                            }}
+                          >
+                            {opt.label}
+                          </Text>
+                          <Text
+                            style={{
+                              fontFamily: mono,
+                              fontSize: 10,
+                              color: isSelected ? colors.background + "BB" : colors.textSecondary,
+                              marginTop: 2,
+                            }}
+                          >
+                            {opt.sub}
+                          </Text>
+                        </View>
+                        {isSelected && (
+                          <Text
+                            style={{
+                              fontFamily: mono,
+                              fontSize: 14,
+                              color: colors.background,
+                              fontWeight: "900",
+                              marginLeft: 12,
+                            }}
+                          >
+                            ✓
+                          </Text>
+                        )}
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            ))}
+
+            {/* Free-text question */}
+            <View style={{ marginBottom: 28 }}>
+              <Text
+                style={{
+                  fontFamily: mono,
+                  fontSize: 10,
+                  color: colors.accent,
+                  letterSpacing: 3,
+                  marginBottom: 4,
+                }}
+              >
+                [05]
+              </Text>
+              <Text
+                style={{
+                  fontFamily: mono,
+                  fontSize: 13,
+                  fontWeight: "700",
+                  color: colors.textPrimary,
+                  textTransform: "uppercase",
+                  letterSpacing: 1.5,
+                  marginBottom: 6,
+                }}
+              >
+                ANYTHING ELSE WE SHOULD KNOW?
+              </Text>
+              <Text
+                style={{
+                  fontFamily: mono,
+                  fontSize: 10,
+                  color: colors.textSecondary,
+                  marginBottom: 10,
+                  lineHeight: 16,
+                }}
+              >
+                Dietary needs, a special occasion, a craving — the AI listens.
+              </Text>
+              <TextInput
+                value={qCustomText}
+                onChangeText={setQCustomText}
+                placeholder="e.g. vegetarian only, celebrating a birthday, craving something spicy..."
+                placeholderTextColor={colors.textSecondary + "60"}
+                multiline
+                numberOfLines={3}
+                style={{
+                  fontFamily: mono,
+                  fontSize: 12,
+                  color: colors.textPrimary,
+                  borderWidth: 1.5,
+                  borderColor: colors.border,
+                  padding: 14,
+                  minHeight: 80,
+                  textAlignVertical: "top",
+                }}
+              />
+            </View>
+          </View>
+        </ScrollView>
+
+        {/* Sticky footer */}
+        <View
+          style={{
+            position: "absolute",
+            bottom: 0,
+            left: 0,
+            right: 0,
+            padding: 16,
+            backgroundColor: colors.background,
+            borderTopWidth: 1.5,
+            borderTopColor: colors.textPrimary,
+            gap: 10,
+          }}
+        >
+          <Pressable
+            onPress={() => handleQuestionnaireSubmit(false)}
+            style={{
+              backgroundColor: colors.textPrimary,
+              paddingVertical: 18,
+              alignItems: "center",
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: mono,
+                fontSize: 14,
+                fontWeight: "900",
+                color: colors.background,
+                textTransform: "uppercase",
+                letterSpacing: 4,
+              }}
+            >
+              LOCK IN →
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => handleQuestionnaireSubmit(true)}
+            style={{ alignItems: "center", paddingVertical: 6 }}
+          >
+            <Text
+              style={{
+                fontFamily: mono,
+                fontSize: 10,
+                color: colors.textSecondary,
+                letterSpacing: 2,
+                textTransform: "uppercase",
+              }}
+            >
+              [ SKIP — JUST BUILD MY NIGHT ]
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+
   if (screenState === "generating") {
     return (
       <View
@@ -423,7 +842,7 @@ export default function PlanScreen() {
             {error}
           </Text>
           <Pressable
-            onPress={generate}
+            onPress={() => generate()}
             style={{
               borderWidth: 1,
               borderColor: colors.textPrimary,
@@ -513,7 +932,7 @@ export default function PlanScreen() {
               </Text>
             </View>
             <Pressable
-              onPress={generate}
+              onPress={() => generate()}
               style={{
                 borderWidth: 1,
                 borderColor: colors.textPrimary,
@@ -805,11 +1224,11 @@ export default function PlanScreen() {
             style={{
               fontFamily: mono,
               fontSize: 10,
-              color: colors.accent,
+              color: reshuffling ? colors.textSecondary : colors.accent,
               letterSpacing: 4,
             }}
           >
-            PLAN GENERATED SUCCESSFULLY_
+            {reshuffling ? "RESHUFFLING MEALS_" : "PLAN GENERATED SUCCESSFULLY_"}
           </Text>
         </View>
 
@@ -846,11 +1265,13 @@ export default function PlanScreen() {
                 <ArrowLeft size={14} color={colors.textPrimary} />
               </Pressable>
               <Pressable
-                onPress={generate}
+                onPress={reshuffleMeals}
+                disabled={reshuffling}
                 style={{
                   borderWidth: 1,
                   borderColor: colors.textPrimary,
                   padding: 6,
+                  opacity: reshuffling ? 0.5 : 1,
                 }}
               >
                 <RefreshCw size={14} color={colors.textPrimary} />
@@ -911,11 +1332,19 @@ export default function PlanScreen() {
         </View>
 
         <View style={{ paddingHorizontal: 16 }}>
-          <RouteTimeline
-            stops={selectedPlan.itinerary}
-            people={people}
-            onCopySplit={handleCopySplit}
-          />
+          {reshuffling ? (
+            <View style={{ gap: 14 }}>
+              {selectedPlan.itinerary.map((_, i) => (
+                <ShimmerSkeleton key={i} height={200} radius={14} />
+              ))}
+            </View>
+          ) : (
+            <RouteTimeline
+              stops={selectedPlan.itinerary}
+              people={people}
+              onCopySplit={handleCopySplit}
+            />
+          )}
         </View>
 
 
