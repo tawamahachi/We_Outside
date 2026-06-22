@@ -489,7 +489,7 @@ async function _selectAndCompose(
       setTimeout(() => resolve([]), 12000),
     );
     skeletons = await Promise.race([
-      selectItineraryVenues({ budget, vibe, cuisines, activities, people, stops, excludedVenueNames }),
+      selectItineraryVenues({ budget, vibe, cuisines, activities, people, stops, excludedVenueNames, location }),
       selectionTimeout,
     ]);
   } catch (err) {

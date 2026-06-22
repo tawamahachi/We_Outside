@@ -174,20 +174,22 @@ function extractVibe(message: string, fallback: string): string {
   return fallback;
 }
 
-async function buildVenueSnapshot(limit = 14): Promise<string> {
+async function buildVenueSnapshot(limit = 18): Promise<string> {
   const { data } = await supabase
     .from("restaurant_list_view")
-    .select("name, location, category, rating, review_count")
+    .select("name, location, category, rating, review_count, tags")
     .order("review_count", { ascending: false })
     .limit(limit);
 
   if (!data?.length) return "No venue context available.";
 
   return data
-    .map(
-      (venue: any) =>
-        `${venue.name} | ${venue.location} | ${venue.category} | ${venue.rating ?? "N/A"} stars`,
-    )
+    .map((venue: any) => {
+      const tags = Array.isArray(venue.tags) && venue.tags.length
+        ? ` [${(venue.tags as string[]).slice(0, 3).join(", ")}]`
+        : "";
+      return `${venue.name} | ${venue.location} | ${venue.category} | ${venue.rating ?? "N/A"}★${tags}`;
+    })
     .join("\n");
 }
 

@@ -1012,6 +1012,8 @@ export interface ItineraryCriteria {
   stops?: number;
   /** Venue names (lowercased) already shown to the user — excluded from this round. */
   excludedVenueNames?: string[];
+  /** Suburb/area hint (e.g. "Borrowdale") — used to prefer nearby venues. */
+  location?: string;
 }
 
 const ACTIVITY_EMOJI: Record<string, string> = {
@@ -1225,7 +1227,15 @@ export function assignItineraryVenues(
 export async function selectItineraryVenues(
   criteria: ItineraryCriteria,
 ): Promise<ItineraryPlanSkeleton[]> {
-  const pool = await getAllRestaurants({ includeMenuless: true });
+  let pool = await getAllRestaurants({ includeMenuless: true });
+
+  // Prefer venues in the target location when enough local venues exist.
+  if (criteria.location && criteria.location.trim() && criteria.location.toLowerCase() !== "anywhere") {
+    const loc = criteria.location.trim().toLowerCase();
+    const localPool = pool.filter((r) => r.location.toLowerCase().includes(loc));
+    if (localPool.length >= 2) pool = localPool;
+  }
+
   const rawByVariant = assignItineraryVenues(pool, criteria);
   if (rawByVariant.length === 0) return [];
 

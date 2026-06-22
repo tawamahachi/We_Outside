@@ -147,14 +147,17 @@ export default function ConciergeScreen() {
         option.cuisine
       );
 
+      // Show only the best-fit plan — not 3 new unrelated itineraries
+      const topPlan = generated.slice(0, 1);
+
       successHaptic().catch(() => {});
       setMessages((current) => [
         ...current,
         {
           id: `assistant-${Date.now()}`,
           role: "assistant",
-          text: `Here is exactly how you can play the ${option.title} route, complete with spot suggestions and meal combos.`,
-          plans: generated,
+          text: `${option.title} — ${option.people} ${option.people === 1 ? "person" : "people"}, $${option.budget} budget, ${option.stops} ${option.stops === 1 ? "stop" : "stops"} around ${option.location}. Here's how it plays out:`,
+          plans: topPlan,
         },
       ]);
     } catch (error: any) {

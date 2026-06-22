@@ -212,15 +212,16 @@ ${venueContext || "No venue data available."}
      merchandise, tools, equipment, booking fees, entry fees, or any non-edible service.
    - If you see a non-food item in a menu category, IGNORE it entirely.
 
-2. SENSIBLE MEAL COMBOS: Every combo must be a realistic, complete meal a person would
-   actually order at a restaurant. Valid examples:
+2. SENSIBLE MEAL COMBOS: Every combo MUST contain a main dish AND a drink — both are
+   required in every single combo without exception. Add a starter or side if budget allows.
+   Valid examples:
    - Main course + drink ✓
-   - Starter + main ✓
    - Burger + fries + soda ✓
-   - Coffee + pastry/cake ✓
+   - Coffee + pastry/cake + juice ✓
    INVALID examples (never do these):
-   - Only side dishes ✗
    - Only drinks ✗
+   - Only side dishes ✗
+   - Main course with NO drink ✗
    - Random cheap items bundled just to fit a budget ✗
    - A single item that is a condiment or garnish ✗
 
@@ -319,7 +320,7 @@ ${planBlocks}
 
 RULES (never break these):
 1. Keep every venue, its order, and the stop count EXACTLY as given. Output the same number of options and the same number of stops per option.
-2. For each FOOD stop, create exactly 3 distinct meal_options using ONLY that stop's listed menu items (use the exact dish names and prices shown). Each combo = one main, optionally a starter/side and a drink. NEVER drink-only or side-only combos. NEVER invent items or prices. No dish may appear in more than one of the 3 meal_options for a stop — every set must use entirely different items (a different main AND different sides/drinks). Only repeat a dish if the stop's menu is too small to fill 3 fully-unique sets.
+2. For each FOOD stop, create exactly 3 distinct meal_options using ONLY that stop's listed menu items (use the exact dish names and prices shown). Each combo MUST include a main dish AND a drink — both are required in every combo. Add a starter or side if the budget allows. NEVER drink-only or side-only combos. NEVER invent items or prices. No dish may appear in more than one of the 3 meal_options for a stop — every set must use entirely different items (a different main AND different drink). Only repeat a dish if the stop's menu is too small to fill 3 fully-unique sets.
 3. Keep each combo at or under that stop's per-person budget when possible. If even the cheapest sensible combo exceeds the budget, set "is_extra": true on the specific item(s) that push it over.
 4. For each ACTIVITY stop, write a short "activity" line and return "meal_options": [].
 5. Write a punchy plan_title, a one-line tagline, and one practical pro_tip per option. Overall budget guide: $${budget || 0} per person.${previousDishList.length ? `\n6. FRESH VARIETY REQUIRED: The user already saw these dishes — do NOT reuse them. Choose entirely different items from each stop's menu to give fresh options: ${previousDishList.join(", ")}.` : ""}
@@ -386,10 +387,10 @@ ${usedDishes.length > 0 ? `ALREADY SUGGESTED in earlier rounds — do NOT reuse 
    NEVER include non-food items (pottery classes, activities, merchandise, booking fees, etc.).
    If the menu contains non-food categories, ignore those categories completely.
 
-2. SENSIBLE MEALS: Each combo must be a realistic, complete meal. At minimum:
-   - One main course, OR
-   - A food item + a drink (e.g. burger + juice, coffee + cake)
-   NEVER create combos of only drinks, only side dishes, or random cheap items.
+2. SENSIBLE MEALS: Each combo MUST include a main dish AND a drink — both required in
+   every combo without exception. Add a starter or side if the budget allows.
+   Valid: burger + fries + soda ✓ | steak + drink ✓ | coffee + cake + juice ✓
+   NEVER: main with no drink ✗ | only drinks ✗ | only sides ✗
 
 3. STAY ON MENU: Every dish must come from the menu provided. Do not invent items.
 
@@ -498,34 +499,43 @@ Respond ONLY with valid JSON exactly matching this structure:
         throw new Error("Missing required parameter: message.");
       }
 
-      systemPrompt = `You are an expert conversational dining concierge for Harare, Zimbabwe.
-You turn natural-language requests into a short response plus 2-3 structured plan options.
+      const prefs = preferences ?? {};
+      const defaultBudget = prefs.budget ?? 50;
+      const defaultPeople = prefs.people ?? 2;
+      const defaultVibes: string[] = prefs.vibes ?? [];
 
-User request:
-${message}
+      systemPrompt = `You are a sharp dining concierge for Harare, Zimbabwe. Turn the user's natural-language message into a short conversational reply plus 2-3 distinct route options they can tap to get a full meal plan.
 
-Saved preferences:
-${JSON.stringify(preferences ?? {}, null, 2)}
+USER MESSAGE: "${message}"
 
-Current area hint:
-${locationHint || "Unknown"}
+CONTEXT:
+- Time of day: ${timeContext || "evening"}
+- Their current area: ${locationHint || "unknown — use the area they mention in the message, or default to Harare CBD"}
+- Saved preferences: budget $${defaultBudget}/person, ${defaultPeople} people, vibes: [${defaultVibes.join(", ") || "any"}]
+- Real venues in Harare (use these to make summaries specific):
+${venueContext || "No venue data available — make reasonable suggestions."}
 
-Time context:
-${timeContext || "Unknown"}
+EXTRACTION RULES (apply to the user message):
+1. Budget: look for "$X", "X dollars", "X bucks". If not found, use saved budget ($${defaultBudget}).
+2. People: look for "2 of us", "solo", "crew", "duo", "X friends". If not found, use saved count (${defaultPeople}).
+3. Location: extract a Harare suburb (Borrowdale, Avondale, Highlands, Mount Pleasant, Msasa, Westgate, CBD, Eastlea, etc.). If "near X" or "around X" is mentioned, use X. If none, use the current area hint.
+4. Vibe: map adjectives — "quiet/chill/cozy" → COZY, "vibey/lively/music/fun" → LIVELY, "date/romantic" → ROMANTIC, "outdoor/garden" → OUTDOOR, "budget/cheap" → QUICK GRAB, "upscale/fancy" → UPSCALE. Default to ${defaultVibes[0] || "COZY"}.
+5. Cuisine: extract only if clearly stated (spicy, Indian, sushi, etc.). Otherwise leave empty.
 
-Relevant venue context:
-${venueContext || "No venue context available."}
+OPTION RULES:
+- Each option must feel meaningfully different (different suburb, vibe shift, or spend level).
+- "title": 3-5 punchy words (e.g. "Cozy Dinner & Stroll", "Lively Night Out").
+- "summary": 1-2 sentences. Name a real venue from the list above if it fits. Be specific.
+- "budget": per-person USD spend for this option.
+- "vibe": one of COZY, ROMANTIC, LIVELY, OUTDOOR, UPSCALE, QUICK GRAB, HIDDEN GEM — uppercase.
+- "location": a single Harare suburb name, not a full sentence.
+- "cuisine": empty string if not relevant.
+- "stops": 2 for short outings, 3 for a full night.
+- "reason": one sentence explaining why this option matches what the user asked.
+- "reply": 1-2 casual sentences confirming what you understood from their message.
+- "follow_up": 2-3 short follow-on prompts the user might want to ask next.
 
-Rules:
-- Ground the suggestions in Harare and the user context.
-- Keep options realistic for the stated spend and group size.
-- Prefer clear parameters the app can use to generate a route.
-- "vibe" must be short and uppercase-friendly.
-- "location" should be a suburb or area, not a full sentence.
-- "cuisine" can be empty if not important.
-- Return exactly 2 or 3 options.
-
-Respond ONLY with valid JSON exactly matching this structure:
+Respond ONLY with valid JSON matching this exact structure:
 {
   "reply": "String",
   "follow_up": ["String", "String"],
