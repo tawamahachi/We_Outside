@@ -10,6 +10,15 @@
 <meta property="og:title" content="WE OUTSIDE — The city moves fast. We move faster." />
 <meta property="og:description" content="Zimbabwe's nights, planned by AI. Find the spot, build the night, pull up." />
 <meta property="og:type" content="website" />
+<!-- NOTE: on deploy, make og:image an ABSOLUTE url (e.g. https://yoursite.com/og.png) — most scrapers ignore relative paths -->
+<meta property="og:image" content="og.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="WE OUTSIDE — venue discovery + AI date planning, Harare" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="WE OUTSIDE — The city moves fast. We move faster." />
+<meta name="twitter:description" content="Zimbabwe's nights, planned by AI. Find the spot, build the night, pull up." />
+<meta name="twitter:image" content="og.png" />
 
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -141,6 +150,7 @@ body::before{
 .nav__links a::after{content:"";position:absolute;left:0;bottom:-5px;height:1.5px;width:0;background:var(--acc);transition:width .25s var(--ease)}
 .nav__links a:hover{color:var(--fg)}
 .nav__links a:hover::after{width:100%}
+.nav__cta{display:flex;gap:10px;align-items:center}
 
 .btn{
   font-family:inherit;font-size:13px;font-weight:700;letter-spacing:2px;
@@ -160,6 +170,25 @@ body::before{
 }
 .btn--ghost:hover{border-color:var(--acc);color:var(--acc)}
 .btn--sm{padding:9px 16px;font-size:11px}
+.btn .os{font-size:10px;opacity:.7;font-weight:400;letter-spacing:1px}
+
+/* toast (graceful pre-launch fallback for CTAs) */
+.toast{
+  position:fixed;left:50%;bottom:28px;transform:translate(-50%,140%);
+  z-index:10000;background:var(--acc);color:#0a0a0a;
+  font-size:12px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;
+  padding:14px 22px;border:1.5px solid var(--acc);
+  box-shadow:5px 5px 0 0 var(--acc-deep);
+  transition:transform .4s var(--spring);max-width:88vw;text-align:center;
+}
+.toast.show{transform:translate(-50%,0)}
+
+.hero__seelink{
+  display:inline-block;margin-top:18px;font-size:12px;letter-spacing:2px;
+  text-transform:uppercase;color:var(--fg-dim);border-bottom:1px solid var(--line-2);
+  padding-bottom:3px;transition:color .2s,border-color .2s;
+}
+.hero__seelink:hover{color:var(--acc);border-color:var(--acc)}
 
 /* ============================================================
    HERO
@@ -171,8 +200,22 @@ body::before{
   max-width:1320px;margin:0 auto;
   overflow:hidden;
 }
-/* animated ambient gradient + grid backdrop */
-.hero__bg{position:absolute;inset:0;z-index:-2;pointer-events:none}
+/* ---- Higgsfield hero video (full-bleed ambient) ---- */
+.hero__video{
+  position:absolute;inset:0;width:100%;height:100%;
+  object-fit:cover;object-position:center;
+  z-index:-3;pointer-events:none;
+  opacity:.5;filter:saturate(1.1) contrast(1.05);
+}
+/* legibility scrim: dark on the left (copy) + fade into page at edges */
+.hero__scrim{
+  position:absolute;inset:0;z-index:-2;pointer-events:none;
+  background:
+    linear-gradient(90deg, rgba(10,10,10,.94) 0%, rgba(10,10,10,.78) 38%, rgba(10,10,10,.32) 66%, rgba(10,10,10,.7) 100%),
+    linear-gradient(0deg, var(--bg) 1%, rgba(10,10,10,0) 28%, rgba(10,10,10,0) 68%, rgba(10,10,10,.55) 100%);
+}
+/* animated ambient gradient + grid backdrop (fallback behind video) */
+.hero__bg{position:absolute;inset:0;z-index:-4;pointer-events:none}
 .hero__bg::before{
   content:"";position:absolute;inset:-20%;
   background:
@@ -481,6 +524,7 @@ body::before{
   .footer__base{flex-direction:column;align-items:flex-start}
   .hero__cta{flex-direction:column;align-items:stretch}
   .hero__cta .btn{justify-content:center}
+  .nav__cta .btn--ghost{display:none}
 }
 
 /* ============================================================
@@ -512,13 +556,20 @@ body::before{
     <a href="#demo">The plan</a>
     <a href="#pricing">Pricing</a>
   </div>
-  <a class="btn btn--solid btn--sm" href="#">Try it →</a>
+  <div class="nav__cta">
+    <a class="btn btn--ghost btn--sm" href="#" data-cta="try">Try it</a>
+    <a class="btn btn--solid btn--sm" href="#" data-cta="get">Get app</a>
+  </div>
 </nav>
 
 <main id="top">
 
 <!-- ====================== HERO ====================== -->
 <header class="hero">
+  <video class="hero__video" id="heroVideo" autoplay muted loop playsinline preload="auto" poster="media/hero.png" aria-hidden="true">
+    <source src="media/hero.mp4" type="video/mp4" />
+  </video>
+  <div class="hero__scrim"></div>
   <div class="hero__bg"></div>
   <div class="hero__grid" id="heroGrid"></div>
 
@@ -534,9 +585,10 @@ body::before{
       No group-chat chaos. No "so where do you wanna go?" loop. <span class="amber">Ndeipi?</span> We already know.
     </p>
     <div class="hero__cta">
-      <a class="btn btn--solid" href="#" id="magnet">Try the app →</a>
-      <a class="btn btn--ghost" href="#demo">↓ See it work</a>
+      <a class="btn btn--solid" href="#" data-cta="get" id="magnet">Get the app <span class="os" id="osHint">↓</span></a>
+      <a class="btn btn--ghost" href="#" data-cta="try">Try in browser →</a>
     </div>
+    <a class="hero__seelink" href="#demo">↓ See it work first</a>
     <div class="hero__trust">
       <b>FREE TO START</b> · <b>NO CARD</b> · <b>BUILT IN HARARE 🇿🇼</b>
     </div>
@@ -681,7 +733,7 @@ body::before{
           <li class="off">Unlimited AI planning</li>
           <li class="off">Share plans with the crew</li>
         </ul>
-        <a class="btn btn--ghost" href="#">Start free</a>
+        <a class="btn btn--ghost" href="#" data-cta="try">Start free</a>
       </article>
 
       <!-- Vibe Pass (featured) -->
@@ -699,7 +751,7 @@ body::before{
           <li>Taxi-fare estimates</li>
           <li>Share plans · XP &amp; badges</li>
         </ul>
-        <a class="btn btn--solid" href="#">Get the pass</a>
+        <a class="btn btn--solid" href="#" data-cta="try">Get the pass</a>
       </article>
 
       <!-- Spot Partner -->
@@ -715,7 +767,7 @@ body::before{
           <li>Push promos to nearby users</li>
           <li>Occupancy analytics + reports</li>
         </ul>
-        <a class="btn btn--ghost" href="#">List your venue</a>
+        <a class="btn btn--ghost" href="#" data-cta="try">List your venue</a>
       </article>
     </div>
 
@@ -732,7 +784,10 @@ body::before{
     </div>
     <h2 class="final__big reveal" data-d="1">GET<br/>OUTSIDE</h2>
     <p class="reveal" data-d="2">The city's already moving. Your next night out is one tap away — no planning headache required.</p>
-    <div class="reveal" data-d="2"><a class="btn btn--solid" href="#" style="font-size:15px;padding:16px 30px">Try the app →</a></div>
+    <div class="reveal" data-d="2" style="display:flex;gap:14px;justify-content:center;flex-wrap:wrap">
+      <a class="btn btn--solid" href="#" data-cta="get" style="font-size:15px;padding:16px 30px">Get the app ↓</a>
+      <a class="btn btn--ghost" href="#" data-cta="try" style="font-size:15px;padding:16px 30px">Try in browser →</a>
+    </div>
     <p class="final__note reveal" data-d="3">Free to start · Harare-built · 🇿🇼</p>
   </div>
 </section>
@@ -960,6 +1015,74 @@ body::before{
     }
     resize(); seed(); draw();
     window.addEventListener('resize', function(){ resize(); seed(); });
+  }
+
+  /* ---------- App links + platform-aware "Get app" ---------- */
+  // ⚙️  SET THESE WHEN YOU DEPLOY. Leave any as '#' to show a "launching soon" toast
+  //     instead of a dead link.
+  var LINKS = {
+    webApp:  '#',   // "Try it"  → hosted web app   (e.g. https://app.weoutside.co.zw)
+    android: '#',   // "Get app" → Google Play / APK
+    ios:     '#',   // "Get app" → App Store
+    desktop: '#'    // "Get app" on desktop → download page / both stores / QR
+  };
+  function platform(){
+    var ua = navigator.userAgent || '';
+    if(/android/i.test(ua)) return 'android';
+    if(/iphone|ipad|ipod/i.test(ua) || (/Macintosh/.test(ua) && 'ontouchend' in document)) return 'ios';
+    return 'desktop';
+  }
+  function ctaTarget(kind){ return kind === 'try' ? LINKS.webApp : LINKS[platform()]; }
+
+  // Reflect detected platform on the hero "Get app" button
+  var osHint = document.getElementById('osHint');
+  if(osHint){
+    var pf = platform();
+    osHint.textContent = pf === 'android' ? '· ANDROID' : (pf === 'ios' ? '· iOS' : '↓');
+  }
+
+  // Graceful pre-launch toast
+  var toastEl = null, toastTimer = null;
+  function toast(msg){
+    if(!toastEl){ toastEl = document.createElement('div'); toastEl.className = 'toast'; toastEl.setAttribute('role','status'); document.body.appendChild(toastEl); }
+    toastEl.textContent = msg;
+    void toastEl.offsetWidth;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ toastEl.classList.remove('show'); }, 3200);
+  }
+
+  // Wire every CTA (nav, hero, pricing, final)
+  document.querySelectorAll('[data-cta]').forEach(function(el){
+    var kind = el.getAttribute('data-cta');
+    var url = ctaTarget(kind);
+    if(url && url !== '#'){
+      el.setAttribute('href', url);
+      if(kind === 'get'){ el.setAttribute('target','_blank'); el.setAttribute('rel','noopener'); }
+    }
+    el.addEventListener('click', function(e){
+      var u = ctaTarget(kind);
+      if(!u || u === '#'){
+        e.preventDefault();
+        toast(kind === 'get' ? 'Dropping soon on Android & iOS 🇿🇼' : 'Web app launching soon 🇿🇼');
+      }
+    });
+  });
+
+  /* ---------- Hero video: respect reduced-motion, pause off-screen ---------- */
+  var heroVideo = document.getElementById('heroVideo');
+  if(heroVideo){
+    if(reduce){
+      heroVideo.removeAttribute('autoplay');
+      heroVideo.pause();           // poster (media/hero.png) stays visible
+    } else {
+      var tryPlay = function(){ var pr = heroVideo.play(); if(pr && pr.catch) pr.catch(function(){}); };
+      if(heroVideo.readyState >= 2) tryPlay(); else heroVideo.addEventListener('canplay', tryPlay, {once:true});
+      var hvio = new IntersectionObserver(function(es){
+        es.forEach(function(en){ if(en.isIntersecting) tryPlay(); else heroVideo.pause(); });
+      },{threshold:0.05});
+      hvio.observe(heroVideo);
+    }
   }
 
 })();

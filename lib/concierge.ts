@@ -9,6 +9,11 @@ import {
 } from "./restaurants";
 import { supabase } from "./supabase";
 
+export interface ConciergeStopItem {
+  type: "food" | "activity";
+  venue: string;
+}
+
 export interface ConciergeOption {
   title: string;
   summary: string;
@@ -20,10 +25,45 @@ export interface ConciergeOption {
   stops: number;
   transport: string;
   reason: string;
+  /** Specific venue names the AI committed to for this route. */
+  venues?: string[];
+  /** Per-stop breakdown with type (food/activity) and venue name. */
+  stop_breakdown?: ConciergeStopItem[];
+}
+
+/** Conversation phase: the concierge gathers requirements before it plans. */
+export type ConciergePhase = "gathering" | "ready";
+
+/** A single chat turn in the running conversation sent to the model. */
+export interface ConciergeTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+
+/** What the concierge has understood about the user so far (for the UI recap). */
+export interface ConciergeUnderstanding {
+  occasion?: string | null;
+  relationship?: string | null;
+  people?: number | null;
+  budget?: number | null;
+  location?: string | null;
+  timing?: string | null;
+  vibe?: string | null;
+  cuisine?: string | null;
+  dietary?: string | null;
+  /** e.g. "food only", "activity + dinner", "mix" */
+  stop_types?: string | null;
+  notes?: string | null;
 }
 
 export interface ConciergeResponse {
+  /** "gathering" = still asking questions; "ready" = options are attached. */
+  phase: ConciergePhase;
   reply: string;
+  understanding: ConciergeUnderstanding;
+  /** Tappable suggested answers shown while gathering. */
+  quick_replies: string[];
+  /** Refinement prompts shown once options are ready. */
   follow_up: string[];
   options: ConciergeOption[];
   source: "ai" | "fallback";
@@ -174,23 +214,81 @@ function extractVibe(message: string, fallback: string): string {
   return fallback;
 }
 
-async function buildVenueSnapshot(limit = 18): Promise<string> {
-  const { data } = await supabase
+interface VenueSnapshot {
+  context: string;
+  names: Set<string>;
+  suburbs: Set<string>;
+}
+
+/**
+ * The view's `location` column is a messy address (often a Plus Code + the
+ * venue name + ", Harare"), not a clean suburb. Strip the Plus Code prefix and
+ * the trailing city/country so the AI gets the most usable area label we can
+ * salvage. Falls back to "Harare" when nothing useful remains.
+ */
+function cleanArea(raw: unknown): string {
+  if (!raw) return "Harare";
+  let s = String(raw)
+    .replace(/^[A-Z0-9]{4,}\+[A-Z0-9]{2,}\s*/i, "") // leading Plus Code
+    .replace(/,\s*(Harare|Zimbabwe)\s*$/gi, "") // trailing city/country
+    .trim();
+  if (!s) return "Harare";
+  return s;
+}
+
+async function buildVenueSnapshot(limit = 30): Promise<VenueSnapshot> {
+  const { data, error } = await supabase
     .from("restaurant_list_view")
-    .select("name, location, category, rating, review_count, tags")
+    .select(
+      "name, location, category, rating, review_count, cuisines, vibes, activities, cost_per_person, price_level, menu_item_count",
+    )
     .order("review_count", { ascending: false })
     .limit(limit);
 
-  if (!data?.length) return "No venue context available.";
+  if (error) {
+    console.warn("buildVenueSnapshot query failed:", error.message);
+    return { context: "", names: new Set(), suburbs: new Set() };
+  }
+  if (!data?.length) return { context: "", names: new Set(), suburbs: new Set() };
 
-  return data
-    .map((venue: any) => {
-      const tags = Array.isArray(venue.tags) && venue.tags.length
-        ? ` [${(venue.tags as string[]).slice(0, 3).join(", ")}]`
+  const names = new Set<string>();
+  const suburbs = new Set<string>();
+
+  const context = data
+    .map((venue: any, i: number) => {
+      if (venue.name) names.add(String(venue.name));
+      const area = cleanArea(venue.location);
+      if (area && area !== "Harare") suburbs.add(area);
+
+      const cuisines = Array.isArray(venue.cuisines) && venue.cuisines.length
+        ? venue.cuisines.slice(0, 3).join(", ")
         : "";
-      return `${venue.name} | ${venue.location} | ${venue.category} | ${venue.rating ?? "N/A"}★${tags}`;
+      const vibes = Array.isArray(venue.vibes) && venue.vibes.length
+        ? venue.vibes.slice(0, 3).join(", ")
+        : "";
+      const activities = Array.isArray(venue.activities) && venue.activities.length
+        ? venue.activities.slice(0, 3).join(", ")
+        : "";
+      const price = venue.cost_per_person
+        ? `~$${Math.round(Number(venue.cost_per_person))}/person`
+        : venue.price_level || "";
+
+      // One compact, information-dense line per venue.
+      const parts = [
+        `${i + 1}. ${venue.name}`,
+        venue.category,
+        cuisines && `cuisine: ${cuisines}`,
+        vibes && `vibe: ${vibes}`,
+        activities && `activities: ${activities}`,
+        price,
+        area && `area: ${area}`,
+        venue.menu_item_count ? `${venue.menu_item_count} menu items` : "",
+      ].filter(Boolean);
+      return parts.join(" | ");
     })
     .join("\n");
+
+  return { context, names, suburbs };
 }
 
 export async function inferCurrentArea(): Promise<string> {
@@ -227,17 +325,84 @@ export async function inferCurrentArea(): Promise<string> {
   return (nearest && locationBySlug.get(nearest.slug)) ?? "";
 }
 
+/**
+ * Conversational offline fallback (used only when the edge function is
+ * unreachable). It mirrors the two-phase behaviour: keep asking until we have
+ * enough signal, then assemble three routes. Extraction runs over the WHOLE
+ * conversation so details mentioned in earlier turns aren't lost.
+ */
 function fallbackConciergeResponse(
-  message: string,
+  history: ConciergeTurn[],
   prefs: UserPrefs,
   area: string,
+  prior?: ConciergeUnderstanding,
 ): ConciergeResponse {
+  const userText = history
+    .filter((turn) => turn.role === "user")
+    .map((turn) => turn.content)
+    .join("\n");
+
+  // Seed from what we already understood (so an AI hiccup doesn't wipe memory),
+  // then let fresh extraction from the transcript fill any gaps / override.
+  const knownBudget = extractBudget(userText) ?? prior?.budget ?? null;
+  const knownPeople = extractPeople(userText) ?? prior?.people ?? null;
+  const knownLocation =
+    extractLocation(userText) ?? prior?.location ?? (area || null);
+  const mentionsVibe = extractVibe(userText, "") !== "" || !!prior?.vibe;
+  const mentionsCuisine = extractCuisine(userText) !== "" || !!prior?.cuisine;
+
+  // Count how much we actually know. We only plan once we have a couple of
+  // concrete signals — otherwise we keep the conversation going.
+  const signals =
+    (knownBudget != null ? 1 : 0) +
+    (knownLocation ? 1 : 0) +
+    (knownPeople != null ? 1 : 0) +
+    (mentionsVibe || mentionsCuisine ? 1 : 0);
+
+  const userTurns = history.filter((turn) => turn.role === "user").length;
+
+  // ── Phase 1: still gathering — ask for the most important missing slot ──────
+  if (signals < 2 || userTurns < 1) {
+    let reply: string;
+    let quick_replies: string[];
+
+    if (knownBudget == null) {
+      reply =
+        "Love it — let's make this good. Roughly what are we working with budget-wise, per person?";
+      quick_replies = ["Under $20pp", "$20–50pp", "$50–100pp", "Money's no object"];
+    } else if (!knownLocation) {
+      reply = "Nice. Which side of town are you thinking — or are you open to travelling a bit?";
+      quick_replies = ["Borrowdale", "Avondale", "CBD / town", "I'm open"];
+    } else {
+      reply = "Got it. What's the energy you're after?";
+      quick_replies = ["Romantic & quiet", "Lively & social", "Chilled / low-key", "Surprise me"];
+    }
+
+    return {
+      phase: "gathering",
+      reply,
+      understanding: {
+        ...prior,
+        budget: knownBudget,
+        people: knownPeople,
+        location: knownLocation,
+        vibe: mentionsVibe ? extractVibe(userText, "") || prior?.vibe : prior?.vibe,
+        cuisine: mentionsCuisine ? extractCuisine(userText) || prior?.cuisine : prior?.cuisine,
+      },
+      quick_replies,
+      follow_up: [],
+      options: [],
+      source: "fallback",
+    };
+  }
+
+  // ── Phase 2: we know enough — assemble three routes ─────────────────────────
   const timeLabel = getTimeLabel();
-  const baseBudget = extractBudget(message) ?? prefs.budget ?? 50;
-  const people = extractPeople(message) ?? prefs.people ?? 2;
-  const location = (extractLocation(message) ?? area) || "Harare";
-  const vibe = extractVibe(message, chooseVibe(prefs.vibes, timeLabel));
-  const cuisine = extractCuisine(message);
+  const baseBudget = knownBudget ?? prefs.budget ?? 50;
+  const people = knownPeople ?? prefs.people ?? 2;
+  const location = knownLocation || "Harare";
+  const vibe = extractVibe(userText, chooseVibe(prefs.vibes, timeLabel));
+  const cuisine = extractCuisine(userText);
 
   const options: ConciergeOption[] = [
     {
@@ -281,7 +446,17 @@ function fallbackConciergeResponse(
   ];
 
   return {
-    reply: `You’re aiming for ${timeLabel} plans around ${location || "Harare"} with about $${baseBudget} for ${people} ${people === 1 ? "person" : "people"}. I mapped that into three routes with different risk levels.`,
+    phase: "ready",
+    reply: `Okay — ${timeLabel} around ${location || "Harare"}, about $${baseBudget} for ${people} ${people === 1 ? "person" : "people"}. Here are three routes, each with a slightly different feel:`,
+    understanding: {
+      ...prior,
+      budget: baseBudget,
+      people,
+      location,
+      vibe,
+      cuisine: cuisine || prior?.cuisine || null,
+    },
+    quick_replies: [],
     follow_up: [
       "Make it more date-night",
       "Keep it under $20 per person",
@@ -292,63 +467,155 @@ function fallbackConciergeResponse(
   };
 }
 
-function normalizeResponse(raw: any): ConciergeResponse | null {
-  if (
-    !raw ||
-    typeof raw !== "object" ||
-    !Array.isArray(raw.options) ||
-    raw.options.length === 0
-  ) {
-    return null;
+function toNullableString(value: unknown): string | null {
+  if (value == null) return null;
+  const str = String(value).trim();
+  return str.length ? str : null;
+}
+
+function toNullableNumber(value: unknown): number | null {
+  if (value == null || value === "") return null;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : null;
+}
+
+function normalizeUnderstanding(raw: any): ConciergeUnderstanding {
+  if (!raw || typeof raw !== "object") return {};
+  return {
+    occasion: toNullableString(raw.occasion),
+    relationship: toNullableString(raw.relationship),
+    people: toNullableNumber(raw.people),
+    budget: toNullableNumber(raw.budget),
+    location: toNullableString(raw.location),
+    timing: toNullableString(raw.timing),
+    vibe: toNullableString(raw.vibe),
+    cuisine: toNullableString(raw.cuisine),
+    dietary: toNullableString(raw.dietary),
+    stop_types: toNullableString(raw.stop_types),
+    notes: toNullableString(raw.notes),
+  };
+}
+
+function isKnownVenue(name: string, knownVenues: Set<string>): boolean {
+  if (knownVenues.size === 0) return true; // can't validate — pass through
+  // Exact match first
+  if (knownVenues.has(name)) return true;
+  // Case-insensitive fallback
+  const lower = name.toLowerCase();
+  for (const known of knownVenues) {
+    if (known.toLowerCase() === lower) return true;
   }
+  return false;
+}
+
+function normalizeResponse(raw: any, knownVenues = new Set<string>()): ConciergeResponse | null {
+  // Valid as long as there's a reply OR some options — a gathering-phase turn
+  // legitimately has zero options, so we no longer reject on that.
+  if (!raw || typeof raw !== "object") return null;
+
+  const reply = toNullableString(raw.reply);
+  const rawOptions = Array.isArray(raw.options) ? raw.options : [];
+  if (!reply && rawOptions.length === 0) return null;
+
+  const options: ConciergeOption[] = rawOptions
+    .slice(0, 3)
+    .map((option: any, index: number) => {
+      const stopBreakdown: ConciergeStopItem[] | undefined = Array.isArray(option.stop_breakdown)
+        ? option.stop_breakdown
+            .map((s: any) => ({
+              type: (s?.type === "activity" ? "activity" : "food") as "food" | "activity",
+              venue: String(s?.venue ?? "").trim(),
+            }))
+            .filter((s: ConciergeStopItem) =>
+              s.venue.length > 0 && isKnownVenue(s.venue, knownVenues)
+            )
+        : undefined;
+
+      const rawVenues = Array.isArray(option.venues)
+        ? option.venues.map((v: unknown) => String(v)).filter(Boolean)
+        : stopBreakdown?.map((s) => s.venue) ?? [];
+
+      const venues = rawVenues.filter((v: string) => isKnownVenue(v, knownVenues));
+
+      return {
+        title: String(option.title ?? `Option ${index + 1}`),
+        summary: String(option.summary ?? ""),
+        budget: Number(option.budget ?? 50),
+        vibe: String(option.vibe ?? "COZY"),
+        location: String(option.location ?? "Harare"),
+        cuisine: String(option.cuisine ?? ""),
+        people: Math.max(1, Number(option.people ?? 2)),
+        stops: Math.max(1, Number(option.stops ?? 2)),
+        transport: String(option.transport ?? "Own car"),
+        reason: String(option.reason ?? ""),
+        venues: venues.length > 0 ? venues : undefined,
+        stop_breakdown: stopBreakdown && stopBreakdown.length > 0 ? stopBreakdown : undefined,
+      };
+    });
+
+  // The presence of options is the source of truth: a turn is only "ready" when
+  // there's actually something to show, otherwise we're still gathering.
+  const phase: ConciergePhase = options.length > 0 ? "ready" : "gathering";
 
   return {
-    reply: String(raw.reply ?? "Here are a few moves worth considering."),
-    follow_up: Array.isArray(raw.follow_up)
-      ? raw.follow_up.slice(0, 3).map((item: unknown) => String(item))
+    phase,
+    reply: reply ?? "Here are a few moves worth considering.",
+    understanding: normalizeUnderstanding(raw.understanding),
+    quick_replies: Array.isArray(raw.quick_replies)
+      ? raw.quick_replies.slice(0, 4).map((item: unknown) => String(item)).filter(Boolean)
       : [],
-    options: raw.options.slice(0, 3).map((option: any, index: number) => ({
-      title: String(option.title ?? `Option ${index + 1}`),
-      summary: String(option.summary ?? ""),
-      budget: Number(option.budget ?? 50),
-      vibe: String(option.vibe ?? "COZY"),
-      location: String(option.location ?? "Harare"),
-      cuisine: String(option.cuisine ?? ""),
-      people: Math.max(1, Number(option.people ?? 2)),
-      stops: Math.max(1, Number(option.stops ?? 2)),
-      transport: String(option.transport ?? "Own car"),
-      reason: String(option.reason ?? ""),
-    })),
+    follow_up: Array.isArray(raw.follow_up)
+      ? raw.follow_up.slice(0, 3).map((item: unknown) => String(item)).filter(Boolean)
+      : [],
+    options,
     source: "ai",
   };
 }
 
+/**
+ * Drive a multi-turn concierge conversation. Pass the FULL running transcript
+ * (oldest → newest, ending with the latest user turn); the model uses it to
+ * understand the user before it proposes any plans.
+ */
 export async function runConciergeChat(
-  message: string,
+  history: ConciergeTurn[],
+  currentUnderstanding?: ConciergeUnderstanding,
 ): Promise<ConciergeResponse> {
+  const turns = history
+    .filter((turn) => turn && turn.content && turn.content.trim())
+    .slice(-12);
+  const latestUserMessage =
+    [...turns].reverse().find((turn) => turn.role === "user")?.content ?? "";
+
   const prefs = await loadStoredPrefs();
-  const area = await inferCurrentArea().catch(() => "");
-  const venueContext = await buildVenueSnapshot().catch(
-    () => "No venue context available.",
-  );
+  const [area, snapshot] = await Promise.all([
+    inferCurrentArea().catch(() => ""),
+    buildVenueSnapshot().catch(() => ({ context: "", names: new Set<string>(), suburbs: new Set<string>() })),
+  ]);
+
+  // Only pass location hint if it's actually a suburb we have in the DB —
+  // prevents GPS mismatches or stale data from feeding the AI a wrong city.
+  const locationHint = area && snapshot.suburbs.has(area) ? area : null;
 
   const { data, error } = await supabase.functions.invoke("curate-vibe", {
     body: {
       action: "conciergeChat",
-      message,
+      message: latestUserMessage,
+      history: turns,
       preferences: prefs,
-      locationHint: area || null,
+      locationHint,
       timeContext: getTimeLabel(),
-      venueContext,
+      venueContext: snapshot.context || null,
+      currentUnderstanding: currentUnderstanding ?? null,
     },
   });
 
   if (error) {
-    return fallbackConciergeResponse(message, prefs, area);
+    return fallbackConciergeResponse(turns, prefs, area, currentUnderstanding);
   }
 
-  const normalized = normalizeResponse(data?.data);
-  return normalized ?? fallbackConciergeResponse(message, prefs, area);
+  const normalized = normalizeResponse(data?.data, snapshot.names);
+  return normalized ?? fallbackConciergeResponse(turns, prefs, area, currentUnderstanding);
 }
 
 export function buildPlanParamsFromConciergeOption(option: ConciergeOption) {

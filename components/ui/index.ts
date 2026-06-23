@@ -1,5 +1,6 @@
 export { PressableScale } from "./PressableScale";
 export { OffsetShadowCard } from "./OffsetShadowCard";
+export { SoftCard } from "./SoftCard";
 export { TiltCard } from "./TiltCard";
 export { ScanlineOverlay } from "./ScanlineOverlay";
 export { SectionLabel } from "./SectionLabel";

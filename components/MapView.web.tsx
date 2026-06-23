@@ -4,6 +4,7 @@
  */
 import React, {
   useEffect,
+  useMemo,
   useRef,
   createContext,
   useContext,
@@ -322,81 +323,13 @@ export function MapView({
         data.coordinate.longitude,
       ]).addTo(map);
 
-      // Parse description into type + price parts
-      const descParts = (data.description ?? "")
-        .split("•")
-        .map((s: string) => s.trim());
-      const locType = descParts[0] || "";
-      const locPrice = descParts[1] || "";
-
-      const popupContent = document.createElement("div");
-      popupContent.style.cssText =
-        "padding:14px;font-family:Menlo,Courier New,monospace;";
-
-      // Name
-      const nameEl = document.createElement("div");
-      nameEl.textContent = data.title ?? "";
-      nameEl.style.cssText =
-        "font-size:13px;font-weight:900;text-transform:uppercase;letter-spacing:1px;color:#e5e5e5;margin-bottom:8px;padding-right:16px;";
-      popupContent.appendChild(nameEl);
-
-      // Tags row (type + price)
-      if (locType || locPrice) {
-        const tagsRow = document.createElement("div");
-        tagsRow.style.cssText =
-          "display:flex;align-items:center;gap:8px;margin-bottom:12px;";
-
-        if (locType) {
-          const typeTag = document.createElement("span");
-          typeTag.textContent = locType.toUpperCase();
-          typeTag.style.cssText =
-            "font-size:9px;letter-spacing:1px;border:1px solid #e5e5e5;padding:2px 6px;color:#e5e5e5;";
-          tagsRow.appendChild(typeTag);
-        }
-        if (locPrice) {
-          const priceTag = document.createElement("span");
-          priceTag.textContent = locPrice;
-          priceTag.style.cssText = "font-size:10px;color:#a3a3a3;";
-          tagsRow.appendChild(priceTag);
-        }
-        popupContent.appendChild(tagsRow);
-      }
-
-      // MEAL COMBOS button
       if (data.onPress) {
-        const btn = document.createElement("button");
-        btn.innerHTML = "&#9733; MEAL COMBOS";
-        btn.style.cssText =
-          "width:100%;padding:10px;border:1px solid #e5e5e5;background:#e5e5e5;color:#0a0a0a;font-family:Menlo,Courier New,monospace;font-size:10px;font-weight:900;letter-spacing:2px;cursor:pointer;text-transform:uppercase;transition:opacity 0.15s;";
-        btn.onmouseenter = () => {
-          btn.style.opacity = "0.85";
-        };
-        btn.onmouseleave = () => {
-          btn.style.opacity = "1";
-        };
-        btn.onclick = (e) => {
-          e.stopPropagation();
-          marker.closePopup();
-          data.onPress?.();
-        };
-        popupContent.appendChild(btn);
-      }
-
-      marker.bindPopup(popupContent, {
-        minWidth: 200,
-        maxWidth: 280,
-        autoClose: true,
-        closeOnClick: true,
-      });
-
-      if (data.onPress) {
-        marker.on("dblclick", (e: any) => {
-          e.originalEvent?.preventDefault?.();
+        marker.on("click", (e: any) => {
           e.originalEvent?.stopPropagation?.();
-          marker.closePopup();
           data.onPress?.();
         });
       }
+
       markersRef.current.set(data.id, marker);
     });
   }, [markersState, mapReady]);
@@ -469,15 +402,13 @@ export function MapView({
   if (s.width !== undefined) flatStyle.width = s.width;
   if (s.height !== undefined) flatStyle.height = s.height;
 
+  const ctxValue = useMemo(
+    () => ({ registerMarker, unregisterMarker, registerCircle, unregisterCircle }),
+    [registerMarker, unregisterMarker, registerCircle, unregisterCircle],
+  );
+
   return (
-    <MapContext.Provider
-      value={{
-        registerMarker,
-        unregisterMarker,
-        registerCircle,
-        unregisterCircle,
-      }}
-    >
+    <MapContext.Provider value={ctxValue}>
       <div
         style={{
           ...flatStyle,

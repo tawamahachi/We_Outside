@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
+  Dimensions,
+  PanResponder,
   Platform,
   Pressable,
   ScrollView,
@@ -36,12 +39,7 @@ import {
   getDistanceKm,
   type RestaurantListItem,
 } from "@/lib/restaurants";
-
-const mono = Platform.select({
-  ios: "Menlo",
-  android: "monospace",
-  default: "monospace",
-});
+import { sans, serif, mono, RADIUS, SOFT_SHADOW, SOFT_SHADOW_SM, DEPTH, TRACK } from "@/lib/design";
 
 type SortMode = "distance" | "rating" | "price";
 
@@ -61,27 +59,17 @@ export default function InteractiveMapScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const [spots, setSpots] = useState<PopularityMapSpot[]>([]);
-  const [allRestaurants, setAllRestaurants] = useState<RestaurantListItem[]>(
-    [],
-  );
+  const [allRestaurants, setAllRestaurants] = useState<RestaurantListItem[]>([]);
   const [search, setSearch] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(false);
-  const [previewSpot, setPreviewSpot] = useState<PopularityMapSpot | null>(
-    null,
-  );
-  const [selectedRestaurant, setSelectedRestaurant] =
-    useState<RestaurantListItem | null>(null);
+  const [previewSpot, setPreviewSpot] = useState<PopularityMapSpot | null>(null);
+  const [selectedRestaurant, setSelectedRestaurant] = useState<RestaurantListItem | null>(null);
   const [comboBudget, setComboBudget] = useState(30);
   const [comboPeople, setComboPeople] = useState(2);
-  const [comboState, setComboState] = useState<
-    "idle" | "loading" | "ready" | "error"
-  >("idle");
+  const [comboState, setComboState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [combos, setCombos] = useState<MealOption[]>([]);
   const [comboError, setComboError] = useState("");
-  const [userLocation, setUserLocation] = useState<{
-    latitude: number;
-    longitude: number;
-  } | null>(null);
+  const [userLocation, setUserLocation] = useState<{ latitude: number; longitude: number } | null>(null);
   const [radiusKm, setRadiusKm] = useState(3);
   const [showRadiusControl, setShowRadiusControl] = useState(false);
   const [locating, setLocating] = useState(false);
@@ -94,50 +82,89 @@ export default function InteractiveMapScreen() {
   const [sortMode, setSortMode] = useState<SortMode>("distance");
 
   const mapRef = useRef<any>(null);
-
   const initialRegion = DEFAULT_MAP_REGION;
-
   const [webRegion, setWebRegion] = useState(initialRegion);
 
   const animateTo = useCallback((lat: number, lng: number, delta = 0.02) => {
     if (Platform.OS === "web") {
-      setWebRegion({
-        latitude: lat,
-        longitude: lng,
-        latitudeDelta: delta,
-        longitudeDelta: delta,
-      });
+      setWebRegion({ latitude: lat, longitude: lng, latitudeDelta: delta, longitudeDelta: delta });
     } else {
-      mapRef.current?.animateToRegion(
-        {
-          latitude: lat,
-          longitude: lng,
-          latitudeDelta: delta,
-          longitudeDelta: delta,
-        },
-        400,
-      );
+      mapRef.current?.animateToRegion({ latitude: lat, longitude: lng, latitudeDelta: delta, longitudeDelta: delta }, 400);
     }
   }, []);
 
+  // ── Draggable popup card ──
+  const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get("window");
+  const CARD_W = Math.min(SCREEN_W - 32, 340);
+  const CARD_H_EST = 230;
+  const INITIAL_CARD_X = (SCREEN_W - CARD_W) / 2;
+  const INITIAL_CARD_Y = SCREEN_H - CARD_H_EST - 110;
+
+  const dragPos = useRef(new Animated.ValueXY({ x: INITIAL_CARD_X, y: INITIAL_CARD_Y })).current;
+  const lastCardPos = useRef({ x: INITIAL_CARD_X, y: INITIAL_CARD_Y });
+  const previewSpotRef = useRef(previewSpot);
+  previewSpotRef.current = previewSpot;
+
   useEffect(() => {
-    Promise.all([getMapPopularitySnapshot(), getAllRestaurants()]).then(
-      ([mapSpots, restaurants]) => {
-        setSpots(mapSpots);
-        setAllRestaurants(restaurants);
+    if (previewSpot) {
+      dragPos.stopAnimation();
+      dragPos.setValue({ x: INITIAL_CARD_X, y: INITIAL_CARD_Y });
+      lastCardPos.current = { x: INITIAL_CARD_X, y: INITIAL_CARD_Y };
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewSpot?.id]);
+
+  const previewPanResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_, gs) => Math.abs(gs.dx) > 8 || Math.abs(gs.dy) > 8,
+      onPanResponderGrant: () => {
+        dragPos.setOffset(lastCardPos.current);
+        dragPos.setValue({ x: 0, y: 0 });
       },
-    );
+      onPanResponderMove: (_, gs) => {
+        dragPos.setValue({ x: gs.dx, y: gs.dy });
+        if (Platform.OS === "web" && previewSpotRef.current) {
+          const spot = previewSpotRef.current;
+          const cardCX = lastCardPos.current.x + CARD_W / 2 + gs.dx;
+          const cardCY = lastCardPos.current.y + CARD_H_EST / 2 + gs.dy;
+          const dx = (cardCX - SCREEN_W / 2) / SCREEN_W;
+          const dy = (cardCY - SCREEN_H / 2) / SCREEN_H;
+          animateTo(spot.latitude + dy * 0.05, spot.longitude - dx * 0.05, 0.02);
+        }
+      },
+      onPanResponderRelease: (_, gs) => {
+        const rawX = lastCardPos.current.x + gs.dx;
+        const rawY = lastCardPos.current.y + gs.dy;
+        const clampedX = Math.max(8, Math.min(SCREEN_W - CARD_W - 8, rawX));
+        const clampedY = Math.max(90, Math.min(SCREEN_H - CARD_H_EST - 60, rawY));
+        dragPos.flattenOffset();
+        Animated.spring(dragPos, { toValue: { x: clampedX, y: clampedY }, useNativeDriver: false, bounciness: 4 }).start();
+        lastCardPos.current = { x: clampedX, y: clampedY };
+        if (previewSpotRef.current) {
+          const spot = previewSpotRef.current;
+          const cardCX = clampedX + CARD_W / 2;
+          const cardCY = clampedY + CARD_H_EST / 2;
+          const dx = (cardCX - SCREEN_W / 2) / SCREEN_W;
+          const dy = (cardCY - SCREEN_H / 2) / SCREEN_H;
+          animateTo(spot.latitude + dy * 0.05, spot.longitude - dx * 0.05, 0.02);
+        }
+      },
+    })
+  ).current;
+
+  useEffect(() => {
+    Promise.all([getMapPopularitySnapshot(), getAllRestaurants()]).then(([mapSpots, restaurants]) => {
+      setSpots(mapSpots);
+      setAllRestaurants(restaurants);
+    });
   }, []);
 
   const suggestions = useMemo(() => {
     if (!search.trim() || search.length < 2) return [];
     const q = search.toLowerCase();
     return spots
-      .filter(
-        (spot) =>
-          spot.restaurantName.toLowerCase().includes(q) ||
-          spot.title.toLowerCase().includes(q),
-      )
+      .filter((spot) => spot.restaurantName.toLowerCase().includes(q) || spot.title.toLowerCase().includes(q))
       .slice(0, 6);
   }, [search, spots]);
 
@@ -147,94 +174,45 @@ export default function InteractiveMapScreen() {
 
     if (search.trim()) {
       const q = search.toLowerCase();
-      result = result.filter((spot) => {
-        const haystack =
-          `${spot.restaurantName} ${spot.title} ${spot.category}`.toLowerCase();
-        return haystack.includes(q);
-      });
+      result = result.filter((spot) =>
+        `${spot.restaurantName} ${spot.title} ${spot.category}`.toLowerCase().includes(q),
+      );
     }
 
     if (userLocation && showRadiusControl) {
-      result = result.filter((spot) => {
-        const distance = getDistanceKm(
-          userLocation.latitude,
-          userLocation.longitude,
-          spot.latitude,
-          spot.longitude,
-        );
-        return distance <= radiusKm;
-      });
+      result = result.filter((spot) =>
+        getDistanceKm(userLocation.latitude, userLocation.longitude, spot.latitude, spot.longitude) <= radiusKm,
+      );
     }
 
-    if (filterOpenNow) {
-      result = result.filter((spot) => spot.isOpenNow === true);
-    }
-
-    if (filterUnder20) {
-      result = result.filter((spot) => spot.costPerPerson <= 20);
-    }
-
-    if (filterTopRated) {
-      result = result.filter((spot) => spot.rating >= 4.4);
-    }
-
+    if (filterOpenNow) result = result.filter((spot) => spot.isOpenNow === true);
+    if (filterUnder20) result = result.filter((spot) => spot.costPerPerson <= 20);
+    if (filterTopRated) result = result.filter((spot) => spot.rating >= 4.4);
     if (filterNewThisMonth) {
       result = result.filter((spot) => {
-        const createdAt = new Date(spot.createdAt);
-        const diffDays = Math.floor(
-          (now.getTime() - createdAt.getTime()) / (1000 * 60 * 60 * 24),
-        );
+        const diffDays = Math.floor((now.getTime() - new Date(spot.createdAt).getTime()) / (1000 * 60 * 60 * 24));
         return diffDays <= 31;
       });
     }
-
     if (dietaryFilters.length) {
-      result = result.filter((spot) =>
-        dietaryFilters.every((diet) => spot.dietaryTags.includes(diet)),
-      );
+      result = result.filter((spot) => dietaryFilters.every((diet) => spot.dietaryTags.includes(diet)));
     }
 
     result.sort((a, b) => {
       if (sortMode === "rating") return b.rating - a.rating;
       if (sortMode === "price") return a.costPerPerson - b.costPerPerson;
       if (!userLocation) return b.rating - a.rating;
-
-      const distanceA = getDistanceKm(
-        userLocation.latitude,
-        userLocation.longitude,
-        a.latitude,
-        a.longitude,
+      return (
+        getDistanceKm(userLocation.latitude, userLocation.longitude, a.latitude, a.longitude) -
+        getDistanceKm(userLocation.latitude, userLocation.longitude, b.latitude, b.longitude)
       );
-      const distanceB = getDistanceKm(
-        userLocation.latitude,
-        userLocation.longitude,
-        b.latitude,
-        b.longitude,
-      );
-      return distanceA - distanceB;
     });
 
     return result;
-  }, [
-    dietaryFilters,
-    filterNewThisMonth,
-    filterOpenNow,
-    filterTopRated,
-    filterUnder20,
-    radiusKm,
-    search,
-    showRadiusControl,
-    sortMode,
-    spots,
-    userLocation,
-  ]);
+  }, [dietaryFilters, filterNewThisMonth, filterOpenNow, filterTopRated, filterUnder20, radiusKm, search, showRadiusControl, sortMode, spots, userLocation]);
 
   function toggleDietaryFilter(tag: string) {
-    setDietaryFilters((prev) =>
-      prev.includes(tag)
-        ? prev.filter((entry) => entry !== tag)
-        : [...prev, tag],
-    );
+    setDietaryFilters((prev) => (prev.includes(tag) ? prev.filter((e) => e !== tag) : [...prev, tag]));
   }
 
   function selectSpot(spot: PopularityMapSpot) {
@@ -246,11 +224,8 @@ export default function InteractiveMapScreen() {
   }
 
   function openComboSheet(spot: PopularityMapSpot) {
-    const restaurant = allRestaurants.find(
-      (entry) => entry.slug === spot.slug || entry.name === spot.restaurantName,
-    );
+    const restaurant = allRestaurants.find((e) => e.slug === spot.slug || e.name === spot.restaurantName);
     if (!restaurant) return;
-
     blurActiveElementWeb();
     setPreviewSpot(null);
     setSelectedRestaurant(restaurant);
@@ -262,15 +237,10 @@ export default function InteractiveMapScreen() {
 
   async function fetchCombos() {
     if (!selectedRestaurant) return;
-
     setComboState("loading");
     setComboError("");
     try {
-      const result = await generateRestaurantCombos(
-        selectedRestaurant.name,
-        comboBudget,
-        comboPeople,
-      );
+      const result = await generateRestaurantCombos(selectedRestaurant.name, comboBudget, comboPeople);
       setCombos(result);
       setComboState("ready");
     } catch (err: any) {
@@ -288,25 +258,16 @@ export default function InteractiveMapScreen() {
 
   async function handleCopySplit(combo: MealOption) {
     if (!selectedRestaurant) return;
-    await copyText(
-      buildSplitCopyText(selectedRestaurant.name, combo, comboPeople),
-    );
+    await copyText(buildSplitCopyText(selectedRestaurant.name, combo, comboPeople));
   }
 
   function requestLocation() {
     setLocating(true);
-
     if (Platform.OS === "web") {
-      if (!navigator.geolocation) {
-        setLocating(false);
-        return;
-      }
+      if (!navigator.geolocation) { setLocating(false); return; }
       navigator.geolocation.getCurrentPosition(
         (position) => {
-          const nextLocation = {
-            latitude: position.coords.latitude,
-            longitude: position.coords.longitude,
-          };
+          const nextLocation = { latitude: position.coords.latitude, longitude: position.coords.longitude };
           setUserLocation(nextLocation);
           animateTo(nextLocation.latitude, nextLocation.longitude, 0.05);
           setShowRadiusControl(true);
@@ -317,22 +278,12 @@ export default function InteractiveMapScreen() {
       );
       return;
     }
-
     (async () => {
       try {
         const { status } = await Location.requestForegroundPermissionsAsync();
-        if (status !== "granted") {
-          setLocating(false);
-          return;
-        }
-
-        const position = await Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.Highest,
-        });
-        const nextLocation = {
-          latitude: position.coords.latitude,
-          longitude: position.coords.longitude,
-        };
+        if (status !== "granted") { setLocating(false); return; }
+        const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Highest });
+        const nextLocation = { latitude: position.coords.latitude, longitude: position.coords.longitude };
         setUserLocation(nextLocation);
         animateTo(nextLocation.latitude, nextLocation.longitude, 0.05);
         setShowRadiusControl(true);
@@ -343,6 +294,27 @@ export default function InteractiveMapScreen() {
   }
 
   const nearbyCount = filteredSpots.length;
+
+  // Shared chip style helper
+  function chipStyle(active: boolean) {
+    return {
+      marginRight: 8,
+      borderRadius: RADIUS.pill,
+      backgroundColor: active ? colors.accent : colors.surface,
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      ...SOFT_SHADOW_SM,
+    };
+  }
+
+  function chipText(active: boolean) {
+    return {
+      fontFamily: sans,
+      fontSize: 11.5,
+      fontWeight: "600" as const,
+      color: active ? "#FFFFFF" : colors.textSecondary,
+    };
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -372,80 +344,50 @@ export default function InteractiveMapScreen() {
           <Marker
             key={spot.id}
             coordinate={{ latitude: spot.latitude, longitude: spot.longitude }}
-            title={Platform.OS === "web" ? spot.restaurantName : undefined}
-            description={
-              Platform.OS === "web"
-                ? `${spot.category} • ${spot.priceLevel}`
-                : undefined
-            }
-            onPress={() => {
-              if (Platform.OS === "web") {
-                openComboSheet(spot);
-              } else {
-                selectSpot(spot);
-              }
-            }}
+            onPress={() => selectSpot(spot)}
           />
         ))}
       </MapView>
 
-      <View
-        style={{
-          position: "absolute",
-          top: 48,
-          left: 16,
-          right: 16,
-          zIndex: 20,
-        }}
-      >
+      {/* Search + filters overlay */}
+      <View style={{ position: "absolute", top: 48, left: 16, right: 16, zIndex: 20 }}>
+        {/* Search bar — pill with soft shadow */}
         <View
           style={{
             flexDirection: "row",
             alignItems: "center",
-            backgroundColor: colors.background,
-            borderWidth: 1,
-            borderColor: colors.textPrimary,
-            paddingHorizontal: 12,
+            backgroundColor: colors.surface,
+            borderRadius: RADIUS.xxl,
+            paddingHorizontal: 14,
             paddingVertical: 10,
+            ...SOFT_SHADOW,
           }}
         >
-          <Search size={16} color={colors.textPrimary} />
+          <Search size={16} color={colors.textSecondary} />
           <TextInput
-            style={{
-              flex: 1,
-              marginLeft: 8,
-              color: colors.textPrimary,
-              fontFamily: mono,
-              fontSize: 12,
-            }}
-            placeholder="SEARCH RESTAURANTS..."
+            style={{ flex: 1, marginLeft: 10, color: colors.textPrimary, fontFamily: sans, fontSize: 13 }}
+            placeholder="Search restaurants…"
             placeholderTextColor={colors.textSecondary}
             value={search}
-            onChangeText={(text) => {
-              setSearch(text);
-              setShowSuggestions(true);
-            }}
+            onChangeText={(text) => { setSearch(text); setShowSuggestions(true); }}
             onFocus={() => setShowSuggestions(true)}
           />
           {search.length > 0 ? (
-            <Pressable
-              onPress={() => {
-                setSearch("");
-                setShowSuggestions(false);
-              }}
-            >
-              <X size={14} color={colors.textPrimary} />
+            <Pressable onPress={() => { setSearch(""); setShowSuggestions(false); }}>
+              <X size={14} color={colors.textSecondary} />
             </Pressable>
           ) : null}
         </View>
 
+        {/* Suggestions dropdown */}
         {showSuggestions && suggestions.length > 0 ? (
           <View
             style={{
-              backgroundColor: colors.background,
-              borderWidth: 1,
-              borderColor: colors.textPrimary,
-              borderTopWidth: 0,
+              marginTop: 6,
+              backgroundColor: colors.surface,
+              borderRadius: RADIUS.xl,
+              overflow: "hidden",
+              ...SOFT_SHADOW,
             }}
           >
             {suggestions.map((spot, index) => (
@@ -456,285 +398,104 @@ export default function InteractiveMapScreen() {
                   flexDirection: "row",
                   alignItems: "center",
                   gap: 10,
-                  paddingHorizontal: 12,
-                  paddingVertical: 10,
+                  paddingHorizontal: 14,
+                  paddingVertical: 11,
                   borderBottomWidth: index < suggestions.length - 1 ? 1 : 0,
                   borderBottomColor: colors.border,
                 }}
               >
-                <Text
-                  style={{
-                    fontFamily: mono,
-                    fontSize: 10,
-                    color: colors.textPrimary,
-                  }}
-                >
-                  ▸
-                </Text>
                 <View style={{ flex: 1 }}>
-                  <Text
-                    style={{
-                      fontFamily: mono,
-                      fontSize: 11,
-                      color: colors.textPrimary,
-                      fontWeight: "700",
-                    }}
-                    numberOfLines={1}
-                  >
+                  <Text style={{ fontFamily: sans, fontSize: 13, color: colors.textPrimary, fontWeight: "600" }} numberOfLines={1}>
                     {spot.restaurantName}
                   </Text>
-                  <Text
-                    style={{
-                      fontFamily: mono,
-                      fontSize: 9,
-                      color: colors.textSecondary,
-                    }}
-                    numberOfLines={1}
-                  >
+                  <Text style={{ fontFamily: sans, fontSize: 11, color: colors.textSecondary, marginTop: 1 }} numberOfLines={1}>
                     {spot.currentLabel} · {spot.priceLevel}
                   </Text>
                 </View>
-                <Text
-                  style={{
-                    fontFamily: mono,
-                    fontSize: 10,
-                    color: colors.textPrimary,
-                  }}
-                >
-                  {spot.rating.toFixed(1)}
+                <Text style={{ fontFamily: sans, fontSize: 12, color: colors.accent, fontWeight: "700" }}>
+                  {spot.rating.toFixed(1)}★
                 </Text>
               </Pressable>
             ))}
           </View>
         ) : null}
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={{ marginTop: 10 }}
-        >
+        {/* Filter chips */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }} contentContainerStyle={{ flexGrow: 0 }}>
           {[
-            {
-              label: "Open Now",
-              active: filterOpenNow,
-              onPress: () => setFilterOpenNow((value) => !value),
-            },
-            {
-              label: "Under $20/pp",
-              active: filterUnder20,
-              onPress: () => setFilterUnder20((value) => !value),
-            },
-            {
-              label: "Top Rated",
-              active: filterTopRated,
-              onPress: () => setFilterTopRated((value) => !value),
-            },
-            {
-              label: "New This Month",
-              active: filterNewThisMonth,
-              onPress: () => setFilterNewThisMonth((value) => !value),
-            },
+            { label: "Open Now", active: filterOpenNow, onPress: () => setFilterOpenNow((v) => !v) },
+            { label: "Under $20/pp", active: filterUnder20, onPress: () => setFilterUnder20((v) => !v) },
+            { label: "Top Rated", active: filterTopRated, onPress: () => setFilterTopRated((v) => !v) },
+            { label: "New This Month", active: filterNewThisMonth, onPress: () => setFilterNewThisMonth((v) => !v) },
           ].map((chip) => (
-            <Pressable
-              key={chip.label}
-              onPress={chip.onPress}
-              style={{
-                marginRight: 8,
-                borderWidth: 1,
-                borderColor: colors.textPrimary,
-                backgroundColor: chip.active
-                  ? colors.textPrimary
-                  : colors.background,
-                paddingHorizontal: 10,
-                paddingVertical: 8,
-              }}
-            >
-              <Text
-                style={{
-                  fontFamily: mono,
-                  fontSize: 10,
-                  fontWeight: "900",
-                  color: chip.active ? colors.background : colors.textPrimary,
-                  letterSpacing: 1,
-                }}
-              >
-                {chip.label.toUpperCase()}
-              </Text>
+            <Pressable key={chip.label} onPress={chip.onPress} style={chipStyle(chip.active)}>
+              <Text style={chipText(chip.active)}>{chip.label}</Text>
             </Pressable>
           ))}
         </ScrollView>
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={{ marginTop: 8 }}
-        >
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }} contentContainerStyle={{ flexGrow: 0 }}>
           {(["Distance", "Rating", "Price"] as const).map((label) => {
             const active = sortMode === label.toLowerCase();
             return (
-              <Pressable
-                key={label}
-                onPress={() => setSortMode(label.toLowerCase() as SortMode)}
-                style={{
-                  marginRight: 8,
-                  borderWidth: 1,
-                  borderColor: colors.textPrimary,
-                  backgroundColor: active
-                    ? colors.textPrimary
-                    : colors.background,
-                  paddingHorizontal: 10,
-                  paddingVertical: 8,
-                }}
-              >
-                <Text
-                  style={{
-                    fontFamily: mono,
-                    fontSize: 10,
-                    fontWeight: "900",
-                    color: active ? colors.background : colors.textPrimary,
-                  }}
-                >
-                  SORT: {label.toUpperCase()}
-                </Text>
+              <Pressable key={label} onPress={() => setSortMode(label.toLowerCase() as SortMode)} style={chipStyle(active)}>
+                <Text style={chipText(active)}>Sort: {label}</Text>
               </Pressable>
             );
           })}
-
           {(["Vegetarian", "Halal", "Gluten-free"] as const).map((label) => {
             const active = dietaryFilters.includes(label);
             return (
-              <Pressable
-                key={label}
-                onPress={() => toggleDietaryFilter(label)}
-                style={{
-                  marginRight: 8,
-                  borderWidth: 1,
-                  borderColor: colors.textPrimary,
-                  backgroundColor: active
-                    ? colors.textPrimary
-                    : colors.background,
-                  paddingHorizontal: 10,
-                  paddingVertical: 8,
-                }}
-              >
-                <Text
-                  style={{
-                    fontFamily: mono,
-                    fontSize: 10,
-                    fontWeight: "900",
-                    color: active ? colors.background : colors.textPrimary,
-                  }}
-                >
-                  {label.toUpperCase()}
-                </Text>
+              <Pressable key={label} onPress={() => toggleDietaryFilter(label)} style={chipStyle(active)}>
+                <Text style={chipText(active)}>{label}</Text>
               </Pressable>
             );
           })}
         </ScrollView>
 
-        <View
-          style={{
-            marginTop: 8,
-            flexDirection: "row",
-            justifyContent: "space-between",
-            alignItems: "center",
-          }}
-        >
-          <Text
-            style={{
-              fontFamily: mono,
-              fontSize: 10,
-              color: colors.textSecondary,
-            }}
-          >
-            {nearbyCount} SPOT{nearbyCount === 1 ? "" : "S"} ·{" "}
-            {heatmapEnabled ? "HEATMAP ON" : "HEATMAP OFF"}
+        {/* Stats row */}
+        <View style={{ marginTop: 8, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+          <Text style={{ fontFamily: sans, fontSize: 11.5, color: colors.textSecondary }}>
+            {nearbyCount} spot{nearbyCount === 1 ? "" : "s"}{heatmapEnabled ? " · heatmap on" : ""}
           </Text>
           <Pressable
-            onPress={() => setHeatmapEnabled((value) => !value)}
+            onPress={() => setHeatmapEnabled((v) => !v)}
             style={{
-              borderWidth: 1,
-              borderColor: colors.textPrimary,
-              paddingHorizontal: 10,
-              paddingVertical: 8,
-              backgroundColor: heatmapEnabled
-                ? colors.textPrimary
-                : colors.background,
+              borderRadius: RADIUS.pill,
+              backgroundColor: heatmapEnabled ? colors.accent : colors.surface,
+              paddingHorizontal: 12,
+              paddingVertical: 6,
+              ...SOFT_SHADOW_SM,
             }}
           >
-            <Text
-              style={{
-                fontFamily: mono,
-                fontSize: 10,
-                fontWeight: "900",
-                color: heatmapEnabled ? colors.background : colors.textPrimary,
-              }}
-            >
-              LIVE AREAS
+            <Text style={{ fontFamily: sans, fontSize: 11, fontWeight: "700", color: heatmapEnabled ? "#FFFFFF" : colors.textSecondary }}>
+              Live areas
             </Text>
           </Pressable>
         </View>
       </View>
 
+      {/* Radius control */}
       {showRadiusControl && userLocation ? (
-        <View
-          style={{
-            position: "absolute",
-            top: 208,
-            left: 16,
-            right: 16,
-            zIndex: 20,
-          }}
-        >
+        <View style={{ position: "absolute", top: 220, left: 16, right: 16, zIndex: 20 }}>
           <View
             style={{
-              backgroundColor: colors.background,
-              borderWidth: 1,
-              borderColor: colors.textPrimary,
-              padding: 12,
+              backgroundColor: colors.surface,
+              borderRadius: RADIUS.xl,
+              padding: 14,
+              ...SOFT_SHADOW,
             }}
           >
-            <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "space-between",
-                marginBottom: 6,
-              }}
-            >
-              <View
-                style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
-              >
-                <Radar size={14} color={colors.textPrimary} />
-                <Text
-                  style={{
-                    fontFamily: mono,
-                    fontSize: 11,
-                    color: colors.textPrimary,
-                    fontWeight: "700",
-                    textTransform: "uppercase",
-                  }}
-                >
-                  Radius
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <Radar size={14} color={colors.accent} />
+                <Text style={{ fontFamily: sans, fontSize: 12.5, fontWeight: "700", color: colors.textPrimary }}>
+                  Radius — {radiusKm} km
                 </Text>
               </View>
-              <View
-                style={{ flexDirection: "row", alignItems: "center", gap: 12 }}
-              >
-                <Text
-                  style={{
-                    fontFamily: mono,
-                    fontSize: 14,
-                    fontWeight: "900",
-                    color: colors.textPrimary,
-                  }}
-                >
-                  {radiusKm} KM
-                </Text>
-                <Pressable onPress={() => setShowRadiusControl(false)}>
-                  <X size={14} color={colors.textPrimary} />
-                </Pressable>
-              </View>
+              <Pressable onPress={() => setShowRadiusControl(false)}>
+                <X size={14} color={colors.textSecondary} />
+              </Pressable>
             </View>
             <WebSafeSlider
               minimumValue={0.5}
@@ -742,245 +503,349 @@ export default function InteractiveMapScreen() {
               step={0.5}
               value={radiusKm}
               onValueChange={setRadiusKm}
-              minimumTrackTintColor={colors.textPrimary}
+              minimumTrackTintColor={colors.accent}
               maximumTrackTintColor={colors.border}
-              thumbTintColor={colors.textPrimary}
+              thumbTintColor={colors.accent}
               style={{ width: "100%", height: 32 }}
             />
-            <Text
-              style={{
-                fontFamily: mono,
-                fontSize: 10,
-                color: colors.textSecondary,
-                textAlign: "center",
-              }}
-            >
-              {nearbyCount} SPOT{nearbyCount === 1 ? "" : "S"} IN RANGE
+            <Text style={{ fontFamily: sans, fontSize: 11, color: colors.textSecondary, textAlign: "center", marginTop: 4 }}>
+              {nearbyCount} spot{nearbyCount === 1 ? "" : "s"} in range
             </Text>
           </View>
         </View>
       ) : null}
 
-      <View
-        style={{
-          position: "absolute",
-          right: 16,
-          bottom: 100,
-          gap: 8,
-          zIndex: 10,
-        }}
-      >
+      {/* Locate + radius toggle FABs */}
+      <View style={{ position: "absolute", right: 16, bottom: 110, gap: 10, zIndex: 10 }}>
         <Pressable
           onPress={requestLocation}
           style={{
-            width: 44,
-            height: 44,
+            width: 46,
+            height: 46,
+            borderRadius: RADIUS.soft,
             alignItems: "center",
             justifyContent: "center",
-            borderWidth: 1,
-            borderColor: colors.textPrimary,
-            backgroundColor: userLocation
-              ? colors.textPrimary
-              : colors.background,
+            backgroundColor: userLocation ? colors.accent : colors.surface,
+            ...SOFT_SHADOW_SM,
           }}
         >
           {locating ? (
-            <ActivityIndicator
-              size="small"
-              color={userLocation ? colors.background : colors.textPrimary}
-            />
+            <ActivityIndicator size="small" color={userLocation ? "#FFFFFF" : colors.textSecondary} />
           ) : (
-            <Locate
-              size={18}
-              color={userLocation ? colors.background : colors.textPrimary}
-            />
+            <Locate size={18} color={userLocation ? "#FFFFFF" : colors.textSecondary} />
           )}
         </Pressable>
 
         {userLocation ? (
           <Pressable
-            onPress={() => setShowRadiusControl((value) => !value)}
+            onPress={() => setShowRadiusControl((v) => !v)}
             style={{
-              width: 44,
-              height: 44,
+              width: 46,
+              height: 46,
+              borderRadius: RADIUS.soft,
               alignItems: "center",
               justifyContent: "center",
-              borderWidth: 1,
-              borderColor: colors.textPrimary,
-              backgroundColor: showRadiusControl
-                ? colors.textPrimary
-                : colors.background,
+              backgroundColor: showRadiusControl ? colors.accent : colors.surface,
+              ...SOFT_SHADOW_SM,
             }}
           >
-            <Radar
-              size={18}
-              color={showRadiusControl ? colors.background : colors.textPrimary}
-            />
+            <Radar size={18} color={showRadiusControl ? "#FFFFFF" : colors.textSecondary} />
           </Pressable>
         ) : null}
       </View>
 
+      {/* Preview popup — brutalist draggable card */}
       {previewSpot && !selectedRestaurant ? (
-        <View
+        <Animated.View
           style={{
             position: "absolute",
-            bottom: 100,
-            left: 16,
-            right: 72,
+            left: dragPos.x,
+            top: dragPos.y,
+            width: CARD_W,
             zIndex: 20,
+            ...(Platform.OS === "web" ? ({ cursor: "grab" } as object) : {}),
           }}
+          {...previewPanResponder.panHandlers}
         >
-          <Pressable
-            onPress={() => openComboSheet(previewSpot)}
+          {/* Solid offset block shadow */}
+          <View
+            pointerEvents="none"
             style={{
-              borderWidth: 1,
+              position: "absolute",
+              top: DEPTH.md,
+              left: DEPTH.md,
+              right: -DEPTH.md,
+              bottom: -DEPTH.md,
+              backgroundColor: colors.hardShadow,
+              borderRadius: RADIUS.card,
+            }}
+          />
+
+          {/* Card surface */}
+          <View
+            style={{
+              borderWidth: 1.5,
               borderColor: colors.textPrimary,
-              backgroundColor: colors.background,
-              shadowColor: colors.textPrimary,
-              shadowOffset: { width: 6, height: 6 },
-              shadowOpacity: 1,
-              shadowRadius: 0,
-              elevation: 8,
+              backgroundColor: colors.surface,
+              borderRadius: RADIUS.card,
+              overflow: "hidden",
             }}
           >
-            <View style={{ padding: 16 }}>
-              <View
+            {/* Drag handle bar */}
+            <View
+              style={{
+                alignItems: "center",
+                paddingTop: 10,
+                paddingBottom: 8,
+                borderBottomWidth: 1,
+                borderBottomColor: colors.border,
+                backgroundColor: colors.background,
+                gap: 4,
+              }}
+            >
+              <View style={{ width: 36, height: 3, backgroundColor: colors.border, borderRadius: 2 }} />
+              <Text
                 style={{
-                  flexDirection: "row",
-                  justifyContent: "space-between",
-                  alignItems: "flex-start",
+                  fontFamily: mono,
+                  fontSize: 7.5,
+                  color: colors.textSecondary,
+                  textTransform: "uppercase",
+                  letterSpacing: TRACK.label,
                 }}
               >
-                <View style={{ flex: 1, marginRight: 12 }}>
+                ↕ drag to move
+              </Text>
+            </View>
+
+            {/* Card body */}
+            <View style={{ padding: 14 }}>
+              {/* Name row + close */}
+              <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between" }}>
+                <View style={{ flex: 1, marginRight: 10 }}>
                   <Text
                     style={{
                       fontFamily: mono,
-                      fontSize: 14,
-                      fontWeight: "900",
-                      color: colors.textPrimary,
+                      fontSize: 9,
+                      letterSpacing: TRACK.label,
+                      color: colors.textSecondary,
                       textTransform: "uppercase",
+                      marginBottom: 3,
                     }}
                     numberOfLines={1}
                   >
+                    {previewSpot.category}
+                  </Text>
+                  <Text
+                    style={{
+                      fontFamily: serif,
+                      fontSize: 17,
+                      fontWeight: "700",
+                      color: colors.textPrimary,
+                      lineHeight: 21,
+                    }}
+                    numberOfLines={2}
+                  >
                     {previewSpot.restaurantName}
                   </Text>
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      flexWrap: "wrap",
-                      gap: 8,
-                      marginTop: 8,
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontFamily: mono,
-                        fontSize: 10,
-                        color: colors.textPrimary,
-                        borderWidth: 1,
-                        borderColor: colors.textPrimary,
-                        paddingHorizontal: 6,
-                        paddingVertical: 2,
-                      }}
-                    >
-                      {previewSpot.priceLevel}
-                    </Text>
-                    <Text
-                      style={{
-                        fontFamily: mono,
-                        fontSize: 10,
-                        color: colors.textSecondary,
-                      }}
-                    >
-                      {previewSpot.currentLabel}
-                    </Text>
-                    {previewSpot.bestTimeLabel ? (
-                      <Text
-                        style={{
-                          fontFamily: mono,
-                          fontSize: 10,
-                          color: colors.textSecondary,
-                        }}
-                      >
-                        BEST: {previewSpot.bestTimeLabel}
-                      </Text>
-                    ) : previewSpot.isLimitedPreview ? (
-                      <Text
-                        style={{
-                          fontFamily: mono,
-                          fontSize: 10,
-                          color: colors.textSecondary,
-                        }}
-                      >
-                        BEST: VIBE PASS+
-                      </Text>
-                    ) : null}
-                  </View>
                 </View>
+
                 <Pressable
-                  onPress={() => setPreviewSpot(null)}
+                  onPress={() => { setPreviewSpot(null); setSearch(""); }}
                   style={{
-                    borderWidth: 1,
+                    width: 28,
+                    height: 28,
+                    borderWidth: 1.5,
                     borderColor: colors.textPrimary,
-                    padding: 4,
+                    borderRadius: RADIUS.card,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: colors.background,
                   }}
                 >
-                  <X size={12} color={colors.textPrimary} />
+                  <X size={11} color={colors.textPrimary} />
                 </Pressable>
               </View>
 
-              <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
-                <Pressable
-                  onPress={() => router.push(`/restaurant/${previewSpot.slug}`)}
+              {/* Status chips */}
+              <View style={{ flexDirection: "row", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
+                <View
                   style={{
-                    flex: 1,
                     borderWidth: 1,
-                    borderColor: colors.textPrimary,
-                    paddingVertical: 10,
-                    alignItems: "center",
+                    borderColor: occupancyColor(previewSpot.currentLevel),
+                    paddingHorizontal: 7,
+                    paddingVertical: 3,
+                    borderRadius: RADIUS.card,
                   }}
                 >
                   <Text
                     style={{
                       fontFamily: mono,
-                      fontSize: 10,
-                      fontWeight: "900",
-                      color: colors.textPrimary,
-                      letterSpacing: 2,
+                      fontSize: 8,
+                      color: occupancyColor(previewSpot.currentLevel),
+                      textTransform: "uppercase",
+                      letterSpacing: 1,
                     }}
                   >
-                    OPEN PAGE
+                    {previewSpot.currentLabel}
+                  </Text>
+                </View>
+
+                <View
+                  style={{
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    paddingHorizontal: 7,
+                    paddingVertical: 3,
+                    borderRadius: RADIUS.card,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontFamily: mono,
+                      fontSize: 8,
+                      color: colors.accent,
+                      textTransform: "uppercase",
+                      letterSpacing: 1,
+                    }}
+                  >
+                    ★ {previewSpot.rating.toFixed(1)}
+                  </Text>
+                </View>
+
+                <View
+                  style={{
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    paddingHorizontal: 7,
+                    paddingVertical: 3,
+                    borderRadius: RADIUS.card,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontFamily: mono,
+                      fontSize: 8,
+                      color: colors.textSecondary,
+                      textTransform: "uppercase",
+                      letterSpacing: 1,
+                    }}
+                  >
+                    {previewSpot.priceLevel}
+                  </Text>
+                </View>
+
+                {previewSpot.bestTimeLabel ? (
+                  <View
+                    style={{
+                      borderWidth: 1,
+                      borderColor: colors.border,
+                      paddingHorizontal: 7,
+                      paddingVertical: 3,
+                      borderRadius: RADIUS.card,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontFamily: mono,
+                        fontSize: 8,
+                        color: colors.textSecondary,
+                        textTransform: "uppercase",
+                        letterSpacing: 1,
+                      }}
+                    >
+                      PEAK {previewSpot.bestTimeLabel}
+                    </Text>
+                  </View>
+                ) : previewSpot.isLimitedPreview ? (
+                  <View
+                    style={{
+                      borderWidth: 1,
+                      borderColor: `${colors.accent}55`,
+                      paddingHorizontal: 7,
+                      paddingVertical: 3,
+                      borderRadius: RADIUS.card,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontFamily: mono,
+                        fontSize: 8,
+                        color: colors.accent,
+                        textTransform: "uppercase",
+                        letterSpacing: 1,
+                      }}
+                    >
+                      VIBE PASS+
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+
+              {/* Divider */}
+              <View style={{ height: 1, backgroundColor: colors.border, marginVertical: 12 }} />
+
+              {/* Action buttons */}
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <Pressable
+                  onPress={() => router.push(`/restaurant/${previewSpot.slug}`)}
+                  style={({ pressed }) => ({
+                    flex: 1,
+                    borderWidth: 1.5,
+                    borderColor: colors.textPrimary,
+                    paddingVertical: 10,
+                    alignItems: "center",
+                    borderRadius: RADIUS.card,
+                    backgroundColor: pressed ? colors.border : "transparent",
+                  })}
+                >
+                  <Text
+                    style={{
+                      fontFamily: mono,
+                      fontSize: 9.5,
+                      fontWeight: "700",
+                      color: colors.textPrimary,
+                      textTransform: "uppercase",
+                      letterSpacing: 1.5,
+                    }}
+                  >
+                    VIEW PAGE
                   </Text>
                 </Pressable>
+
                 <Pressable
                   onPress={() => openComboSheet(previewSpot)}
                   style={{
                     flex: 1,
-                    borderWidth: 1,
-                    borderColor: colors.textPrimary,
-                    backgroundColor: colors.textPrimary,
+                    backgroundColor: colors.accent,
                     paddingVertical: 10,
                     alignItems: "center",
+                    borderRadius: RADIUS.card,
+                    flexDirection: "row",
+                    justifyContent: "center",
+                    gap: 5,
                   }}
                 >
+                  <Sparkles size={10} color="#FFFFFF" />
                   <Text
                     style={{
                       fontFamily: mono,
-                      fontSize: 10,
-                      fontWeight: "900",
-                      color: colors.background,
-                      letterSpacing: 2,
+                      fontSize: 9.5,
+                      fontWeight: "700",
+                      color: "#FFFFFF",
+                      textTransform: "uppercase",
+                      letterSpacing: 1.5,
                     }}
                   >
-                    GET COMBOS
+                    MEAL COMBOS
                   </Text>
                 </Pressable>
               </View>
             </View>
-          </Pressable>
-        </View>
+          </View>
+        </Animated.View>
       ) : null}
 
+      {/* Combo bottom sheet */}
       {selectedRestaurant ? (
         <View
           style={{
@@ -990,397 +855,196 @@ export default function InteractiveMapScreen() {
             right: 0,
             zIndex: 30,
             height: "78%",
-            borderTopWidth: 1,
-            borderTopColor: colors.textPrimary,
+            backgroundColor: colors.surface,
+            borderTopLeftRadius: RADIUS.xxl,
+            borderTopRightRadius: RADIUS.xxl,
+            ...SOFT_SHADOW,
+            shadowOffset: { width: 0, height: -8 },
           }}
         >
-          <View style={{ backgroundColor: colors.background, flex: 1 }}>
-            <View
-              style={{ alignItems: "center", paddingTop: 10, paddingBottom: 6 }}
-            >
-              <View
-                style={{
-                  width: 40,
-                  height: 2,
-                  backgroundColor: colors.textPrimary,
-                }}
-              />
+          <View style={{ alignItems: "center", paddingTop: 12, paddingBottom: 6 }}>
+            <View style={{ width: 36, height: 4, borderRadius: RADIUS.pill, backgroundColor: colors.border }} />
+          </View>
+
+          <ScrollView
+            style={{ flex: 1, paddingHorizontal: 20 }}
+            contentContainerStyle={{ paddingBottom: 120 }}
+            showsVerticalScrollIndicator={false}
+          >
+            <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 18 }}>
+              <View style={{ flex: 1 }}>
+                <Pressable onPress={() => router.push(`/restaurant/${selectedRestaurant.slug}`)} hitSlop={8}>
+                  <Text style={{ fontFamily: serif, fontSize: 20, fontWeight: "600", color: colors.textPrimary, textDecorationLine: "underline" }}>
+                    {selectedRestaurant.name}
+                  </Text>
+                </Pressable>
+                <Text style={{ fontFamily: sans, fontSize: 12, color: colors.textSecondary, marginTop: 5 }}>
+                  Plan the split before the crew arrives
+                </Text>
+              </View>
+              <Pressable onPress={closeSheet} style={{ padding: 8 }}>
+                <X size={16} color={colors.textSecondary} />
+              </Pressable>
             </View>
 
-            <ScrollView
-              style={{ flex: 1, paddingHorizontal: 16 }}
-              contentContainerStyle={{ paddingBottom: 100 }}
-              showsVerticalScrollIndicator={false}
+            {/* Budget + people controls */}
+            <View
+              style={{
+                borderRadius: RADIUS.xl,
+                backgroundColor: colors.background,
+                padding: 16,
+                marginBottom: 14,
+              }}
             >
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "flex-start",
-                  justifyContent: "space-between",
-                  marginBottom: 16,
-                }}
-              >
-                <View style={{ flex: 1 }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                <Text style={{ fontFamily: sans, fontSize: 11, fontWeight: "700", color: colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.8 }}>Budget</Text>
+                <Text style={{ fontFamily: serif, fontSize: 28, fontWeight: "600", color: colors.textPrimary }}>${comboBudget}</Text>
+              </View>
+              <WebSafeSlider
+                minimumValue={10}
+                maximumValue={150}
+                step={5}
+                value={comboBudget}
+                onValueChange={setComboBudget}
+                minimumTrackTintColor={colors.accent}
+                maximumTrackTintColor={colors.border}
+                thumbTintColor={colors.accent}
+                style={{ width: "100%", height: 36 }}
+              />
+
+              <View style={{ flexDirection: "row", gap: 8, marginTop: 14 }}>
+                {[1, 2, 3].map((count) => (
                   <Pressable
-                    onPress={() =>
-                      router.push(`/restaurant/${selectedRestaurant.slug}`)
-                    }
-                    hitSlop={8}
+                    key={count}
+                    onPress={() => setComboPeople(count)}
+                    style={{
+                      flex: 1,
+                      borderRadius: RADIUS.soft,
+                      backgroundColor: comboPeople === count ? colors.accent : colors.surface,
+                      paddingVertical: 10,
+                      alignItems: "center",
+                      ...(comboPeople === count ? { ...SOFT_SHADOW_SM, shadowColor: colors.accent, shadowOpacity: 0.35 } : SOFT_SHADOW_SM),
+                    }}
                   >
-                    <Text
-                      style={{
-                        fontFamily: mono,
-                        fontSize: 18,
-                        fontWeight: "900",
-                        color: colors.textPrimary,
-                        textTransform: "uppercase",
-                        textDecorationLine: "underline",
-                      }}
-                    >
-                      {selectedRestaurant.name}
+                    <Text style={{ fontFamily: sans, fontSize: 12, fontWeight: "700", color: comboPeople === count ? "#FFFFFF" : colors.textSecondary }}>
+                      {count === 1 ? "Solo" : count === 2 ? "Duo" : "Crew"}
                     </Text>
                   </Pressable>
-                  <Text
-                    style={{
-                      fontFamily: mono,
-                      fontSize: 10,
-                      color: colors.textSecondary,
-                      marginTop: 6,
-                    }}
-                  >
-                    PLAN THE SPLIT BEFORE THE CREW ARRIVES
-                  </Text>
-                </View>
-                <Pressable
-                  onPress={closeSheet}
-                  style={{
-                    borderWidth: 1,
-                    borderColor: colors.textPrimary,
-                    padding: 6,
-                  }}
-                >
-                  <X size={14} color={colors.textPrimary} />
-                </Pressable>
+                ))}
               </View>
+            </View>
 
-              <View
-                style={{
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                  padding: 16,
-                  marginBottom: 12,
-                }}
-              >
-                <View
-                  style={{
-                    flexDirection: "row",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    marginBottom: 8,
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontFamily: mono,
-                      fontSize: 10,
-                      color: colors.textSecondary,
-                      letterSpacing: 2,
-                    }}
-                  >
-                    BUDGET
-                  </Text>
-                  <Text
-                    style={{
-                      fontFamily: mono,
-                      fontSize: 28,
-                      fontWeight: "900",
-                      color: colors.textPrimary,
-                    }}
-                  >
-                    ${comboBudget}
-                  </Text>
-                </View>
-                <WebSafeSlider
-                  minimumValue={10}
-                  maximumValue={150}
-                  step={5}
-                  value={comboBudget}
-                  onValueChange={setComboBudget}
-                  minimumTrackTintColor={colors.textPrimary}
-                  maximumTrackTintColor={colors.border}
-                  thumbTintColor={colors.textPrimary}
-                  style={{ width: "100%", height: 36 }}
-                />
+            <Pressable
+              onPress={fetchCombos}
+              style={{
+                borderRadius: RADIUS.xl,
+                backgroundColor: colors.accent,
+                paddingVertical: 15,
+                alignItems: "center",
+                marginBottom: 18,
+                flexDirection: "row",
+                justifyContent: "center",
+                gap: 8,
+                ...SOFT_SHADOW_SM,
+                shadowColor: colors.accent,
+                shadowOpacity: 0.4,
+              }}
+            >
+              <Sparkles size={14} color="#FFFFFF" />
+              <Text style={{ fontFamily: sans, fontSize: 14, fontWeight: "700", color: "#FFFFFF" }}>
+                {comboState === "ready" ? "Regenerate" : "Get combos"}
+              </Text>
+            </Pressable>
 
-                <View style={{ flexDirection: "row", gap: 6, marginTop: 12 }}>
-                  {[1, 2, 3].map((count) => (
-                    <Pressable
-                      key={count}
-                      onPress={() => setComboPeople(count)}
-                      style={{
-                        flex: 1,
-                        borderWidth: 1,
-                        borderColor: colors.textPrimary,
-                        backgroundColor:
-                          comboPeople === count
-                            ? colors.textPrimary
-                            : colors.background,
-                        paddingVertical: 10,
-                        alignItems: "center",
-                      }}
-                    >
-                      <Text
-                        style={{
-                          fontFamily: mono,
-                          fontSize: 10,
-                          fontWeight: "900",
-                          color:
-                            comboPeople === count
-                              ? colors.background
-                              : colors.textPrimary,
-                        }}
-                      >
-                        {count === 1 ? "SOLO" : count === 2 ? "DUO" : "CREW"}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-              </View>
-
-              <Pressable
-                onPress={fetchCombos}
-                style={{
-                  backgroundColor: colors.textPrimary,
-                  paddingVertical: 15,
-                  alignItems: "center",
-                  marginBottom: 16,
-                  flexDirection: "row",
-                  justifyContent: "center",
-                  gap: 8,
-                  borderWidth: 1.5,
-                  borderColor: colors.textPrimary,
-                  borderRadius: 6,
-                  shadowColor: colors.accent,
-                  shadowOffset: { width: 4, height: 4 },
-                  shadowOpacity: 1,
-                  shadowRadius: 0,
-                  elevation: 5,
-                }}
-              >
-                <Sparkles size={14} color={colors.background} />
-                <Text
-                  style={{
-                    fontFamily: mono,
-                    fontSize: 11,
-                    fontWeight: "900",
-                    color: colors.background,
-                    letterSpacing: 2,
-                  }}
-                >
-                  {comboState === "ready" ? "REGENERATE" : "GET COMBOS"}
+            {comboState === "loading" ? (
+              <View style={{ alignItems: "center", paddingVertical: 32, marginBottom: 16 }}>
+                <ActivityIndicator size="large" color={colors.accent} />
+                <Text style={{ fontFamily: sans, fontSize: 12, color: colors.textSecondary, marginTop: 12 }}>
+                  Designing combos…
                 </Text>
-              </Pressable>
+              </View>
+            ) : null}
 
-              {comboState === "loading" ? (
-                <View
-                  style={{
-                    alignItems: "center",
-                    paddingVertical: 32,
-                    marginBottom: 16,
-                  }}
-                >
-                  <ActivityIndicator size="large" color={colors.textPrimary} />
-                  <Text
+            {comboState === "error" ? (
+              <View style={{ borderRadius: RADIUS.xl, backgroundColor: "rgba(201,110,63,0.1)", padding: 16, marginBottom: 16, alignItems: "center" }}>
+                <Text style={{ fontFamily: sans, fontSize: 12.5, color: "#b4541f", textAlign: "center" }}>{comboError}</Text>
+              </View>
+            ) : null}
+
+            {comboState === "ready" ? (
+              <View style={{ gap: 14 }}>
+                {combos.map((combo, index) => (
+                  <View
+                    key={`${combo.combo_name}-${index}`}
                     style={{
-                      fontFamily: mono,
-                      fontSize: 11,
-                      color: colors.textSecondary,
-                      marginTop: 12,
-                      letterSpacing: 2,
+                      borderRadius: RADIUS.xl,
+                      backgroundColor: colors.background,
+                      ...SOFT_SHADOW_SM,
                     }}
                   >
-                    DESIGNING COMBOS...
-                  </Text>
-                </View>
-              ) : null}
-
-              {comboState === "error" ? (
-                <View
-                  style={{
-                    borderWidth: 1,
-                    borderColor: "#f87171",
-                    padding: 16,
-                    marginBottom: 16,
-                    alignItems: "center",
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontFamily: mono,
-                      fontSize: 11,
-                      color: "#f87171",
-                      textAlign: "center",
-                    }}
-                  >
-                    {comboError}
-                  </Text>
-                </View>
-              ) : null}
-
-              {comboState === "ready" ? (
-                <View>
-                  {combos.map((combo, index) => (
-                    <View
-                      key={`${combo.combo_name}-${index}`}
-                      style={{
-                        marginBottom: 14,
-                        borderWidth: 1.5,
-                        borderColor: colors.textPrimary,
-                        borderRadius: 6,
-                        backgroundColor: colors.surface,
-                        shadowColor: colors.hardShadow,
-                        shadowOffset: { width: 4, height: 4 },
-                        shadowOpacity: 1,
-                        shadowRadius: 0,
-                        elevation: 4,
-                      }}
-                    >
-                      <View
-                        style={{
-                          flexDirection: "row",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          padding: 12,
-                          borderBottomWidth: 1,
-                          borderBottomColor: colors.border,
-                        }}
-                      >
-                        <View
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 14, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
+                        <Utensils size={12} color={colors.accent} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ fontFamily: sans, fontSize: 13, fontWeight: "700", color: colors.textPrimary }}>
+                            {combo.combo_name}
+                          </Text>
+                          <Text style={{ fontFamily: sans, fontSize: 11, color: colors.textSecondary }}>
+                            ${(combo.combo_total / Math.max(comboPeople, 1)).toFixed(2)} / person
+                          </Text>
+                        </View>
+                      </View>
+                      <View style={{ alignItems: "flex-end", gap: 6 }}>
+                        <Text style={{ fontFamily: serif, fontSize: 16, fontWeight: "600", color: colors.accent }}>
+                          ${combo.combo_total.toFixed(2)}
+                        </Text>
+                        <Pressable
+                          onPress={() => handleCopySplit(combo)}
                           style={{
+                            borderRadius: RADIUS.pill,
+                            backgroundColor: `${colors.accent}18`,
+                            paddingHorizontal: 10,
+                            paddingVertical: 4,
                             flexDirection: "row",
                             alignItems: "center",
-                            gap: 8,
-                            flex: 1,
+                            gap: 5,
                           }}
                         >
-                          <Utensils size={12} color={colors.textPrimary} />
-                          <View style={{ flex: 1 }}>
-                            <Text
-                              style={{
-                                fontFamily: mono,
-                                fontSize: 12,
-                                fontWeight: "700",
-                                color: colors.textPrimary,
-                              }}
-                            >
-                              {combo.combo_name}
-                            </Text>
-                            <Text
-                              style={{
-                                fontFamily: mono,
-                                fontSize: 9,
-                                color: colors.textSecondary,
-                              }}
-                            >
-                              $
-                              {(
-                                combo.combo_total / Math.max(comboPeople, 1)
-                              ).toFixed(2)}{" "}
-                              / person
-                            </Text>
-                          </View>
-                        </View>
-                        <View style={{ alignItems: "flex-end", gap: 6 }}>
-                          <Text
-                            style={{
-                              fontFamily: mono,
-                              fontSize: 15,
-                              fontWeight: "900",
-                              color: colors.accent,
-                            }}
-                          >
-                            ${combo.combo_total.toFixed(2)}
+                          <Copy size={10} color={colors.accent} />
+                          <Text style={{ fontFamily: sans, fontSize: 10, fontWeight: "700", color: colors.accent }}>
+                            Copy split
                           </Text>
-                          <Pressable
-                            onPress={() => handleCopySplit(combo)}
-                            style={{
-                              borderWidth: 1,
-                              borderColor: colors.textPrimary,
-                              paddingHorizontal: 8,
-                              paddingVertical: 4,
-                            }}
-                          >
-                            <View
-                              style={{
-                                flexDirection: "row",
-                                alignItems: "center",
-                                gap: 6,
-                              }}
-                            >
-                              <Copy size={10} color={colors.textPrimary} />
-                              <Text
-                                style={{
-                                  fontFamily: mono,
-                                  fontSize: 8,
-                                  color: colors.textPrimary,
-                                  letterSpacing: 1,
-                                }}
-                              >
-                                COPY SPLIT
-                              </Text>
-                            </View>
-                          </Pressable>
-                        </View>
-                      </View>
-
-                      <View style={{ padding: 12 }}>
-                        {combo.items.map((item, itemIndex) => (
-                          <View
-                            key={`${item.dish}-${itemIndex}`}
-                            style={{
-                              flexDirection: "row",
-                              justifyContent: "space-between",
-                              alignItems: "center",
-                              paddingVertical: 4,
-                              borderBottomWidth:
-                                itemIndex < combo.items.length - 1 ? 1 : 0,
-                              borderBottomColor: "#1a1a1a",
-                            }}
-                          >
-                            <Text
-                              style={{
-                                fontFamily: mono,
-                                fontSize: 10,
-                                color: item.is_extra
-                                  ? "#f87171"
-                                  : colors.textSecondary,
-                                flex: 1,
-                              }}
-                              numberOfLines={1}
-                            >
-                              {item.is_extra ? "+ " : "· "}
-                              {item.dish}
-                            </Text>
-                            <Text
-                              style={{
-                                fontFamily: mono,
-                                fontSize: 10,
-                                color: item.is_extra
-                                  ? "#f87171"
-                                  : colors.textSecondary,
-                              }}
-                            >
-                              ${item.price}
-                            </Text>
-                          </View>
-                        ))}
+                        </Pressable>
                       </View>
                     </View>
-                  ))}
-                </View>
-              ) : null}
-            </ScrollView>
-          </View>
+
+                    <View style={{ padding: 14 }}>
+                      {combo.items.map((item, itemIndex) => (
+                        <View
+                          key={`${item.dish}-${itemIndex}`}
+                          style={{
+                            flexDirection: "row",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            paddingVertical: 4,
+                            borderBottomWidth: itemIndex < combo.items.length - 1 ? 1 : 0,
+                            borderBottomColor: colors.border,
+                          }}
+                        >
+                          <Text style={{ fontFamily: sans, fontSize: 11.5, color: item.is_extra ? colors.accent : colors.textSecondary, flex: 1 }} numberOfLines={1}>
+                            {item.is_extra ? "+ " : "· "}{item.dish}
+                          </Text>
+                          <Text style={{ fontFamily: sans, fontSize: 11.5, color: item.is_extra ? colors.accent : colors.textSecondary }}>
+                            ${item.price}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+          </ScrollView>
         </View>
       ) : null}
     </View>

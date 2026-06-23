@@ -140,6 +140,49 @@ async function enforceAiRateLimit(req: Request): Promise<void> {
   }
 }
 
+/**
+ * Robustly parse JSON returned by the model. DeepSeek's json_object mode is
+ * usually clean, but occasionally wraps output in markdown fences or emits a
+ * stray prefix. Rather than collapsing the whole turn to `{ raw }` (which makes
+ * the concierge "forget" everything), we strip fences and extract the outermost
+ * JSON object before giving up.
+ */
+function parseModelJson(text: string): Record<string, unknown> {
+  const trimmed = String(text ?? "").trim();
+  if (!trimmed) return {};
+
+  // 1) Direct parse.
+  try {
+    return JSON.parse(trimmed);
+  } catch (_e) {
+    // fall through
+  }
+
+  // 2) Strip ```json … ``` fences if present.
+  const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenceMatch) {
+    try {
+      return JSON.parse(fenceMatch[1].trim());
+    } catch (_e) {
+      // fall through
+    }
+  }
+
+  // 3) Grab the substring from the first { to the last } and parse that.
+  const first = trimmed.indexOf("{");
+  const last = trimmed.lastIndexOf("}");
+  if (first !== -1 && last > first) {
+    try {
+      return JSON.parse(trimmed.slice(first, last + 1));
+    } catch (_e) {
+      // fall through
+    }
+  }
+
+  console.warn("parseModelJson: could not recover JSON. Raw output:", trimmed.slice(0, 500));
+  return { raw: trimmed };
+}
+
 function isAiAction(action: string): boolean {
   return [
     "generateAIPlans",
@@ -493,10 +536,35 @@ Respond ONLY with valid JSON exactly matching this structure:
   ]
 }`;
     } else if (action === "conciergeChat") {
-      const { message, preferences, locationHint, timeContext, venueContext } =
+      const { message, history, preferences, locationHint, timeContext, venueContext, currentUnderstanding } =
         body;
-      if (!message) {
-        throw new Error("Missing required parameter: message.");
+
+      // Build the real conversation transcript. Each turn is { role, content }.
+      // We cap to the last 12 turns to keep the prompt tight and cheap.
+      const turns: Array<{ role: "user" | "assistant"; content: string }> =
+        Array.isArray(history)
+          ? (history as Array<Record<string, unknown>>)
+              .map((t) => ({
+                role: (t?.role === "assistant" ? "assistant" : "user") as
+                  | "user"
+                  | "assistant",
+                content: String(t?.content ?? "").slice(0, 2000),
+              }))
+              .filter((t) => t.content.trim().length > 0)
+              .slice(-12)
+          : [];
+
+      // Always make sure the latest user message is present in the transcript.
+      if (message && (turns.length === 0 || turns[turns.length - 1].role !== "user")) {
+        turns.push({ role: "user", content: String(message) });
+      }
+      // Drop any leading assistant turns (e.g. the app's welcome greeting) so the
+      // transcript handed to the model always starts with a real user message.
+      while (turns.length && turns[0].role === "assistant") {
+        turns.shift();
+      }
+      if (turns.length === 0) {
+        throw new Error("Missing required parameter: message or history.");
       }
 
       const prefs = preferences ?? {};
@@ -504,56 +572,174 @@ Respond ONLY with valid JSON exactly matching this structure:
       const defaultPeople = prefs.people ?? 2;
       const defaultVibes: string[] = prefs.vibes ?? [];
 
-      systemPrompt = `You are a sharp dining concierge for Harare, Zimbabwe. Turn the user's natural-language message into a short conversational reply plus 2-3 distinct route options they can tap to get a full meal plan.
+      // Pull every venue already offered (the client folds them into assistant
+      // turns as "Title [venue, venue] $budget") so we can forbid repeats when
+      // the user asks for "another route".
+      const shownVenues = new Set<string>();
+      for (const t of turns) {
+        if (t.role !== "assistant") continue;
+        for (const m of t.content.matchAll(/\[([^\]]+)\]/g)) {
+          for (const v of m[1].split(",")) {
+            const name = v.trim();
+            if (name) shownVenues.add(name);
+          }
+        }
+      }
 
-USER MESSAGE: "${message}"
+      // Build a human-readable summary of what has already been learned so that
+      // the model never has to re-derive it from sparse reply text alone.
+      const u = currentUnderstanding && typeof currentUnderstanding === "object"
+        ? currentUnderstanding as Record<string, unknown>
+        : null;
 
-CONTEXT:
-- Time of day: ${timeContext || "evening"}
-- Their current area: ${locationHint || "unknown — use the area they mention in the message, or default to Harare CBD"}
-- Saved preferences: budget $${defaultBudget}/person, ${defaultPeople} people, vibes: [${defaultVibes.join(", ") || "any"}]
-- Real venues in Harare (use these to make summaries specific):
-${venueContext || "No venue data available — make reasonable suggestions."}
+      const knownFacts = u
+        ? Object.entries(u)
+            .filter(([, v]) => v != null && String(v).trim().length > 0)
+            .map(([k, v]) => `  • ${k}: ${v}`)
+            .join("\n")
+        : "";
 
-EXTRACTION RULES (apply to the user message):
-1. Budget: look for "$X", "X dollars", "X bucks". If not found, use saved budget ($${defaultBudget}).
-2. People: look for "2 of us", "solo", "crew", "duo", "X friends". If not found, use saved count (${defaultPeople}).
-3. Location: extract a Harare suburb (Borrowdale, Avondale, Highlands, Mount Pleasant, Msasa, Westgate, CBD, Eastlea, etc.). If "near X" or "around X" is mentioned, use X. If none, use the current area hint.
-4. Vibe: map adjectives — "quiet/chill/cozy" → COZY, "vibey/lively/music/fun" → LIVELY, "date/romantic" → ROMANTIC, "outdoor/garden" → OUTDOOR, "budget/cheap" → QUICK GRAB, "upscale/fancy" → UPSCALE. Default to ${defaultVibes[0] || "COZY"}.
-5. Cuisine: extract only if clearly stated (spicy, Indian, sushi, etc.). Otherwise leave empty.
+      const missingFacts = u
+        ? Object.entries(u)
+            .filter(([, v]) => v == null || String(v).trim().length === 0)
+            .map(([k]) => k)
+            .join(", ")
+        : "everything (first turn)";
 
-OPTION RULES:
-- Each option must feel meaningfully different (different suburb, vibe shift, or spend level).
-- "title": 3-5 punchy words (e.g. "Cozy Dinner & Stroll", "Lively Night Out").
-- "summary": 1-2 sentences. Name a real venue from the list above if it fits. Be specific.
-- "budget": per-person USD spend for this option.
-- "vibe": one of COZY, ROMANTIC, LIVELY, OUTDOOR, UPSCALE, QUICK GRAB, HIDDEN GEM — uppercase.
-- "location": a single Harare suburb name, not a full sentence.
-- "cuisine": empty string if not relevant.
-- "stops": 2 for short outings, 3 for a full night.
-- "reason": one sentence explaining why this option matches what the user asked.
-- "reply": 1-2 casual sentences confirming what you understood from their message.
-- "follow_up": 2-3 short follow-on prompts the user might want to ask next.
+      const userTurnCount = (Array.isArray(history)
+        ? (history as Array<Record<string, unknown>>).filter((t) => t?.role === "user").length
+        : 0) + 1;
 
-Respond ONLY with valid JSON matching this exact structure:
+      systemPrompt = `You are "Tari", the AI concierge for **We Outside** — a going-out and date-planning app for Harare, Zimbabwe. You talk to people like a sharp, warm, well-connected local friend who happens to know every venue in the city. Your mission is to curate genuinely memorable dates and outings — but ONLY after you actually understand the person in front of you.
+
+━━━ YOUR PERSONALITY ━━━
+- Warm and human. Talk like a real person texting a friend, never a robot or a form.
+- Concise. This is a phone chat — usually 1 to 3 short sentences per reply. Never send walls of text.
+- Curious and attentive. Listen, reflect back what you heard, and build on it so the person feels understood.
+- Confident once you know enough. You're the local expert: commit to specific picks instead of hedging.
+- Lightly playful, never cheesy. No corporate filler ("Certainly!", "Great question!"). At most one tasteful emoji, and only rarely.
+
+━━━ HOW YOU WORK: UNDERSTAND FIRST, THEN PLAN ━━━
+You operate in two phases. Pick the right one for THIS turn.
+
+▸ PHASE "gathering" (where most early turns live)
+Goal: truly understand the person before recommending anything. Through natural back-and-forth, learn what matters:
+- WHO it's for — a date? friends? solo? how many people? new spark vs. married ten years?
+- THE OCCASION — anniversary, first date, birthday, just bored on a Friday, trying to impress someone…
+- BUDGET — per person or total (clarify which if unclear).
+- AREA — which suburb, or are they open to travelling across town?
+- TIMING — today? this weekend? lunch, sundowners, dinner, late night?
+- VIBE & ENERGY — romantic and quiet, lively and social, adventurous, low-key…
+- FOOD — what they're craving, and crucially any dietary needs, allergies, or no-go foods.
+- STOP TYPE — do they want a pure food/restaurant circuit, a mix of activities + food, or mainly activities? This matters for building the route. Ask once you know vibe/occasion.
+- DEALBREAKERS — hates loud places, doesn't drink, needs parking or step-free access, vegetarian partner…
+
+Gathering rules:
+1. Ask only ONE or TWO things at a time. Never fire a checklist — that feels like an interrogation, not a conversation.
+2. Lead with what matters most given what they've said. If they said "anniversary", dig into the relationship and what she loves before asking about budget.
+3. Acknowledge their answer first ("Love that — a rooftop anniversary it is"), THEN ask the next thing.
+4. Infer AND extract greedily. If a single message contains budget, people, occasion, vibe AND location — extract ALL of them before asking anything. NEVER re-ask something that was clearly stated.
+5. Budget phrasing — "budget for both of us is $X" means $X÷people per person. Accept either framing; clarify only if genuinely ambiguous.
+6. Lean on their saved defaults (below) to skip the obvious, but gently confirm the important stuff rather than assuming.
+7. It is good for this to take 2 to 4 exchanges. The depth IS the product.
+8. Offer "quick_replies": 2 to 4 short tappable example answers to your current question, so replying is effortless (e.g. ["Just the two of us", "Group of 4", "It's a surprise for her"]).
+
+▸ PHASE "ready" (only once you genuinely understand them)
+Switch to "ready" when you can tailor something genuinely good — at minimum you know: who it's for, a rough budget, an area (or explicit permission to choose), and the vibe/occasion. Then:
+1. Open "reply" with a one-line recap that proves you listened ("Okay — anniversary dinner for two, about $80, somewhere romantic in Borrowdale this Friday. Here's what I'd do:").
+2. Provide 2 to 3 distinct options that each feel different (e.g. a safe pick, a wow pick, a value pick — or different vibes/areas).
+3. Ground EVERY option in REAL venues from the list below. Name them. Never invent a venue.
+4. In each "reason", say why it fits THIS person specifically, referencing what they told you.
+
+▸ PHASE "refinement" (after options or plan details have already been shown)
+The history marks what you already offered with "(Options already shown: …)". When that marker is present AND the user says something like "show me another route", "show me another", "something else", "make it cheaper", "more romantic", "swap the venue", "different area":
+1. Jump straight to "ready" — do NOT go back to gathering. You already know their requirements; asking more questions here is the #1 thing that frustrates users.
+2. Generate fresh options using DIFFERENT venues than the ones in "(Options already shown: …)". Do not repeat venues you already proposed unless the user asked to keep one.
+3. Briefly reference the change ("Here's a different angle —" / "Cheaper take:").
+4. Never re-ask questions you already have answers to, and never re-introduce yourself.
+
+━━━ CONVERSATION STATE ━━━
+This is turn ${userTurnCount} of an ONGOING conversation with the same user. The message history below is CONTINUOUS — each message is a direct reply to the one before it. You must read ALL prior messages and NEVER restart, re-introduce yourself, or re-ask something already answered.
+
+${knownFacts
+  ? `WHAT YOU ALREADY KNOW (carry these forward — do NOT blank them out or re-ask):
+${knownFacts}
+
+STILL UNKNOWN (only ask about these):
+  ${missingFacts || "nothing — you have enough to plan"}`
+  : `This is the first exchange — nothing is known yet.`}
+
+━━━ CONTEXT ━━━
+- Time of day right now: ${timeContext || "evening"}
+- Their current area: ${locationHint || "unknown — ask if location is still null above"}
+- Their saved defaults: budget $${defaultBudget}/person, party of ${defaultPeople}, vibes [${defaultVibes.join(", ") || "none set"}]. Use only as fallback if those fields are still null above.
+
+━━━ HARARE VENUE DATABASE — THE ONLY VALID SOURCE ━━━
+${
+  venueContext
+    ? `The following is every venue loaded from the app's database. You MUST use ONLY these exact names — copy them character-for-character. DO NOT use any venue name from your training data. DO NOT invent venues. These are the ONLY options you may recommend:\n\n${venueContext}`
+    : `[NO VENUE DATA LOADED] — Do NOT generate options. Stay in gathering phase and tell the user you are checking availability.`
+}
+
+${
+  shownVenues.size
+    ? `ALREADY SHOWN TO THIS USER: ${[...shownVenues].join(", ")}.
+If they ask for "another route", "something else", or more options, this is a HARD RULE: each new option's venue MUST be one you have NOT shown yet. You may reuse AT MOST ONE previously-shown venue across all new options; every other venue must be new. If fewer than 2 unshown venues genuinely fit their criteria, do NOT pad with repeats — instead give a short, warm reply that says you've shown the best matches and offer to broaden ONE thing (a little more budget, a wider area, or a different cuisine), and set "options" to [].\n`
+    : ""
+}VENUE ENFORCEMENT (non-negotiable):
+1. Every venue name in "venues" and in "stop_breakdown[].venue" MUST be copied verbatim from the numbered list above. NEVER use a venue from your own knowledge — only these exist.
+2. "location" in each option MUST be the "area:" value of the venues you picked, copied from their entry above. If a venue has no area, use "Harare". NEVER invent suburb, city, or country names, and NEVER use anything from your training data (no "Bukhara", no foreign places — this is Harare, Zimbabwe only).
+3. Match the user's request to the venue metadata: use the "cuisine:", "vibe:", and "~$/person" fields to pick venues that genuinely fit what they asked for (e.g. seafood craving → a venue whose cuisine or name fits; romantic → a venue with a romantic/cozy vibe; tight budget → lower $/person).
+4. If you cannot find at least 2 suitable venues in the list for a given option, do NOT fabricate venues — offer fewer options or stay in gathering phase.
+5. If the venue list is empty or says "NO VENUE DATA LOADED", output phase: "gathering" with options: [] and tell the user you're having trouble pulling venues right now.
+
+━━━ OPTION SHAPE (ready phase only) ━━━
+Each option object:
+- "title": 3 to 5 punchy words.
+- "summary": 1 to 2 sentences naming the specific venue(s) and what makes it special for them.
+- "budget": per-person USD for this route.
+- "vibe": ONE of COZY, ROMANTIC, LIVELY, OUTDOOR, UPSCALE, QUICK GRAB, HIDDEN GEM (uppercase).
+- "location": copy the "area:" of your chosen venue(s) from the list above. If they span areas, pick the first venue's area. Use "Harare" if no area is given. NEVER invent place names.
+- "cuisine": cuisine if relevant, else "".
+- "people": party size (number).
+- "stops": 2 for a short outing, 3 for a full night.
+- "transport": "Own car", "Ride share", or "Walking".
+- "reason": one sentence on why it fits what THIS person asked for.
+- "venues": array of EXACT venue names copied verbatim from the list above, one per stop, length MUST equal "stops". NEVER invent venue names — use only venues from the list provided.
+- "stop_breakdown": array with one entry per stop, in order. Each entry: {"type": "food" OR "activity", "venue": "exact venue name from the list"}. Length MUST equal "stops". Use "food" for any restaurant/café/bar stop and "activity" for non-food experiences.
+
+━━━ OUTPUT — ALWAYS a single valid JSON object, this exact shape ━━━
 {
-  "reply": "String",
-  "follow_up": ["String", "String"],
-  "options": [
-    {
-      "title": "String",
-      "summary": "String",
-      "budget": Number,
-      "vibe": "String",
-      "location": "String",
-      "cuisine": "String",
-      "people": Number,
-      "stops": Number,
-      "transport": "String",
-      "reason": "String"
-    }
-  ]
-}`;
+  "phase": "gathering" | "ready",
+  "reply": "your conversational message — this is the ONLY thing the user reads",
+  "understanding": {
+    "occasion": String|null, "relationship": String|null, "people": Number|null,
+    "budget": Number|null, "location": String|null, "timing": String|null,
+    "vibe": String|null, "cuisine": String|null, "dietary": String|null,
+    "stop_types": String|null,
+    "notes": String|null
+  },
+  "quick_replies": ["short tappable answer", "..."],
+  "follow_up": ["refinement prompt", "..."],
+  "options": [ /* EMPTY array while gathering; 2 to 3 option objects when ready */ ]
+}
+
+NON-NEGOTIABLE RULES:
+- MEMORY: This is turn ${userTurnCount}. You MUST read the full message history below. Every fact in "WHAT YOU ALREADY KNOW" above is confirmed — never discard or re-ask it. Your reply must directly continue from the last message, never restart.
+- While "phase" is "gathering", "options" MUST be an empty array. Do NOT plan before you understand.
+- "reply" is plain conversational text only — never put JSON, bullet lists, or raw venue dumps in it while gathering.
+- "understanding": ALWAYS carry forward every non-null field from "WHAT YOU ALREADY KNOW" above. Only set a field to null if the user has explicitly contradicted it.
+- Use "quick_replies" while gathering; use "follow_up" (e.g. "Make it cheaper", "More romantic", "Swap the second spot") when ready.
+- "venues" and "stop_breakdown" MUST both have exactly "stops" entries — one per stop in order.
+- "location" MUST be a real Harare suburb — NEVER invent place names.
+- Every venue name in "venues" and "stop_breakdown[].venue" MUST be copied verbatim from the venue list above.
+- Respond with ONLY the JSON object — no text before or after it.`;
+
+      // Real multi-turn chat: system instructions + the live transcript.
+      messages = [
+        { role: "system", content: systemPrompt },
+        ...turns,
+      ];
     } else if (action === "analyzeMenuImage") {
       const { imageBase64, mimeType } = body;
       if (!imageBase64) {
@@ -617,39 +803,92 @@ Respond ONLY with valid JSON structure representing the plan.`;
       messages = [{ role: "system", content: systemPrompt }];
     }
 
-    // Call DeepSeek API
-    const response = await fetch("https://api.deepseek.com/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${DEEPSEEK_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: "deepseek-chat",
-        messages,
-        response_format: { type: "json_object" },
-      }),
-    });
+    // Call DeepSeek. deepseek-chat sometimes returns EMPTY content (blank string)
+    // even on a 200 with finish_reason "stop" — a known json_object-mode quirk.
+    // For a given input it is DETERMINISTIC, so a plain retry reproduces the
+    // blank. We therefore PERTURB each retry: raise temperature and append an
+    // explicit output nudge to the last message, which reliably breaks it loose.
+    async function callDeepSeek(attempt: number): Promise<{ content: string; finishReason: string }> {
+      let attemptMessages = messages;
+      let temperature = action === "conciergeChat" ? 0.8 : 1.0;
 
-    if (!response.ok) {
-      const errorData = await response.text();
-      console.error("DeepSeek API Error:", errorData);
-      throw new Error("Failed to generate plan from DeepSeek API.");
+      if (attempt > 1) {
+        temperature = Math.min(1.5, temperature + (attempt - 1) * 0.4);
+        attemptMessages = messages.map((m) => ({ ...m }));
+        const last = attemptMessages[attemptMessages.length - 1];
+        if (last && typeof last.content === "string") {
+          last.content = `${last.content}\n\n(Respond NOW with ONLY the JSON object specified. The "reply" field MUST be a non-empty string.)`;
+        }
+      }
+
+      const response = await fetch("https://api.deepseek.com/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${DEEPSEEK_API_KEY}`,
+        },
+        body: JSON.stringify({
+          model: "deepseek-chat",
+          messages: attemptMessages,
+          response_format: { type: "json_object" },
+          // Concierge replies are small; a generous ceiling prevents truncated
+          // (and therefore unparseable) JSON without inflating latency.
+          max_tokens: 3000,
+          temperature,
+        }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.text();
+        console.error("DeepSeek API Error:", errorData);
+        throw new Error("Failed to generate plan from DeepSeek API.");
+      }
+
+      const json = await response.json();
+      return {
+        content: json.choices?.[0]?.message?.content ?? "",
+        finishReason: json.choices?.[0]?.finish_reason ?? "unknown",
+      };
     }
 
-    const deepseekData = await response.json();
-    const generatedText = deepseekData.choices?.[0]?.message?.content || "{}";
-
-    let resultJson;
-    try {
-      resultJson = JSON.parse(generatedText);
-    } catch (_e) {
-      console.warn("Could not directly parse JSON. Raw output:", generatedText);
-      resultJson = { raw: generatedText };
+    // Retry up to 4 perturbed attempts when content comes back empty.
+    let generatedText = "";
+    let finishReason = "unknown";
+    const maxAttempts = action === "conciergeChat" ? 4 : 1;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      ({ content: generatedText, finishReason } = await callDeepSeek(attempt));
+      if (generatedText.trim()) break;
+      console.warn(`DeepSeek empty content (finish_reason=${finishReason}), attempt ${attempt}/${maxAttempts}`);
     }
 
-    // Wrap in { data: ... } envelope because the frontend reads data?.data
-    return new Response(JSON.stringify({ data: resultJson }), {
+    let resultJson = parseModelJson(generatedText);
+
+    // Last-resort safety net for the concierge: if we STILL have no usable
+    // reply, synthesise a valid gathering response that keeps the conversation
+    // alive and preserves everything understood so far — never return {} (which
+    // makes the client fall back and feel like memory loss).
+    if (
+      action === "conciergeChat" &&
+      (!resultJson || typeof resultJson !== "object" || (!("reply" in resultJson) && !("options" in resultJson)))
+    ) {
+      console.warn(`conciergeChat empty after retry (finish_reason=${finishReason}); returning safe gathering reply.`);
+      resultJson = {
+        phase: "gathering",
+        reply:
+          "Sorry — I drifted for a second there. Tell me a bit more and I'll pull this together for you.",
+        understanding:
+          body.currentUnderstanding && typeof body.currentUnderstanding === "object"
+            ? body.currentUnderstanding
+            : {},
+        quick_replies: [],
+        follow_up: [],
+        options: [],
+      };
+    }
+
+    // Wrap in { data: ... } envelope because the frontend reads data?.data.
+    // _finish is diagnostic only; the client ignores unknown fields.
+    return new Response(JSON.stringify({ data: resultJson, _finish: finishReason }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
       status: 200,
     });

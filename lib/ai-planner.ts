@@ -479,6 +479,7 @@ async function _selectAndCompose(
   cuisine: string | undefined,
   activity: string | undefined,
   excludedVenueNames: string[] | undefined,
+  pinnedVenueNames?: string[],
 ): Promise<{ plans: AIPlan[]; skeletons: ItineraryPlanSkeleton[] }> {
   const cuisines = parseTagCsv(cuisine);
   const activities = parseTagCsv(activity);
@@ -489,7 +490,7 @@ async function _selectAndCompose(
       setTimeout(() => resolve([]), 12000),
     );
     skeletons = await Promise.race([
-      selectItineraryVenues({ budget, vibe, cuisines, activities, people, stops, excludedVenueNames, location }),
+      selectItineraryVenues({ budget, vibe, cuisines, activities, people, stops, excludedVenueNames, location, pinnedVenueNames }),
       selectionTimeout,
     ]);
   } catch (err) {
@@ -547,6 +548,7 @@ export async function generateAIPlans(
   cuisine?: string,
   activity?: string,
   excludedVenueNames?: string[],
+  pinnedVenueNames?: string[],
 ): Promise<AIPlan[]> {
   // ── Quota check ──────────────────────────────────────────────────────────
   let quotaSource = "free_quota";
@@ -585,7 +587,7 @@ export async function generateAIPlans(
   }
 
   const { plans } = await _selectAndCompose(
-    budget, vibe, location, transport, people, stops, cuisine, activity, excludedVenueNames,
+    budget, vibe, location, transport, people, stops, cuisine, activity, excludedVenueNames, pinnedVenueNames,
   );
 
   // ── Increment usage after a successful generation ──

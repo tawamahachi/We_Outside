@@ -1014,6 +1014,8 @@ export interface ItineraryCriteria {
   excludedVenueNames?: string[];
   /** Suburb/area hint (e.g. "Borrowdale") — used to prefer nearby venues. */
   location?: string;
+  /** Exact venue names to use (bypasses normal selection — used by concierge drill-down). */
+  pinnedVenueNames?: string[];
 }
 
 const ACTIVITY_EMOJI: Record<string, string> = {
@@ -1229,8 +1231,16 @@ export async function selectItineraryVenues(
 ): Promise<ItineraryPlanSkeleton[]> {
   let pool = await getAllRestaurants({ includeMenuless: true });
 
+  // When the concierge has already committed to specific venues, pin them.
+  if (criteria.pinnedVenueNames?.length) {
+    const pins = criteria.pinnedVenueNames.map((n) => n.trim().toLowerCase());
+    const pinned = pool.filter((r) => pins.includes(r.name.trim().toLowerCase()));
+    // Fall through to normal selection if none of the pins matched the DB.
+    if (pinned.length >= 1) pool = pinned;
+  }
+
   // Prefer venues in the target location when enough local venues exist.
-  if (criteria.location && criteria.location.trim() && criteria.location.toLowerCase() !== "anywhere") {
+  if (!criteria.pinnedVenueNames?.length && criteria.location && criteria.location.trim() && criteria.location.toLowerCase() !== "anywhere") {
     const loc = criteria.location.trim().toLowerCase();
     const localPool = pool.filter((r) => r.location.toLowerCase().includes(loc));
     if (localPool.length >= 2) pool = localPool;

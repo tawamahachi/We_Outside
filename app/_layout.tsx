@@ -45,7 +45,7 @@ function RootNavigator() {
       <Stack
         screenOptions={{
           headerShown: false,
-          contentStyle: { backgroundColor: "#000000" },
+          contentStyle: { backgroundColor: "#F4F1EA" },
           animation: "slide_from_right",
         }}
       />
@@ -59,8 +59,8 @@ export default function RootLayout() {
       <ThemeProvider>
         <AuthProvider>
           <SubscriptionProvider>
-            <View style={{ flex: 1, backgroundColor: "#000000" }}>
-              <StatusBar style="light" />
+            <View style={{ flex: 1, backgroundColor: "#F4F1EA" }}>
+              <StatusBar style="dark" />
               <RootNavigator />
             </View>
           </SubscriptionProvider>

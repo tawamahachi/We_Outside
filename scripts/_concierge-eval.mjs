@@ -1,0 +1,227 @@
+// Concierge evaluation harness — replicates the client flow against the LIVE
+// edge function so we can observe real multi-turn behaviour. Run:
+//   node scripts/_concierge-eval.mjs
+import { readFileSync } from "node:fs";
+
+// --- load .env.local -------------------------------------------------------
+const env = {};
+for (const line of readFileSync(".env.local", "utf8").split("\n")) {
+  const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+  if (m) env[m[1]] = m[2].replace(/^["']|["']$/g, "");
+}
+const URL = env.EXPO_PUBLIC_SUPABASE_URL;
+const ANON = env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+if (!URL || !ANON) throw new Error("Missing Supabase creds in .env.local");
+
+const headers = {
+  "Content-Type": "application/json",
+  apikey: ANON,
+  Authorization: `Bearer ${ANON}`,
+};
+
+// --- replicate buildVenueSnapshot -----------------------------------------
+function cleanArea(raw) {
+  if (!raw) return "Harare";
+  let s = String(raw)
+    .replace(/^[A-Z0-9]{4,}\+[A-Z0-9]{2,}\s*/i, "")
+    .replace(/,\s*(Harare|Zimbabwe)\s*$/gi, "")
+    .trim();
+  return s || "Harare";
+}
+
+async function buildVenueSnapshot(limit = 30) {
+  const res = await fetch(
+    `${URL}/rest/v1/restaurant_list_view?select=name,location,category,rating,review_count,cuisines,vibes,activities,cost_per_person,price_level,menu_item_count&order=review_count.desc&limit=${limit}`,
+    { headers },
+  );
+  const data = await res.json();
+  if (!Array.isArray(data) || !data.length)
+    return { context: "", names: new Set(), suburbs: new Set() };
+  const names = new Set();
+  const suburbs = new Set();
+  const context = data
+    .map((v, i) => {
+      if (v.name) names.add(String(v.name));
+      const area = cleanArea(v.location);
+      if (area && area !== "Harare") suburbs.add(area);
+      const cuisines = Array.isArray(v.cuisines) && v.cuisines.length ? v.cuisines.slice(0, 3).join(", ") : "";
+      const vibes = Array.isArray(v.vibes) && v.vibes.length ? v.vibes.slice(0, 3).join(", ") : "";
+      const activities = Array.isArray(v.activities) && v.activities.length ? v.activities.slice(0, 3).join(", ") : "";
+      const price = v.cost_per_person ? `~$${Math.round(Number(v.cost_per_person))}/person` : v.price_level || "";
+      const parts = [
+        `${i + 1}. ${v.name}`, v.category,
+        cuisines && `cuisine: ${cuisines}`, vibes && `vibe: ${vibes}`,
+        activities && `activities: ${activities}`, price, area && `area: ${area}`,
+        v.menu_item_count ? `${v.menu_item_count} menu items` : "",
+      ].filter(Boolean);
+      return parts.join(" | ");
+    })
+    .join("\n");
+  return { context, names, suburbs };
+}
+
+// --- call the function -----------------------------------------------------
+async function callConcierge(body) {
+  const res = await fetch(`${URL}/functions/v1/curate-vibe`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+  });
+  const json = await res.json();
+  if (!res.ok) throw new Error(`HTTP ${res.status}: ${JSON.stringify(json)}`);
+  return { data: json.data, finish: json._finish };
+}
+
+// --- scripted conversation -------------------------------------------------
+const SCRIPT = [
+  "i want a date night with my girlfriend, looking for a cool place with great aesthetics and good food somewhere romantic and not much noise, my budget for food for both of us is 30",
+  "Open to any area",
+  "No dietary restrictions, she loves seafood though",
+  "Just dinner, no activity",
+  "Show me another route",
+];
+
+function buildHistory(messages) {
+  return messages
+    .filter((m) => !m.isAction)
+    .map((m) => {
+      let content = m.text;
+      if (m.options?.length) {
+        const shown = m.options
+          .map((o) => {
+            const venues = o.venues?.length ? o.venues : (o.stop_breakdown ?? []).map((s) => s.venue);
+            return `${o.title} [${venues.join(", ")}] $${o.budget}`;
+          })
+          .join("; ");
+        content += `\n(Options already shown: ${shown})`;
+      }
+      return { role: m.role, content };
+    })
+    .filter((t) => t.content.trim().length > 0)
+    .slice(-12);
+}
+
+// Only flag a location as bad if it looks foreign / invented — i.e. it's not
+// "Harare", not a recognised local area token, and not derivable from the data.
+const LOCAL_AREA_HINTS = ["harare", "borrowdale", "avondale", "msasa", "highlands", "greendale", "hatfield", "belgravia", "mount pleasant", "mt pleasant", "newlands", "milton park", "eastlea", "cbd", "town", "pomona", "marlborough", "chisipite", "ballantyne"];
+function locationLooksInvented(loc, suburbs) {
+  if (!loc) return false;
+  const l = loc.toLowerCase();
+  if (LOCAL_AREA_HINTS.some((h) => l.includes(h))) return false;
+  // derivable from a real venue area substring?
+  for (const s of suburbs) {
+    if (s.toLowerCase().includes(l) || l.includes(s.toLowerCase().split(",")[0].trim())) return false;
+  }
+  return true; // nothing local matched → likely invented
+}
+
+const C = { reset: "\x1b[0m", dim: "\x1b[2m", cyan: "\x1b[36m", green: "\x1b[32m", yellow: "\x1b[33m", red: "\x1b[31m", bold: "\x1b[1m" };
+
+async function main() {
+  const snap = await buildVenueSnapshot();
+  console.log(`${C.dim}Loaded ${snap.names.size} venues, ${snap.suburbs.size} suburbs${C.reset}`);
+  console.log(`${C.dim}Suburbs: ${[...snap.suburbs].join(", ")}${C.reset}\n`);
+
+  const messages = [
+    { role: "assistant", text: "Hey, I'm Tari…", understanding: undefined },
+  ];
+
+  // Rubric counters.
+  const rubric = { hallucinatedVenues: 0, collapses: 0, contextLost: 0, repeatRouteFailed: 0, turns: 0 };
+  let lastShownVenues = [];
+
+  for (let i = 0; i < SCRIPT.length; i++) {
+    const userText = SCRIPT[i];
+    messages.push({ role: "user", text: userText });
+    const history = buildHistory(messages);
+    const currentUnderstanding = [...messages].reverse().find((m) => m.role === "assistant" && m.understanding)?.understanding;
+    const latestUserMessage = userText;
+
+    console.log(`${C.bold}${C.cyan}── TURN ${i + 1} ──${C.reset}`);
+    console.log(`${C.cyan}USER:${C.reset} ${userText}`);
+
+    let data, finish;
+    try {
+      ({ data, finish } = await callConcierge({
+        action: "conciergeChat",
+        message: latestUserMessage,
+        history,
+        preferences: { budget: 50, people: 2, vibes: [] },
+        locationHint: null,
+        timeContext: "evening",
+        venueContext: snap.context || null,
+        currentUnderstanding: currentUnderstanding ?? null,
+      }));
+    } catch (e) {
+      console.log(`${C.red}ERROR: ${e.message}${C.reset}\n`);
+      break;
+    }
+
+    rubric.turns++;
+    const phase = (data?.options?.length ?? 0) > 0 ? "ready" : "gathering";
+    const isSafeFallback = data?.reply?.startsWith("Sorry — I drifted");
+    console.log(`${C.green}TARI [${phase}]:${C.reset} ${data?.reply ?? "(no reply)"} ${C.dim}(finish=${finish})${C.reset}`);
+    if (!data?.reply || isSafeFallback) {
+      rubric.collapses++;
+      if (!data?.reply) console.log(`${C.red}  RAW DATA: ${JSON.stringify(data).slice(0, 800)}${C.reset}`);
+    }
+
+    // understanding — context retention
+    const u = data?.understanding ?? {};
+    const known = Object.entries(u).filter(([, v]) => v != null && String(v).trim()).map(([k, v]) => `${k}=${v}`);
+    console.log(`${C.yellow}  understanding:${C.reset} ${known.join(", ") || "(empty)"}`);
+    if (i > 0 && known.length === 0) rubric.contextLost++;
+
+    if (data?.quick_replies?.length) console.log(`${C.dim}  quick_replies: ${data.quick_replies.join(" | ")}${C.reset}`);
+
+    // options + venue validation
+    let theseVenues = [];
+    if (data?.options?.length) {
+      for (const opt of data.options) {
+        const venues = opt.venues ?? (opt.stop_breakdown ?? []).map((s) => s.venue);
+        theseVenues.push(...venues);
+        const bad = venues.filter((v) => v && !snap.names.has(v) && ![...snap.names].some((n) => n.toLowerCase() === String(v).toLowerCase()));
+        rubric.hallucinatedVenues += bad.length;
+        const locBad = locationLooksInvented(opt.location, snap.suburbs);
+        if (locBad) rubric.hallucinatedVenues += 1;
+        console.log(`  • ${C.bold}${opt.title}${C.reset} ($${opt.budget}, ${opt.location}${locBad ? ` ${C.red}⚠INVENTED-LOCATION${C.reset}` : ""})`);
+        console.log(`    venues: ${venues.map((v) => (bad.includes(v) ? `${C.red}${v}⚠HALLUCINATED${C.reset}` : `${C.green}${v}${C.reset}`)).join(", ") || "(none)"}`);
+      }
+    }
+
+    // "show me another route" should produce DIFFERENT venues, not re-gather.
+    if (/another route|something else|show me another/i.test(userText)) {
+      if (phase !== "ready") {
+        rubric.repeatRouteFailed++;
+        console.log(`${C.red}  ✗ refinement: re-gathered instead of showing another route${C.reset}`);
+      } else if (theseVenues.length && lastShownVenues.length && theseVenues.every((v) => lastShownVenues.includes(v))) {
+        rubric.repeatRouteFailed++;
+        console.log(`${C.red}  ✗ refinement: repeated the same venues${C.reset}`);
+      } else {
+        console.log(`${C.green}  ✓ refinement: fresh route delivered${C.reset}`);
+      }
+    }
+    if (theseVenues.length) lastShownVenues = theseVenues;
+
+    messages.push({
+      role: "assistant",
+      text: data?.reply ?? "",
+      understanding: data?.understanding,
+      options: data?.options,
+    });
+    console.log();
+  }
+
+  // ── RUBRIC ────────────────────────────────────────────────────────────────
+  const pass = (n) => (n === 0 ? `${C.green}PASS${C.reset}` : `${C.red}FAIL (${n})${C.reset}`);
+  console.log(`${C.bold}══════ RUBRIC ══════${C.reset}`);
+  console.log(`  Hallucinated venues/locations : ${pass(rubric.hallucinatedVenues)}`);
+  console.log(`  Reply collapses (empty/drift) : ${pass(rubric.collapses)}`);
+  console.log(`  Context lost mid-convo        : ${pass(rubric.contextLost)}`);
+  console.log(`  "Another route" refinement    : ${pass(rubric.repeatRouteFailed)}`);
+  const allGreen = rubric.hallucinatedVenues === 0 && rubric.collapses === 0 && rubric.contextLost === 0 && rubric.repeatRouteFailed === 0;
+  console.log(`${C.bold}  OVERALL: ${allGreen ? `${C.green}✓ ALL GREEN${C.reset}` : `${C.red}✗ NEEDS WORK${C.reset}`}${C.reset}`);
+  process.exitCode = allGreen ? 0 : 1;
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

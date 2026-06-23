@@ -2,11 +2,13 @@ import { View, Text } from "react-native";
 import { Copy, MapPin } from "lucide-react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { useTheme } from "@/context/ThemeContext";
-import { mono, TRACK, DEPTH } from "@/lib/design";
-import { OffsetShadowCard } from "./OffsetShadowCard";
+import { serif, sans, RADIUS } from "@/lib/design";
+import { SoftCard } from "./SoftCard";
 import { PressableScale } from "./PressableScale";
-import { ScanlineOverlay } from "./ScanlineOverlay";
 import type { ItineraryItem, MealOption } from "@/lib/plan-types";
+
+const OVER = "#D98A3D";
+const WITHIN = "#7D9B84";
 
 interface RouteTimelineProps {
   stops: ItineraryItem[];
@@ -16,8 +18,9 @@ interface RouteTimelineProps {
 
 /**
  * Route-map presentation of an itinerary: a connected vertical line with a
- * numbered node per stop and a stop card showing the venue, a per-stop budget
- * meter, role/activity badge, and meal combos with over-budget items stamped.
+ * numbered node per stop and a soft stop card showing the venue, a per-stop
+ * budget meter, role/activity badge, and meal combos with over-budget items
+ * stamped. Golden Hour styling — serif venues, soft cards, warm rails.
  */
 export function RouteTimeline({ stops, people = 2, onCopySplit }: RouteTimelineProps) {
   const { colors } = useTheme();
@@ -31,6 +34,7 @@ export function RouteTimeline({ stops, people = 2, onCopySplit }: RouteTimelineP
         const spend = stop.estimated_cost_usd ?? 0;
         const over = !!stop.over_budget || spend > stopBudget;
         const ratio = Math.max(0.06, Math.min(spend / Math.max(stopBudget, 1), 1));
+        const nodeColor = isActivity ? colors.primary : colors.accent;
         // "Name · Area" → split for emphasis
         const [venueName, ...rest] = stop.location.split(" · ");
         const area = rest.join(" · ");
@@ -47,7 +51,7 @@ export function RouteTimeline({ stops, people = 2, onCopySplit }: RouteTimelineP
                 style={{
                   width: 2,
                   height: 18,
-                  backgroundColor: index === 0 ? "transparent" : colors.textPrimary,
+                  backgroundColor: index === 0 ? "transparent" : colors.border,
                 }}
               />
               <View
@@ -55,14 +59,12 @@ export function RouteTimeline({ stops, people = 2, onCopySplit }: RouteTimelineP
                   width: 30,
                   height: 30,
                   borderRadius: 15,
-                  borderWidth: 2,
-                  borderColor: colors.textPrimary,
-                  backgroundColor: isActivity ? colors.primary : colors.accent,
+                  backgroundColor: nodeColor,
                   alignItems: "center",
                   justifyContent: "center",
                 }}
               >
-                <Text style={{ fontFamily: mono, fontSize: 13, fontWeight: "900", color: colors.background }}>
+                <Text style={{ fontFamily: serif, fontSize: 14, fontWeight: "700", color: "#FFFFFF" }}>
                   {index + 1}
                 </Text>
               </View>
@@ -71,116 +73,105 @@ export function RouteTimeline({ stops, people = 2, onCopySplit }: RouteTimelineP
                   width: 2,
                   flex: 1,
                   minHeight: 24,
-                  backgroundColor: isLast ? "transparent" : colors.textPrimary,
+                  backgroundColor: isLast ? "transparent" : colors.border,
                 }}
               />
             </View>
 
             {/* ── Stop card ── */}
             <View style={{ flex: 1, paddingBottom: 18, paddingTop: 4 }}>
-              <OffsetShadowCard depth={DEPTH.sm} fill={colors.surface} radius={8} contentStyle={{ overflow: "hidden" }}>
-                <ScanlineOverlay opacity={0.03} />
+              <SoftCard fill={colors.surface} radius={RADIUS.xl} contentStyle={{ overflow: "hidden" }}>
                 {/* header */}
                 <View
                   style={{
                     flexDirection: "row",
                     alignItems: "center",
                     justifyContent: "space-between",
-                    paddingHorizontal: 14,
-                    paddingTop: 12,
+                    paddingHorizontal: 16,
+                    paddingTop: 14,
                   }}
                 >
-                  <Text style={{ fontFamily: mono, fontSize: 11, fontWeight: "900", color: colors.textSecondary, letterSpacing: TRACK.label }}>
+                  <Text style={{ fontFamily: sans, fontSize: 12, fontWeight: "700", color: colors.textSecondary, letterSpacing: 0.5 }}>
                     {stop.time}
                   </Text>
                   <View
                     style={{
-                      borderWidth: 1,
-                      borderColor: isActivity ? colors.primary : colors.accent,
-                      backgroundColor: (isActivity ? colors.primary : colors.accent) + "22",
-                      borderRadius: 4,
-                      paddingHorizontal: 7,
-                      paddingVertical: 3,
+                      backgroundColor: nodeColor + "20",
+                      borderRadius: RADIUS.pill,
+                      paddingHorizontal: 10,
+                      paddingVertical: 4,
                     }}
                   >
-                    <Text
-                      style={{
-                        fontFamily: mono,
-                        fontSize: 8,
-                        fontWeight: "900",
-                        color: isActivity ? colors.primary : colors.accent,
-                        letterSpacing: 1.5,
-                      }}
-                    >
-                      {isActivity ? "ACTIVITY" : "FOOD STOP"}
+                    <Text style={{ fontFamily: sans, fontSize: 10, fontWeight: "700", color: isActivity ? "#56745d" : colors.accent }}>
+                      {isActivity ? "Activity" : "Food stop"}
                     </Text>
                   </View>
                 </View>
 
                 {/* venue */}
-                <View style={{ paddingHorizontal: 14, marginTop: 8 }}>
-                  <Text style={{ fontFamily: mono, fontSize: 16, fontWeight: "900", color: colors.textPrimary, textTransform: "uppercase", letterSpacing: TRACK.tight }} numberOfLines={2}>
+                <View style={{ paddingHorizontal: 16, marginTop: 8 }}>
+                  <Text style={{ fontFamily: serif, fontSize: 19, fontWeight: "600", color: colors.textPrimary, letterSpacing: -0.3 }} numberOfLines={2}>
                     {venueName}
                   </Text>
                   {area ? (
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 }}>
-                      <MapPin size={10} color={colors.textSecondary} />
-                      <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary }} numberOfLines={1}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 4 }}>
+                      <MapPin size={11} color={colors.accent} />
+                      <Text style={{ fontFamily: sans, fontSize: 12, color: colors.textSecondary }} numberOfLines={1}>
                         {area}
                       </Text>
                     </View>
                   ) : null}
-                  <Text style={{ fontFamily: mono, fontSize: 11, color: colors.textSecondary, lineHeight: 17, marginTop: 8 }}>
+                  <Text style={{ fontFamily: sans, fontSize: 13, color: colors.textSecondary, lineHeight: 19, marginTop: 8 }}>
                     {stop.activity}
                   </Text>
                 </View>
 
                 {/* budget meter */}
-                <View style={{ paddingHorizontal: 14, marginTop: 12 }}>
-                  <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 5 }}>
-                    <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textSecondary, letterSpacing: 1 }}>
-                      {isActivity ? "EST. COST" : over ? "OVER BUDGET" : "WITHIN BUDGET"}
+                <View style={{ paddingHorizontal: 16, marginTop: 14 }}>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 6 }}>
+                    <Text style={{ fontFamily: sans, fontSize: 11, color: colors.textSecondary }}>
+                      {isActivity ? "Est. cost" : over ? "Over budget" : "Within budget"}
                     </Text>
-                    <Text style={{ fontFamily: mono, fontSize: 10, fontWeight: "900", color: over ? "#e0894a" : colors.accent }}>
+                    <Text style={{ fontFamily: sans, fontSize: 12, fontWeight: "700", color: over ? OVER : colors.accent }}>
                       ${spend} / ${Math.round(stopBudget)}
                     </Text>
                   </View>
-                  <View style={{ height: 7, borderRadius: 4, borderWidth: 1, borderColor: colors.textPrimary, overflow: "hidden" }}>
-                    <View style={{ width: `${ratio * 100}%`, height: "100%", backgroundColor: over ? "#e0894a" : "#5fa06f" }} />
+                  <View style={{ height: 8, borderRadius: 999, backgroundColor: colors.background, overflow: "hidden" }}>
+                    <View style={{ width: `${ratio * 100}%`, height: "100%", borderRadius: 999, backgroundColor: over ? OVER : WITHIN }} />
                   </View>
                 </View>
 
                 {/* meal combos (food stops only) */}
                 {!isActivity && stop.meal_options.length > 0 ? (
-                  <View style={{ padding: 14, gap: 10 }}>
+                  <View style={{ padding: 16, gap: 10 }}>
                     {stop.meal_options.map((combo, ci) => (
                       <View
                         key={`${combo.combo_name}-${ci}`}
-                        style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 6, padding: 10 }}
+                        style={{ borderWidth: 1, borderColor: colors.border, borderRadius: RADIUS.soft, padding: 12 }}
                       >
                         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-                          <Text style={{ fontFamily: mono, fontSize: 11, fontWeight: "700", color: colors.textPrimary, textTransform: "uppercase", flex: 1 }} numberOfLines={1}>
+                          <Text style={{ fontFamily: serif, fontSize: 14, fontWeight: "600", color: colors.textPrimary, flex: 1 }} numberOfLines={1}>
                             {combo.combo_name}
                           </Text>
-                          <Text style={{ fontFamily: mono, fontSize: 13, fontWeight: "900", color: colors.accent }}>
+                          <Text style={{ fontFamily: serif, fontSize: 15, fontWeight: "700", color: colors.accent }}>
                             ${combo.combo_total.toFixed(2)}
                           </Text>
                         </View>
                         {combo.items.map((item, ii) => (
-                          <View key={`${item.dish}-${ii}`} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 2, gap: 8 }}>
-                            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1 }}>
+                          <View key={`${item.dish}-${ii}`} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 3, gap: 8 }}>
+                            <View style={{ flexDirection: "row", alignItems: "center", gap: 7, flex: 1 }}>
                               {item.is_extra ? (
-                                <Text style={{ fontFamily: mono, fontSize: 7, color: "#e0894a", borderWidth: 1, borderColor: "#e0894a", borderRadius: 3, paddingHorizontal: 4, paddingVertical: 1 }}>
+                                <Text style={{ fontFamily: sans, fontSize: 8, fontWeight: "700", color: OVER, borderRadius: 4, backgroundColor: OVER + "1F", paddingHorizontal: 5, paddingVertical: 1 }}>
                                   OVER
                                 </Text>
                               ) : (
-                                <Text style={{ fontFamily: mono, fontSize: 11, color: colors.accent }}>›</Text>
+                                <Text style={{ fontFamily: sans, fontSize: 12, color: colors.accent }}>›</Text>
                               )}
-                              <Text style={{ fontFamily: mono, fontSize: 11, color: item.is_extra ? "#e0894a" : colors.textPrimary, flex: 1 }} numberOfLines={1}>
+                              <Text style={{ fontFamily: sans, fontSize: 12.5, color: item.is_extra ? OVER : colors.textPrimary, flex: 1 }} numberOfLines={1}>
                                 {item.dish}
                               </Text>
                             </View>
-                            <Text style={{ fontFamily: mono, fontSize: 11, color: item.is_extra ? "#e0894a" : colors.textSecondary }}>
+                            <Text style={{ fontFamily: sans, fontSize: 12.5, color: item.is_extra ? OVER : colors.textSecondary }}>
                               {item.is_extra ? "+" : ""}${item.price.toFixed(2)}
                             </Text>
                           </View>
@@ -188,11 +179,11 @@ export function RouteTimeline({ stops, people = 2, onCopySplit }: RouteTimelineP
                         {onCopySplit ? (
                           <PressableScale
                             onPress={() => onCopySplit(venueName, combo)}
-                            style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 8, borderWidth: 1, borderColor: colors.textPrimary, borderRadius: 4, paddingVertical: 7 }}
+                            style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 10, borderWidth: 1, borderColor: colors.border, borderRadius: RADIUS.pill, paddingVertical: 9 }}
                           >
-                            <Copy size={10} color={colors.textPrimary} />
-                            <Text style={{ fontFamily: mono, fontSize: 9, fontWeight: "900", color: colors.textPrimary, letterSpacing: 1 }}>
-                              SPLIT {people > 1 ? `÷ ${people}` : ""} · ${(combo.combo_total / Math.max(people, 1)).toFixed(2)}/PP
+                            <Copy size={11} color={colors.textSecondary} />
+                            <Text style={{ fontFamily: sans, fontSize: 11, fontWeight: "600", color: colors.textPrimary }}>
+                              Split {people > 1 ? `÷ ${people}` : ""} · ${(combo.combo_total / Math.max(people, 1)).toFixed(2)}/pp
                             </Text>
                           </PressableScale>
                         ) : null}
@@ -200,9 +191,9 @@ export function RouteTimeline({ stops, people = 2, onCopySplit }: RouteTimelineP
                     ))}
                   </View>
                 ) : (
-                  <View style={{ paddingHorizontal: 14, paddingBottom: 14 }} />
+                  <View style={{ paddingHorizontal: 16, paddingBottom: 16 }} />
                 )}
-              </OffsetShadowCard>
+              </SoftCard>
             </View>
           </Animated.View>
         );

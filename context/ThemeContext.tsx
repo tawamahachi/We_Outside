@@ -4,29 +4,32 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 
+// ── "Golden Hour" light palette ──
+// Warm editorial system: cream canvas, near-white floating cards, deep warm
+// ink, terracotta accent + sage secondary.
 export const lightColors = {
   background: '#F4F1EA',
-  surface: '#E8E2D1',
-  textPrimary: '#3D3830',
-  textSecondary: '#7A756B',
-  border: '#D2C9B3',
-  primary: '#8BA390',
-  accent: '#D6A278',
+  surface: '#FBFAF5',
+  textPrimary: '#2E2A24',
+  textSecondary: '#6A6258',
+  border: '#E4DAC8',
+  primary: '#7D9B84',
+  accent: '#C96E3F',
   overlay: 'rgba(244, 241, 234, 0.95)',
-  textSemi: 'rgba(61, 56, 48, 0.7)',
-  cardShadow: '#3D3830',
-  // ── Elevated-brutalist depth tokens ──
+  textSemi: 'rgba(46, 42, 36, 0.66)',
+  cardShadow: '#6b4a24',
+  // ── Elevated-brutalist depth tokens (still used by un-migrated screens) ──
   // Solid offset "block" shadow colour used by OffsetShadowCard.
   hardShadow: '#3D3830',
   // Frosted glass plate over media / hero.
-  glass: 'rgba(244, 241, 234, 0.55)',
-  glassBorder: 'rgba(61, 56, 48, 0.25)',
+  glass: 'rgba(251, 250, 245, 0.6)',
+  glassBorder: 'rgba(46, 42, 36, 0.12)',
   // Warm hero gradient (top → bottom) painted behind media.
-  gradientHero: ['#F4F1EA', '#E8E2D1', '#D9CDB6'] as string[],
-  // Accent gradient for primary CTAs / glows.
-  gradientAccent: ['#D6A278', '#C98E63', '#8BA390'] as string[],
-  glow: 'rgba(214, 162, 120, 0.45)',
-  scrim: 'rgba(30, 27, 24, 0.55)',
+  gradientHero: ['#F4F1EA', '#EFE7D7', '#E3D6C0'] as string[],
+  // Accent gradient for primary CTAs / glows (terracotta → gold → sage).
+  gradientAccent: ['#C96E3F', '#D6A278', '#7D9B84'] as string[],
+  glow: 'rgba(201, 110, 63, 0.35)',
+  scrim: 'rgba(30, 22, 15, 0.5)',
 };
 
 export const darkColors = {
@@ -63,7 +66,9 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const systemColorScheme = useColorScheme();
-  const [mode, setModeState] = useState<ThemeMode>('system');
+  // Golden Hour is a light-first identity — default to light so the warm
+  // editorial palette shows even on devices set to dark.
+  const [mode, setModeState] = useState<ThemeMode>('light');
   const [isReady, setIsReady] = useState(false);
 
   useEffect(() => {

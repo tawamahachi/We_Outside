@@ -1,11 +1,11 @@
 import { useState, useRef } from "react";
-import { View, Text, Pressable, Platform, Dimensions, Animated } from "react-native";
+import { View, Text, Pressable, Dimensions, Animated } from "react-native";
 import { useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useTheme } from "@/context/ThemeContext";
 import { WebSafeSlider } from "@/components/WebSafeSlider";
-import { OffsetShadowCard, PressableScale, ExtrudedText, ScanlineOverlay } from "@/components/ui";
-import { mono, TRACK, DEPTH } from "@/lib/design";
+import { SoftCard, PressableScale } from "@/components/ui";
+import { serif, sans, RADIUS, SOFT_SHADOW_SM } from "@/lib/design";
 
 const { width: SCREEN_W } = Dimensions.get("window");
 
@@ -19,14 +19,14 @@ export interface UserPrefs {
 }
 
 const VIBES = [
-  "COZY", "LIVELY", "ROMANTIC", "OUTDOOR", "FAMILY",
-  "UPSCALE", "QUICK GRAB", "FINE DINING", "HIDDEN GEM", "CHAOTIC",
+  "Cozy", "Lively", "Romantic", "Outdoor", "Family",
+  "Upscale", "Quick grab", "Fine dining", "Hidden gem", "Chaotic",
 ];
 
 const STEP_META = [
-  { tag: "STEP 1 / 3", title: "WHAT'S YOUR\nVIBE?", blurb: "SELECT ALL THAT APPLY. WE'LL CUSTOMISE YOUR PICKS." },
-  { tag: "STEP 2 / 3", title: "WHAT'S YOUR\nBUDGET?", blurb: "WE'LL USE THIS AS YOUR DEFAULT OUTING BUDGET." },
-  { tag: "STEP 3 / 3", title: "HOW BIG'S\nYOUR CREW?", blurb: "THIS SETS YOUR DEFAULT PARTY SIZE FOR AI PLANNING." },
+  { tag: "Step 1 of 3", title: "What's your\nvibe?", blurb: "Select all that apply — we'll personalise your picks." },
+  { tag: "Step 2 of 3", title: "What's your\nbudget?", blurb: "We'll use this as your default outing budget." },
+  { tag: "Step 3 of 3", title: "How big's\nyour crew?", blurb: "This sets your default party size for AI planning." },
 ];
 
 export default function OnboardingScreen() {
@@ -34,18 +34,19 @@ export default function OnboardingScreen() {
   const router = useRouter();
 
   const [step, setStep] = useState(0);
-  const [vibes, setVibes] = useState<string[]>(["COZY"]);
+  const [vibes, setVibes] = useState<string[]>(["Cozy"]);
   const [budget, setBudget] = useState(50);
   const [people, setPeople] = useState(2);
 
   const translateX = useRef(new Animated.Value(0)).current;
+
   const animateToStep = (nextStep: number, direction: "forward" | "back") => {
     const outDir = direction === "forward" ? -SCREEN_W : SCREEN_W;
     const inDir = direction === "forward" ? SCREEN_W : -SCREEN_W;
-    Animated.timing(translateX, { toValue: outDir, duration: 250, useNativeDriver: true }).start(() => {
+    Animated.timing(translateX, { toValue: outDir, duration: 240, useNativeDriver: true }).start(() => {
       translateX.setValue(inDir);
       setStep(nextStep);
-      Animated.timing(translateX, { toValue: 0, duration: 250, useNativeDriver: true }).start();
+      Animated.timing(translateX, { toValue: 0, duration: 240, useNativeDriver: true }).start();
     });
   };
 
@@ -69,41 +70,44 @@ export default function OnboardingScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       {/* Brand header */}
-      <View style={{ paddingTop: 64, paddingHorizontal: 24, alignItems: "center" }}>
-        <ExtrudedText color={colors.textPrimary} shadowColor={colors.accent} fontSize={28} depth={3} step={1.5}>
-          WE OUTSIDE
-        </ExtrudedText>
+      <View style={{ paddingTop: 70, paddingHorizontal: 28, alignItems: "center" }}>
+        <Text style={{ fontFamily: serif, fontSize: 32, fontWeight: "600", color: colors.textPrimary, letterSpacing: -0.8 }}>
+          We Outside
+        </Text>
+        <Text style={{ fontFamily: sans, fontSize: 13, color: colors.textSecondary, marginTop: 4 }}>
+          Your city, planned beautifully.
+        </Text>
       </View>
 
       {/* Progress dots */}
-      <View style={{ flexDirection: "row", gap: 6, alignSelf: "center", paddingTop: 22 }}>
+      <View style={{ flexDirection: "row", gap: 6, alignSelf: "center", paddingTop: 28 }}>
         {[0, 1, 2].map((i) => (
           <View
             key={i}
             style={{
-              width: i === step ? 30 : 8,
-              height: 8,
-              borderRadius: 4,
+              width: i === step ? 28 : 7,
+              height: 7,
+              borderRadius: RADIUS.pill,
               backgroundColor: i === step ? colors.accent : colors.border,
             }}
           />
         ))}
       </View>
 
-      <Animated.View style={{ flex: 1, transform: [{ translateX }], paddingHorizontal: 24, paddingTop: 34 }}>
-        <Text style={{ fontFamily: mono, fontSize: 9, color: colors.accent, letterSpacing: TRACK.wide, marginBottom: 8 }}>
+      <Animated.View style={{ flex: 1, transform: [{ translateX }], paddingHorizontal: 24, paddingTop: 36 }}>
+        <Text style={{ fontFamily: sans, fontSize: 11, fontWeight: "700", color: colors.accent, letterSpacing: 1, textTransform: "uppercase", marginBottom: 8 }}>
           {meta.tag}
         </Text>
-        <Text style={{ fontFamily: mono, fontSize: 30, fontWeight: "900", color: colors.textPrimary, textTransform: "uppercase", marginBottom: 6 }}>
+        <Text style={{ fontFamily: serif, fontSize: 30, fontWeight: "600", color: colors.textPrimary, letterSpacing: -0.6, marginBottom: 6 }}>
           {meta.title}
         </Text>
-        <Text style={{ fontFamily: mono, fontSize: 11, color: colors.textSecondary, marginBottom: 28, lineHeight: 18 }}>
+        <Text style={{ fontFamily: sans, fontSize: 13, color: colors.textSecondary, marginBottom: 30, lineHeight: 19 }}>
           {meta.blurb}
         </Text>
 
         {/* STEP 0 — vibes */}
         {step === 0 && (
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             {VIBES.map((v) => {
               const active = vibes.includes(v);
               return (
@@ -111,15 +115,14 @@ export default function OnboardingScreen() {
                   key={v}
                   onPress={() => toggleVibe(v)}
                   style={{
-                    borderWidth: 1.5,
-                    borderColor: colors.textPrimary,
-                    borderRadius: 4,
-                    paddingHorizontal: 14,
+                    borderRadius: RADIUS.pill,
+                    paddingHorizontal: 16,
                     paddingVertical: 10,
                     backgroundColor: active ? colors.accent : colors.surface,
+                    ...(active ? { ...SOFT_SHADOW_SM, shadowColor: colors.accent, shadowOpacity: 0.35 } : SOFT_SHADOW_SM),
                   }}
                 >
-                  <Text style={{ fontFamily: mono, fontSize: 11, fontWeight: "700", color: active ? colors.background : colors.textPrimary, letterSpacing: 1 }}>
+                  <Text style={{ fontFamily: sans, fontSize: 13, fontWeight: "600", color: active ? "#FFFFFF" : colors.textPrimary }}>
                     {v}
                   </Text>
                 </PressableScale>
@@ -130,9 +133,8 @@ export default function OnboardingScreen() {
 
         {/* STEP 1 — budget */}
         {step === 1 && (
-          <OffsetShadowCard fill={colors.surface} contentStyle={{ padding: 24, overflow: "hidden" }}>
-            <ScanlineOverlay opacity={0.04} />
-            <Text style={{ fontFamily: mono, fontSize: 52, fontWeight: "900", color: colors.textPrimary, marginBottom: 16 }}>
+          <SoftCard contentStyle={{ padding: 28 }}>
+            <Text style={{ fontFamily: serif, fontSize: 54, fontWeight: "600", color: colors.textPrimary, marginBottom: 18, letterSpacing: -1 }}>
               ${budget}
             </Text>
             <WebSafeSlider
@@ -143,14 +145,14 @@ export default function OnboardingScreen() {
               onValueChange={(v: number) => setBudget(Math.round(v))}
               minimumTrackTintColor={colors.accent}
               maximumTrackTintColor={colors.border}
-              thumbTintColor={colors.textPrimary}
+              thumbTintColor={colors.accent}
               style={{ width: "100%", height: 30 }}
             />
             <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 8 }}>
-              <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary }}>$ BROKE</Text>
-              <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary }}>$$$ BALLIN'</Text>
+              <Text style={{ fontFamily: sans, fontSize: 11, color: colors.textSecondary }}>Broke</Text>
+              <Text style={{ fontFamily: sans, fontSize: 11, color: colors.textSecondary }}>Ballin'</Text>
             </View>
-          </OffsetShadowCard>
+          </SoftCard>
         )}
 
         {/* STEP 2 — crew */}
@@ -159,18 +161,17 @@ export default function OnboardingScreen() {
             {[1, 2, 3, 4, 5].map((n) => {
               const active = people === n;
               return (
-                <View key={n} style={{ flex: 1 }}>
-                  <OffsetShadowCard
-                    depth={DEPTH.sm}
-                    fill={active ? colors.accent : colors.surface}
-                    onPress={() => setPeople(n)}
-                    contentStyle={{ paddingVertical: 22, alignItems: "center" }}
-                  >
-                    <Text style={{ fontFamily: mono, fontSize: 22, fontWeight: "900", color: active ? colors.background : colors.textPrimary }}>
-                      {n === 5 ? "5+" : String(n)}
-                    </Text>
-                  </OffsetShadowCard>
-                </View>
+                <SoftCard
+                  key={n}
+                  onPress={() => setPeople(n)}
+                  fill={active ? colors.accent : colors.surface}
+                  style={{ flex: 1 }}
+                  contentStyle={{ paddingVertical: 22, alignItems: "center" }}
+                >
+                  <Text style={{ fontFamily: serif, fontSize: 22, fontWeight: "600", color: active ? "#FFFFFF" : colors.textPrimary }}>
+                    {n === 5 ? "5+" : String(n)}
+                  </Text>
+                </SoftCard>
               );
             })}
           </View>
@@ -178,27 +179,40 @@ export default function OnboardingScreen() {
       </Animated.View>
 
       {/* Nav row */}
-      <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 24, paddingBottom: 48, paddingTop: 16, alignItems: "center" }}>
+      <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: 24, paddingBottom: 52, paddingTop: 16, alignItems: "center" }}>
         {step > 0 && (
-          <Pressable onPress={goBack} style={{ paddingVertical: 16, paddingHorizontal: 20, borderWidth: 1.5, borderColor: colors.border, borderRadius: 4 }}>
-            <Text style={{ fontFamily: mono, fontSize: 12, fontWeight: "900", color: colors.textSecondary }}>←</Text>
+          <Pressable
+            onPress={goBack}
+            style={{
+              paddingVertical: 16,
+              paddingHorizontal: 20,
+              borderRadius: RADIUS.soft,
+              borderWidth: 1,
+              borderColor: colors.border,
+            }}
+          >
+            <Text style={{ fontFamily: sans, fontSize: 15, color: colors.textSecondary }}>←</Text>
           </Pressable>
         )}
-        <View style={{ flex: 1 }}>
-          <OffsetShadowCard
-            depth={DEPTH.sm}
-            fill={colors.textPrimary}
-            shadowColor={colors.accent}
-            onPress={step < 2 ? goNext : () => finish(false)}
-            contentStyle={{ paddingVertical: 16, alignItems: "center" }}
-          >
-            <Text style={{ fontFamily: mono, fontSize: 12, fontWeight: "900", color: colors.background, letterSpacing: 3 }}>
-              {step < 2 ? "NEXT →" : "LET'S GO →"}
-            </Text>
-          </OffsetShadowCard>
-        </View>
-        <Pressable onPress={() => finish(true)} style={{ paddingVertical: 16, paddingHorizontal: 16 }}>
-          <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, letterSpacing: 2 }}>SKIP</Text>
+        <Pressable
+          onPress={step < 2 ? goNext : () => finish(false)}
+          style={{
+            flex: 1,
+            borderRadius: RADIUS.xl,
+            backgroundColor: colors.accent,
+            paddingVertical: 17,
+            alignItems: "center",
+            ...SOFT_SHADOW_SM,
+            shadowColor: colors.accent,
+            shadowOpacity: 0.4,
+          }}
+        >
+          <Text style={{ fontFamily: sans, fontSize: 15, fontWeight: "700", color: "#FFFFFF" }}>
+            {step < 2 ? "Next →" : "Let's go →"}
+          </Text>
+        </Pressable>
+        <Pressable onPress={() => finish(true)} style={{ paddingVertical: 16, paddingHorizontal: 12 }}>
+          <Text style={{ fontFamily: sans, fontSize: 12, color: colors.textSecondary }}>Skip</Text>
         </Pressable>
       </View>
     </View>

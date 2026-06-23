@@ -1,31 +1,24 @@
 import { Tabs } from 'expo-router';
-import { Compass, User, Map } from 'lucide-react-native';
-import { Platform, View } from 'react-native';
+import { Home, Map, Sparkles, MessageSquare, User } from 'lucide-react-native';
+import { Platform } from 'react-native';
 import { useTheme } from '@/context/ThemeContext';
+import { sans } from '@/lib/design';
 
-const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
+const TERRACOTTA = '#C96E3F';
+const WARM_GRAY = '#9E8F82';
 
 export default function TabLayout() {
   const { colors } = useTheme();
 
-  const renderIcon = (Icon: typeof Compass) => ({ color, focused }: { color: string; focused: boolean }) => (
-    <View
-      style={{
-        borderWidth: 1.5,
-        borderColor: focused ? colors.textPrimary : colors.border,
-        borderRadius: 6,
-        padding: 7,
-        backgroundColor: focused ? colors.accent : 'transparent',
-        // Solid offset block shadow on the active pill
-        shadowColor: colors.hardShadow,
-        shadowOffset: { width: focused ? 2 : 0, height: focused ? 2 : 0 },
-        shadowOpacity: focused ? 1 : 0,
-        shadowRadius: 0,
-      }}
-    >
-      <Icon color={focused ? colors.background : color} size={18} />
-    </View>
-  );
+  const renderIcon =
+    (Icon: typeof Home) =>
+    ({ focused }: { focused: boolean }) => (
+      <Icon
+        color={focused ? TERRACOTTA : WARM_GRAY}
+        size={22}
+        strokeWidth={focused ? 2.2 : 1.7}
+      />
+    );
 
   return (
     <Tabs
@@ -33,41 +26,37 @@ export default function TabLayout() {
         headerShown: false,
         tabBarStyle: {
           backgroundColor: colors.surface,
-          borderTopWidth: 2,
-          borderTopColor: colors.textPrimary,
-          height: 72,
-          paddingBottom: 10,
-          paddingTop: 10,
-          // Lifted block shadow
-          shadowColor: colors.hardShadow,
-          shadowOffset: { width: 0, height: -3 },
-          shadowOpacity: 0.5,
-          shadowRadius: 0,
-          elevation: 12,
+          borderRadius: 28,
+          marginHorizontal: 16,
+          marginBottom: Platform.OS === 'ios' ? 24 : 16,
+          height: 68,
+          position: 'absolute',
+          borderTopWidth: 0,
+          shadowColor: '#6b4a24',
+          shadowOffset: { width: 0, height: 8 },
+          shadowOpacity: 0.18,
+          shadowRadius: 24,
+          elevation: 14,
         },
-        tabBarActiveTintColor: colors.textPrimary,
-        tabBarInactiveTintColor: colors.textSecondary,
+        tabBarActiveTintColor: TERRACOTTA,
+        tabBarInactiveTintColor: WARM_GRAY,
         tabBarLabelStyle: {
-          fontSize: 9,
-          fontWeight: '700',
-          fontFamily: mono,
-          letterSpacing: 2,
-          textTransform: 'uppercase',
+          fontSize: 10.5,
+          fontFamily: sans,
+          fontWeight: '500',
+          letterSpacing: 0.2,
+          marginTop: 1,
+        },
+        tabBarItemStyle: {
+          paddingVertical: 6,
         },
       }}
     >
-      <Tabs.Screen
-        name="index"
-        options={{ title: 'DISCOVER', tabBarIcon: renderIcon(Compass) }}
-      />
-      <Tabs.Screen
-        name="map"
-        options={{ title: 'MAP', tabBarIcon: renderIcon(Map) }}
-      />
-      <Tabs.Screen
-        name="profile"
-        options={{ title: 'PROFILE', tabBarIcon: renderIcon(User) }}
-      />
+      <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: renderIcon(Home) }} />
+      <Tabs.Screen name="map" options={{ title: 'Map', tabBarIcon: renderIcon(Map) }} />
+      <Tabs.Screen name="plan" options={{ title: 'Plan', tabBarIcon: renderIcon(Sparkles) }} />
+      <Tabs.Screen name="concierge" options={{ title: 'Concierge', tabBarIcon: renderIcon(MessageSquare) }} />
+      <Tabs.Screen name="profile" options={{ title: 'You', tabBarIcon: renderIcon(User) }} />
       <Tabs.Screen name="add-location" options={{ href: null }} />
     </Tabs>
   );
