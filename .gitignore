@@ -18,3 +18,29 @@ web-build/
 
 expo-env.d.ts
 # @end expo-cli
+
+# ── One-off data-import / ETL / DB dev scripts ──────────────────────────────
+# These are local tooling and historically had hardcoded Supabase keys baked in.
+# Keep them out of the repo so secrets can never be committed again.
+/check_mismatch.js
+/check_no_menu.py
+/fix_kellys.js
+/import_csv_to_supabase.py
+/import_locations.js
+/match_locations.py
+/match_orphans.js
+/match_remaining.js
+/merge_dupes.py
+/process_csv.js
+/reinject_both.py
+/reinject_menus.py
+/reinject_menus2.py
+/test_db.py
+/test_delete.py
+/test_patch_success.py
+/test_update.py
+/update_thumbnails.js
+/merge_7rings.py
+/fix_db.py
+/apply_db_changes.py
+/check_db.ts

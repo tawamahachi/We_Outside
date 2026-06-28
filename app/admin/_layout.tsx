@@ -11,6 +11,7 @@ import {
   Shield,
   LogIn,
   Users,
+  LayoutDashboard,
 } from "lucide-react-native";
 
 export default function AdminLayout() {
@@ -224,6 +225,13 @@ export default function AdminLayout() {
     >
       <Tabs.Screen
         name="index"
+        options={{
+          title: "Dashboard",
+          tabBarIcon: ({ color, size }) => <LayoutDashboard size={size} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="restaurants"
         options={{
           title: "Restaurants",
           tabBarIcon: ({ color, size }) => <Building2 size={size} color={color} />,

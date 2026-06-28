@@ -16,14 +16,11 @@ import {
   X,
   Zap,
   Lock,
-  Sparkles,
   ArrowRight,
 } from "lucide-react-native";
 import { useTheme } from "@/context/ThemeContext";
-import { useSubscription } from "@/context/SubscriptionContext";
 import {
   TIERS,
-  CREDIT_PACKS,
   getMinimumTierForFeature,
   type FeatureKey,
 } from "@/lib/subscription-tiers";
@@ -36,23 +33,21 @@ const mono = Platform.select({
 
 const FEATURE_DESCRIPTIONS: Partial<Record<FeatureKey, string>> = {
   ai_date_plans:
-    "You've used your 2 free AI plans this month. Upgrade for unlimited planning.",
+    "You've used all 3 of your free AI credits. Upgrade for unlimited instant date plans.",
+  concierge_chat:
+    "The AI concierge fine-tunes your plans in chat — a Monthly perk. Upgrade for unlimited concierge.",
   write_reviews:
-    "Writing reviews is a Vibe Pass feature. Share your thoughts on every spot.",
+    "Writing reviews is a paid feature. Share your thoughts on every spot.",
   xp_badges:
-    "XP earning and badge collection require Vibe Pass. Level up your profile.",
+    "XP earning and badges require a paid plan. Level up your profile.",
   unlimited_favourites:
     "Free accounts can save up to 5 spots. Upgrade for unlimited saves.",
   share_plans:
-    "Sharing plans with friends requires Vibe Pass. Plan together.",
+    "Sharing plans with friends requires a paid plan. Plan together.",
   live_pulse_full:
     "Full Live Pulse data shows real-time busyness across all venues.",
   offline_plan_fallback:
     "Offline plan mode keeps your night going when data runs out.",
-  venue_verified_badge:
-    "Get a verified badge on your venue listing. Build trust with every visitor.",
-  venue_ai_recommends:
-    "AI will actively recommend your venue to users planning nearby.",
 };
 
 interface PaywallModalProps {
@@ -68,12 +63,17 @@ export function PaywallModal({
 }: PaywallModalProps) {
   const { colors } = useTheme();
   const router = useRouter();
-  const { subscription, remainingAIPlans } = useSubscription();
 
   const requiredTierKey = feature
     ? getMinimumTierForFeature(feature)
     : "vibe_pass";
   const requiredTier = TIERS[requiredTierKey];
+  const priceLabel =
+    requiredTier.pricing.monthly_usd > 0
+      ? `$${requiredTier.pricing.monthly_usd.toFixed(2)}/mo`
+      : requiredTier.pricing.weekly_usd > 0
+        ? `$${requiredTier.pricing.weekly_usd.toFixed(2)}/wk`
+        : "Free";
 
   const desc = feature
     ? FEATURE_DESCRIPTIONS[feature] ??
@@ -84,8 +84,6 @@ export function PaywallModal({
     onDismiss();
     router.push("/settings/upgrade" as never);
   };
-
-  const isAIGate = feature === "ai_date_plans";
 
   return (
     <Modal
@@ -195,8 +193,7 @@ export function PaywallModal({
                   color: colors.textPrimary,
                 }}
               >
-                {requiredTier.name} — $
-                {requiredTier.pricing.annual_usd.toFixed(2)}/year
+                {requiredTier.name} — {priceLabel}
               </Text>
               <Text
                 style={{
@@ -206,8 +203,7 @@ export function PaywallModal({
                   marginTop: 2,
                 }}
               >
-                One EcoCash payment • ~$
-                {(requiredTier.pricing.annual_usd / 12).toFixed(2)}/mo
+                Pay via EcoCash • cancel anytime
               </Text>
             </View>
           </View>
@@ -222,7 +218,6 @@ export function PaywallModal({
               flexDirection: "row",
               justifyContent: "center",
               gap: 8,
-              marginBottom: isAIGate ? 12 : 0,
             }}
           >
             <Zap size={14} color="#fff" />
@@ -239,74 +234,6 @@ export function PaywallModal({
             </Text>
             <ArrowRight size={14} color="#fff" />
           </Pressable>
-
-          {/* Credit pack alternative (only for AI gate) */}
-          {isAIGate && (
-            <View style={{ gap: 8 }}>
-              <Text
-                style={{
-                  fontFamily: mono,
-                  fontSize: 9,
-                  color: colors.textSecondary,
-                  textAlign: "center",
-                  letterSpacing: 2,
-                }}
-              >
-                OR BUY A CREDIT PACK
-              </Text>
-              <View style={{ flexDirection: "row", gap: 8 }}>
-                {CREDIT_PACKS.map((pack) => (
-                  <Pressable
-                    key={pack.key}
-                    onPress={handleUpgrade}
-                    style={{
-                      flex: 1,
-                      borderWidth: 1,
-                      borderColor: colors.textPrimary,
-                      padding: 10,
-                      alignItems: "center",
-                    }}
-                  >
-                    <Sparkles
-                      size={12}
-                      color={colors.textSecondary}
-                      style={{ marginBottom: 4 }}
-                    />
-                    <Text
-                      style={{
-                        fontFamily: mono,
-                        fontSize: 10,
-                        fontWeight: "900",
-                        color: colors.textPrimary,
-                      }}
-                    >
-                      {pack.plans}
-                    </Text>
-                    <Text
-                      style={{
-                        fontFamily: mono,
-                        fontSize: 8,
-                        color: colors.textSecondary,
-                      }}
-                    >
-                      plans
-                    </Text>
-                    <Text
-                      style={{
-                        fontFamily: mono,
-                        fontSize: 9,
-                        fontWeight: "700",
-                        color: colors.textPrimary,
-                        marginTop: 4,
-                      }}
-                    >
-                      ${pack.price_usd.toFixed(2)}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-          )}
         </Pressable>
       </Pressable>
     </Modal>

@@ -73,26 +73,24 @@ async function getUserTier(userId: string): Promise<string> {
 
 function getRateLimitForTier(tier: string): { max: number; window: number } {
   switch (tier) {
-    case "city_curator":
-    case "spot_partner":
-      // Unlimited for paid B2B tiers.
-      return { max: -1, window: 0 };
     case "vibe_pass":
-      // 50 requests per day
-      return { max: 50, window: 86400 };
+      // Monthly: generous daily cap (supports multi-turn concierge chat).
+      return { max: 300, window: 86400 };
+    case "weekly_pass":
+      // Weekly: "unlimited" instant itineraries with a silent anti-abuse cap.
+      return { max: 30, window: 86400 };
     default:
-      // Explorer hard cap aligned with the app quota.
-      // Bumped for development
-      return { max: 500, window: 30 * 86400 };
+      // Explorer / Free Trial (and anonymous): low cap. The 3 lifetime free
+      // credits are enforced separately in check_ai_plan_quota.
+      return { max: 100, window: 30 * 86400 };
   }
 }
 
-async function enforceAiRateLimit(req: Request): Promise<void> {
-  const subjectKey = await resolveSubjectKey(req);
-  const serviceClient = getServiceClient();
-
-  // Determine tier if user is authenticated
-  let tier = "explorer";
+/**
+ * Resolve the caller's subscription tier from the JWT, defaulting to "explorer"
+ * for anonymous / unauthenticated requests.
+ */
+async function resolveTier(req: Request): Promise<string> {
   const authHeader = req.headers.get("Authorization") ?? "";
   if (authHeader && supabaseUrl && supabaseAnonKey) {
     const userClient = createClient(supabaseUrl, supabaseAnonKey, {
@@ -107,9 +105,17 @@ async function enforceAiRateLimit(req: Request): Promise<void> {
       : { data: { user: null } };
 
     if (data.user?.id) {
-      tier = await getUserTier(data.user.id).catch(() => "explorer");
+      return await getUserTier(data.user.id).catch(() => "explorer");
     }
   }
+  return "explorer";
+}
+
+async function enforceAiRateLimit(req: Request, knownTier?: string): Promise<void> {
+  const subjectKey = await resolveSubjectKey(req);
+  const serviceClient = getServiceClient();
+
+  const tier = knownTier ?? (await resolveTier(req));
 
   const { max, window: windowSecs } = getRateLimitForTier(tier);
 
@@ -183,16 +189,6 @@ function parseModelJson(text: string): Record<string, unknown> {
   return { raw: trimmed };
 }
 
-function isAiAction(action: string): boolean {
-  return [
-    "generateAIPlans",
-    "generateRestaurantCombos",
-    "generateDateIdeas",
-    "conciergeChat",
-    "analyzeMenuImage",
-  ].includes(action);
-}
-
 Deno.serve(async (req) => {
   // Handle CORS preflight requests
   if (req.method === "OPTIONS") {
@@ -210,8 +206,29 @@ Deno.serve(async (req) => {
       throw new Error("DEEPSEEK_API_KEY is not configured in the environment.");
     }
 
-    if (isAiAction(String(action ?? ""))) {
-      await enforceAiRateLimit(req);
+    // Every action below ultimately calls DeepSeek, so resolve the tier and
+    // meter ALL of them. composeItineraries and the legacy budget/heads/vibe
+    // fallback were previously unmetered, letting anyone drain the API key.
+    const requestTier = await resolveTier(req);
+    await enforceAiRateLimit(req, requestTier);
+
+    // Server-side concierge gate: the concierge is a Monthly-only feature.
+    // Weekly users are rejected before any LLM call (the client shows the
+    // in-character paywall). This stops a modified client from draining the
+    // concierge API. Explorer is allowed here — its 3 lifetime credits are
+    // metered client-side and the per-subject rate limit above backstops abuse.
+    if (action === "conciergeChat" && requestTier === "weekly_pass") {
+      return new Response(
+        JSON.stringify({
+          error: "concierge_locked",
+          message:
+            "The AI concierge is a Monthly-plan feature. Upgrade to unlock unlimited concierge chat.",
+        }),
+        {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+          status: 403,
+        },
+      );
     }
 
     let systemPrompt = "";
@@ -893,14 +910,17 @@ Respond ONLY with valid JSON structure representing the plan.`;
       status: 200,
     });
   } catch (error: any) {
-    console.error("Function error:", error.message);
-    return new Response(JSON.stringify({ error: error.message }), {
+    const rawMessage = String(error?.message ?? "Unexpected error");
+    console.error("Function error:", rawMessage);
+    const isRateLimit = rawMessage.toLowerCase().includes("rate limit");
+    // Never leak internal error details to clients; only surface the
+    // user-actionable rate-limit message.
+    const clientMessage = isRateLimit
+      ? rawMessage
+      : "Something went wrong handling your request. Please try again.";
+    return new Response(JSON.stringify({ error: clientMessage }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
-      status: String(error?.message ?? "")
-        .toLowerCase()
-        .includes("rate limit")
-        ? 429
-        : 400,
+      status: isRateLimit ? 429 : 400,
     });
   }
 });

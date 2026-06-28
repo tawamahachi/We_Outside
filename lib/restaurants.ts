@@ -585,20 +585,25 @@ export async function getAllRestaurants(
 export async function getRestaurantBySlug(
   slug: string,
 ): Promise<RestaurantDetail | null> {
-  // 1. Fetch restaurant row
+  // 1. Fetch restaurant row. Hidden venues (is_active = false) are exempted by an
+  //    admin, so a direct/deep-link visit must behave as "not found".
+  // `is_active` is added in 20260629000000 and not yet in the generated types,
+  // so cast the column key (the admin screens use the same untyped access).
   const { data: rest, error: restErr } = await supabase
     .from("restaurants")
     .select("*")
     .eq("slug", slug)
+    .eq("is_active" as any, true)
     .single();
 
   if (restErr || !rest) return null;
 
-  // 2. Fetch locations for this restaurant
+  // 2. Fetch locations for this restaurant (hidden branches are excluded).
   const { data: locs } = await supabase
     .from("locations")
     .select("*")
     .eq("restaurant_id", rest.id)
+    .eq("is_active" as any, true)
     .order("review_count", { ascending: false });
 
   // 3. Fetch menu categories + items

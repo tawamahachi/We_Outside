@@ -1,19 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { ArrowLeft, ShieldBan } from "lucide-react-native";
+import { ArrowLeft, ShieldBan, ShieldCheck } from "lucide-react-native";
 import { useTheme } from "@/context/ThemeContext";
 import { getAllRestaurants, type RestaurantListItem } from "@/lib/restaurants";
 import {
   getExcludedRestaurantSlugs,
   setRestaurantExcluded,
 } from "@/lib/user-settings";
-
-const mono = {
-  ios: "Menlo",
-  android: "monospace",
-  default: "monospace",
-} as const;
+import { sans, mono, serif, RADIUS, SOFT_SHADOW_SM } from "@/lib/design";
+import { SoftCard } from "@/components/ui";
+import { tapHaptic } from "@/lib/haptics";
 
 export default function RestaurantExclusionsScreen() {
   const { colors } = useTheme();
@@ -24,7 +21,6 @@ export default function RestaurantExclusionsScreen() {
 
   useEffect(() => {
     let mounted = true;
-
     Promise.all([
       getAllRestaurants({ includeExcluded: true }),
       getExcludedRestaurantSlugs(),
@@ -34,13 +30,8 @@ export default function RestaurantExclusionsScreen() {
         setRestaurants(rows);
         setExcluded(new Set(excludedSlugs));
       })
-      .finally(() => {
-        if (mounted) setLoading(false);
-      });
-
-    return () => {
-      mounted = false;
-    };
+      .finally(() => { if (mounted) setLoading(false); });
+    return () => { mounted = false; };
   }, []);
 
   const sortedRestaurants = useMemo(
@@ -49,6 +40,7 @@ export default function RestaurantExclusionsScreen() {
   );
 
   async function toggleExcluded(slug: string) {
+    tapHaptic().catch(() => {});
     const nextExcluded = !excluded.has(slug);
     setExcluded((prev) => {
       const next = new Set(prev);
@@ -56,7 +48,6 @@ export default function RestaurantExclusionsScreen() {
       else next.delete(slug);
       return next;
     });
-
     try {
       await setRestaurantExcluded(slug, nextExcluded);
     } catch {
@@ -69,29 +60,34 @@ export default function RestaurantExclusionsScreen() {
     }
   }
 
+  const excludedCount = excluded.size;
+
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={{ padding: 20, paddingBottom: 48 }}
+      contentContainerStyle={{ padding: 20, paddingBottom: 60 }}
+      showsVerticalScrollIndicator={false}
     >
+      {/* Header */}
       <View
         style={{
           flexDirection: "row",
           alignItems: "center",
-          gap: 12,
-          marginTop: 36,
-          marginBottom: 20,
+          gap: 14,
+          marginTop: 44,
+          marginBottom: 24,
         }}
       >
         <Pressable
-          onPress={() => router.back()}
+          onPress={() => { tapHaptic().catch(() => {}); router.back(); }}
           style={{
             width: 40,
             height: 40,
+            borderRadius: RADIUS.soft,
             alignItems: "center",
             justifyContent: "center",
-            borderWidth: 1,
-            borderColor: colors.textPrimary,
+            backgroundColor: colors.surface,
+            ...SOFT_SHADOW_SM,
           }}
         >
           <ArrowLeft size={18} color={colors.textPrimary} />
@@ -99,135 +95,156 @@ export default function RestaurantExclusionsScreen() {
         <View style={{ flex: 1 }}>
           <Text
             style={{
-              fontFamily: mono.default,
+              fontFamily: mono,
               fontSize: 10,
               color: colors.accent,
               letterSpacing: 2,
+              textTransform: "uppercase",
+              marginBottom: 4,
             }}
           >
             // curator guardrails
           </Text>
           <Text
             style={{
-              fontFamily: mono.default,
+              fontFamily: mono,
               fontSize: 22,
               fontWeight: "900",
               color: colors.textPrimary,
               textTransform: "uppercase",
-              letterSpacing: 2,
+              letterSpacing: 1,
             }}
           >
-            Restaurant Exclusions
+            Exclusions
           </Text>
         </View>
       </View>
 
-      <View
-        style={{
-          borderWidth: 1.5,
-          borderColor: colors.textPrimary,
-          borderRadius: 8,
-          backgroundColor: colors.surface,
-          padding: 16,
-          marginBottom: 16,
-        }}
-      >
-        <Text
-          style={{
-            fontFamily: mono.default,
-            fontSize: 11,
-            color: colors.textSecondary,
-            lineHeight: 18,
-          }}
-        >
-          Excluded restaurants will be hidden from AI planning, discovery, and
-          map recommendations until you re-enable them.
-        </Text>
-      </View>
+      {/* Info card */}
+      <SoftCard contentStyle={{ padding: 16, marginBottom: 20 }}>
+        <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
+          <View
+            style={{
+              width: 34,
+              height: 34,
+              borderRadius: RADIUS.soft,
+              backgroundColor: `${colors.accent}15`,
+              alignItems: "center",
+              justifyContent: "center",
+              marginTop: 1,
+            }}
+          >
+            <ShieldBan size={16} color={colors.accent} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontFamily: sans, fontSize: 14, fontWeight: "600", color: colors.textPrimary, marginBottom: 4 }}>
+              AI skips excluded spots
+            </Text>
+            <Text style={{ fontFamily: sans, fontSize: 13, color: colors.textSecondary, lineHeight: 19 }}>
+              Excluded restaurants are hidden from planning, discovery, and map recommendations until you re-enable them.
+            </Text>
+            {excludedCount > 0 && (
+              <View
+                style={{
+                  marginTop: 10,
+                  alignSelf: "flex-start",
+                  borderRadius: RADIUS.pill,
+                  backgroundColor: `${colors.accent}18`,
+                  paddingHorizontal: 10,
+                  paddingVertical: 4,
+                }}
+              >
+                <Text style={{ fontFamily: mono, fontSize: 10, fontWeight: "700", color: colors.accent, letterSpacing: 1 }}>
+                  {excludedCount} EXCLUDED
+                </Text>
+              </View>
+            )}
+          </View>
+        </View>
+      </SoftCard>
 
+      {/* Restaurant list */}
       {loading ? (
-        <View style={{ paddingVertical: 48, alignItems: "center" }}>
-          <ActivityIndicator color={colors.textPrimary} />
+        <View style={{ paddingVertical: 56, alignItems: "center" }}>
+          <ActivityIndicator color={colors.accent} />
+          <Text style={{ fontFamily: sans, fontSize: 12, color: colors.textSecondary, marginTop: 12 }}>
+            Loading venues…
+          </Text>
         </View>
       ) : (
         <View style={{ gap: 10 }}>
           {sortedRestaurants.map((restaurant) => {
             const isExcluded = excluded.has(restaurant.slug);
             return (
-              <Pressable
+              <SoftCard
                 key={restaurant.id}
                 onPress={() => toggleExcluded(restaurant.slug)}
-                style={{
-                  borderWidth: 1.5,
-                  borderColor: colors.textPrimary,
-                  borderRadius: 6,
-                  backgroundColor: colors.surface,
-                  padding: 14,
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 12,
-                }}
+                contentStyle={{ padding: 14 }}
+                haptic={false}
               >
-                <View style={{ flex: 1 }}>
-                  <Text
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                  <View
                     style={{
-                      fontFamily: mono.default,
-                      fontSize: 13,
-                      fontWeight: "700",
-                      color: colors.textPrimary,
-                      textTransform: "uppercase",
+                      width: 36,
+                      height: 36,
+                      borderRadius: RADIUS.soft,
+                      backgroundColor: isExcluded ? "#D0534F18" : `${colors.accent}12`,
+                      alignItems: "center",
+                      justifyContent: "center",
                     }}
                   >
-                    {restaurant.name}
-                  </Text>
-                  <Text
+                    {isExcluded ? (
+                      <ShieldBan size={16} color="#D0534F" />
+                    ) : (
+                      <ShieldCheck size={16} color={colors.accent} />
+                    )}
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text
+                      style={{
+                        fontFamily: sans,
+                        fontSize: 14,
+                        fontWeight: "600",
+                        color: isExcluded ? colors.textSecondary : colors.textPrimary,
+                        textDecorationLine: isExcluded ? "line-through" : "none",
+                      }}
+                    >
+                      {restaurant.name}
+                    </Text>
+                    <Text
+                      style={{
+                        fontFamily: sans,
+                        fontSize: 12,
+                        color: colors.textSecondary,
+                        marginTop: 3,
+                      }}
+                    >
+                      {restaurant.location} · {restaurant.priceLevel} · {restaurant.vibes.slice(0, 2).join(", ")}
+                    </Text>
+                  </View>
+                  <View
                     style={{
-                      fontFamily: mono.default,
-                      fontSize: 10,
-                      color: colors.textSecondary,
-                      marginTop: 4,
+                      borderRadius: RADIUS.pill,
+                      paddingHorizontal: 10,
+                      paddingVertical: 5,
+                      backgroundColor: isExcluded ? "#D0534F18" : `${colors.accent}15`,
                     }}
                   >
-                    {restaurant.location} · {restaurant.priceLevel} ·{" "}
-                    {restaurant.vibes.slice(0, 2).join(", ")}
-                  </Text>
+                    <Text
+                      style={{
+                        fontFamily: mono,
+                        fontSize: 9,
+                        fontWeight: "900",
+                        color: isExcluded ? "#D0534F" : colors.accent,
+                        letterSpacing: 1,
+                        textTransform: "uppercase",
+                      }}
+                    >
+                      {isExcluded ? "OFF" : "ON"}
+                    </Text>
+                  </View>
                 </View>
-                <View
-                  style={{
-                    borderWidth: 1,
-                    borderColor: isExcluded
-                      ? "#e05a5a"
-                      : colors.textPrimary,
-                    backgroundColor: isExcluded
-                      ? "#e05a5a"
-                      : "transparent",
-                    paddingHorizontal: 10,
-                    paddingVertical: 6,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 6,
-                  }}
-                >
-                  <ShieldBan
-                    size={12}
-                    color={isExcluded ? colors.background : colors.textPrimary}
-                  />
-                  <Text
-                    style={{
-                      fontFamily: mono.default,
-                      fontSize: 9,
-                      fontWeight: "900",
-                      color: isExcluded
-                        ? colors.background
-                        : colors.textPrimary,
-                      letterSpacing: 1.5,
-                    }}
-                  >
-                    {isExcluded ? "EXCLUDED" : "ACTIVE"}
-                  </Text>
-                </View>
-              </Pressable>
+              </SoftCard>
             );
           })}
         </View>

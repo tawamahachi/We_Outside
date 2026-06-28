@@ -1,0 +1,128 @@
+name: Build APK + Deploy to Azure Static Web Apps
+
+# ─────────────────────────────────────────────────────────────────────────────
+# WE OUTSIDE — Cheapest possible Azure CI/CD setup
+#
+# What this does on every push to `main`:
+#   1. Sets up Android build environment (JDK 17 + Android SDK 34)
+#   2. Runs `expo prebuild --clean` to generate the android/ native project
+#   3. Compiles a signed release APK via Gradle (`assembleRelease`)
+#   4. Copies the APK into landing/downloads/ so it's served alongside the page
+#   5. Deploys the landing/ folder to Azure Static Web Apps (Free Tier)
+#
+# COST: $0.00 / month
+#   • GitHub Actions Free Tier gives 2,000 Linux minutes/month (each APK build
+#     takes ~10–15 min, so you can ship ~130 releases before any charge)
+#   • Azure Static Web Apps Free Tier: 100 GB bandwidth, SSL, custom domain
+# ─────────────────────────────────────────────────────────────────────────────
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:       # allow manual trigger from GitHub UI
+
+env:
+  NODE_VERSION: '20'
+  JAVA_VERSION: '17'
+  APK_NAME: we-outside.apk
+
+jobs:
+  build-and-deploy:
+    name: Build APK & Deploy Landing Page
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      # ── 1. Source ──────────────────────────────────────────────────────────
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # ── 2. Node.js ─────────────────────────────────────────────────────────
+      - name: Set up Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      # ── 3. Java (Gradle needs JDK 17) ──────────────────────────────────────
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: 'temurin'
+
+      # ── 4. Android SDK ─────────────────────────────────────────────────────
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses || true
+
+      # ── 5. npm install ─────────────────────────────────────────────────────
+      - name: Install npm dependencies
+        run: npm ci
+
+      # ── 6. Write .env so Expo picks up Supabase credentials during prebuild ─
+      - name: Write environment variables
+        run: |
+          echo "EXPO_PUBLIC_SUPABASE_URL=${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}" >> .env
+          echo "EXPO_PUBLIC_SUPABASE_ANON_KEY=${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}" >> .env
+
+      # ── 7. Expo prebuild — generate native android/ directory ───────────────
+      - name: Expo prebuild (Android)
+        run: npx expo prebuild --platform android --clean --no-install
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+
+      # ── 8. Cache Gradle dependencies (speeds up future builds ~3 min) ───────
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('android/**/*.gradle*', 'android/gradle.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      # ── 9. Gradle release build ────────────────────────────────────────────
+      - name: Build release APK
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+        env:
+          JAVA_OPTS: '-Xmx4g -XX:MaxMetaspaceSize=512m'
+
+      # ── 10. Locate APK (Gradle puts it in build/outputs/apk/release/) ───────
+      - name: Locate built APK
+        id: find_apk
+        run: |
+          APK_PATH=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          echo "APK_PATH=$APK_PATH" >> $GITHUB_OUTPUT
+          echo "Found APK: $APK_PATH"
+
+      # ── 11. Copy APK into landing/downloads/ ─────────────────────────────
+      - name: Copy APK to landing/downloads/
+        run: |
+          mkdir -p landing/downloads
+          cp "${{ steps.find_apk.outputs.APK_PATH }}" "landing/downloads/${{ env.APK_NAME }}"
+          ls -lh landing/downloads/
+
+      # ── 12. Upload APK as a GitHub Actions artifact (for manual download) ──
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: we-outside-apk
+          path: landing/downloads/${{ env.APK_NAME }}
+          retention-days: 30
+
+      # ── 13. Deploy landing/ to Azure Static Web Apps ──────────────────────
+      - name: Deploy to Azure Static Web Apps
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          action: upload
+          app_location: landing          # the folder containing index.html
+          output_location: ''            # no build step needed (static HTML)
+          skip_app_build: true

@@ -14,6 +14,7 @@ import {
   hasFeature as tierHasFeature,
   getFeatureLimit,
   isTierAtLeast,
+  FREE_TRIAL_CREDITS,
 } from "@/lib/subscription-tiers";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -22,7 +23,7 @@ export interface SubscriptionState {
   id: string | null;
   tier: TierKey;
   status: "active" | "trialing" | "past_due" | "cancelled" | "expired";
-  billingCycle: "monthly" | "annual" | "none";
+  billingCycle: "weekly" | "monthly" | "annual" | "none";
   paymentMethod: string | null;
   amountUsd: number;
   currentPeriodEnd: string | null;
@@ -39,7 +40,11 @@ interface SubscriptionContextValue {
   hasFeature: (feature: FeatureKey) => boolean;
   /** Check if user can use AI planning (quota not exhausted) */
   canUseAI: () => boolean;
-  /** Remaining AI plans for free tier users this month (-1 = unlimited) */
+  /** Whether the user can have a REAL concierge conversation right now */
+  canUseConcierge: () => boolean;
+  /** Whether starting a new concierge conversation spends a free credit (Explorer only) */
+  startsPaidConversation: () => boolean;
+  /** Remaining free AI credits for Explorer users (lifetime; -1 = unlimited) */
   remainingAIPlans: number;
   /** Whether user is on a trial */
   isTrialing: boolean;
@@ -73,10 +78,12 @@ const SubscriptionContext = createContext<SubscriptionContextValue>({
   loading: true,
   hasFeature: () => false,
   canUseAI: () => true,
-  remainingAIPlans: 2,
+  canUseConcierge: () => false,
+  startsPaidConversation: () => false,
+  remainingAIPlans: 3,
   isTrialing: false,
   isAtLeast: () => false,
-  tierName: "Explorer",
+  tierName: "Free Trial",
   tierBadge: null,
   refresh: async () => {},
   openUpgrade: () => {},
@@ -178,7 +185,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
         allowed: Boolean(q.allowed),
         tier: (q.tier as TierKey) ?? "explorer",
         used: Number(q.used ?? 0),
-        limit: Number(q.limit ?? 2),
+        limit: Number(q.limit ?? FREE_TRIAL_CREDITS),
         creditsRemaining: Number(q.credits_remaining ?? 0),
         source: (q.source as AIQuotaState["source"]) ?? "none",
       });
@@ -204,20 +211,36 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   );
 
   const canUseAI = useCallback((): boolean => {
-    // Unlimited tiers
-    if (isTierAtLeast(subscription.tier, "vibe_pass")) return true;
-    // Check quota
+    // Any paid tier (Weekly or Monthly) has unlimited instant itineraries
+    if (subscription.tier !== "explorer") return true;
+    // Free Trial: gated by the lifetime credit quota
     if (aiQuota) return aiQuota.allowed;
     // Default: allow (quota not loaded yet)
     return true;
   }, [subscription.tier, aiQuota]);
+
+  const canUseConcierge = useCallback((): boolean => {
+    // Monthly (and up) own the concierge feature outright
+    if (tierHasFeature(subscription.tier, "concierge_chat")) return true;
+    // Free Trial users get the REAL concierge while they still have credits
+    if (subscription.tier === "explorer") {
+      return aiQuota ? aiQuota.allowed : true;
+    }
+    // Weekly: no concierge — they get the in-character paywall teaser instead
+    return false;
+  }, [subscription.tier, aiQuota]);
+
+  // Only Explorer (Free Trial) spends a free credit to START a concierge conversation.
+  const startsPaidConversation = useCallback((): boolean => {
+    return subscription.tier === "explorer";
+  }, [subscription.tier]);
 
   const remainingAIPlans =
     subscription.tier !== "explorer"
       ? -1
       : aiQuota
         ? Math.max(0, aiQuota.limit - aiQuota.used) + aiQuota.creditsRemaining
-        : 2;
+        : FREE_TRIAL_CREDITS;
 
   const openUpgrade = useCallback(() => {
     if (upgradeHandler) upgradeHandler();
@@ -234,6 +257,8 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
         loading,
         hasFeature: hasFeatureCheck,
         canUseAI,
+        canUseConcierge,
+        startsPaidConversation,
         remainingAIPlans,
         isTrialing: subscription.status === "trialing",
         isAtLeast: (tier: TierKey) => isTierAtLeast(subscription.tier, tier),

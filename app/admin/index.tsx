@@ -1,416 +1,259 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, type ReactNode } from 'react';
 import {
-  View, Text, ScrollView, TextInput, TouchableOpacity,
-  ActivityIndicator, Modal, Alert, Platform, FlatList,
+  View, Text, ScrollView, TouchableOpacity,
+  ActivityIndicator, Platform,
 } from 'react-native';
-import { Image } from 'expo-image';
-import { supabase } from '@/lib/supabase';
-import { useTheme } from '@/context/ThemeContext';
 import { useRouter, useFocusEffect } from 'expo-router';
+import { useTheme } from '@/context/ThemeContext';
 import {
-  Search, Plus, X, AlertCircle, CheckCircle2,
-  RefreshCw, ChevronRight, Trash2,
+  getAdminDashboardMetrics, type DashboardMetrics,
+} from '@/lib/admin-analytics';
+import {
+  RefreshCw, CreditCard, DollarSign, Users, TrendingUp,
+  Activity, Building2, ChevronRight, AlertCircle,
+  Image as ImageIcon, Sparkles,
 } from 'lucide-react-native';
-import { vibeLabel } from '@/lib/vibes';
 
-// ─── Types ──────────────────────────────────────────────────────────────────
+const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
 
-type RestaurantCard = {
-  id: string;
-  name: string;
-  slug: string;
-  description: string | null;
-  price_range: string | null;
-  vibes: string[];
-  thumbnail: string | null;
-  location_count: number;
-  menu_item_count: number;
-  has_coords: boolean;
+const TIER_META: Record<string, { label: string; color: string }> = {
+  explorer:    { label: 'Free Trial', color: '#94a3b8' },
+  weekly_pass: { label: 'Weekly',     color: '#38bdf8' },
+  vibe_pass:   { label: 'Monthly',    color: '#a78bfa' },
+  spot_partner:{ label: 'Spot Partner', color: '#34d399' },
+  city_curator:{ label: 'City Curator', color: '#f59e0b' },
 };
 
-type FilterKey = 'all' | 'no_menu' | 'no_location' | 'no_coords' | 'no_tags';
-
-const FILTERS: { key: FilterKey; label: string }[] = [
-  { key: 'all', label: 'All' },
-  { key: 'no_menu', label: 'No Menu' },
-  { key: 'no_location', label: 'No Location' },
-  { key: 'no_coords', label: 'No Coords' },
-  { key: 'no_tags', label: 'No Tags' },
-];
-
-const showAlert = (title: string, msg: string) => {
-  if (Platform.OS === 'web') window.alert(`${title}: ${msg}`);
-  else Alert.alert(title, msg);
-};
-
-function completeness(r: RestaurantCard): number {
-  let score = 0;
-  if (r.menu_item_count > 0) score++;
-  if (r.location_count > 0) score++;
-  if (r.has_coords) score++;
-  if (r.description) score++;
-  if (r.price_range) score++;
-  if (r.vibes.length > 0) score++;
-  return Math.round((score / 6) * 100);
+function money(n: number | null | undefined): string {
+  const v = Number(n ?? 0);
+  if (v >= 1000) return `$${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k`;
+  return `$${v.toFixed(v % 1 === 0 ? 0 : 2)}`;
 }
 
-function applyFilter(items: RestaurantCard[], filter: FilterKey): RestaurantCard[] {
-  switch (filter) {
-    case 'no_menu': return items.filter(r => r.menu_item_count === 0);
-    case 'no_location': return items.filter(r => r.location_count === 0);
-    case 'no_coords': return items.filter(r => !r.has_coords);
-    case 'no_tags': return items.filter(r => r.vibes.length === 0);
-    default: return items;
-  }
-}
-
-const emptyVenueForm = { name: '', slug: '', description: '', price_range: '' };
-
 // ════════════════════════════════════════════════════════════════════════════
-// Component
+// Dashboard
 // ════════════════════════════════════════════════════════════════════════════
 
-export default function AdminRestaurantList() {
+export default function AdminDashboard() {
   const { colors } = useTheme();
   const router = useRouter();
 
-  const [restaurants, setRestaurants] = useState<RestaurantCard[]>([]);
+  const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [activeFilter, setActiveFilter] = useState<FilterKey>('all');
+  const [error, setError] = useState<string | null>(null);
 
-  // Add-venue modal
-  const [venueModal, setVenueModal] = useState(false);
-  const [venueForm, setVenueForm] = useState(emptyVenueForm);
-  const [venueSaving, setVenueSaving] = useState(false);
-
-  // ─── Fetch ───────────────────────────────────────────────────────────────
-
-  const fetchData = useCallback(async (silent = false) => {
+  const fetchMetrics = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
+    setError(null);
     try {
-      const PAGE = 1000;
-      async function fetchAll(table: string, columns: string) {
-        let all: any[] = [], from = 0;
-        for (;;) {
-          const { data, error } = await (supabase as any).from(table).select(columns).range(from, from + PAGE - 1);
-          if (error) throw error;
-          all = all.concat(data || []);
-          if ((data?.length ?? 0) < PAGE) break;
-          from += PAGE;
-        }
-        return all;
-      }
-
-      const [rData, lData, miData] = await Promise.all([
-        (supabase as any).from('restaurants').select('id, name, slug, description, price_range, vibes').order('name').range(0, 9999),
-        fetchAll('locations', 'id, restaurant_id, latitude, longitude, thumbnail'),
-        fetchAll('menu_items', 'id, restaurant_id'),
-      ]);
-
-      const rRows = rData.data || [];
-
-      const locsByRestaurant: Record<string, { count: number; has_coords: boolean; thumbnail: string | null }> = {};
-      for (const l of lData) {
-        if (!locsByRestaurant[l.restaurant_id]) {
-          locsByRestaurant[l.restaurant_id] = { count: 0, has_coords: false, thumbnail: null };
-        }
-        locsByRestaurant[l.restaurant_id].count++;
-        if (l.latitude && l.longitude) locsByRestaurant[l.restaurant_id].has_coords = true;
-        if (l.thumbnail && !locsByRestaurant[l.restaurant_id].thumbnail) {
-          locsByRestaurant[l.restaurant_id].thumbnail = l.thumbnail;
-        }
-      }
-
-      const menuCountByRestaurant: Record<string, number> = {};
-      for (const mi of miData) {
-        menuCountByRestaurant[mi.restaurant_id] = (menuCountByRestaurant[mi.restaurant_id] || 0) + 1;
-      }
-
-      const cards: RestaurantCard[] = rRows.map((r: any) => {
-        const locInfo = locsByRestaurant[r.id];
-        return {
-          id: r.id,
-          name: r.name,
-          slug: r.slug,
-          description: r.description,
-          price_range: r.price_range,
-          vibes: Array.isArray(r.vibes) ? r.vibes : [],
-          thumbnail: locInfo?.thumbnail ?? null,
-          location_count: locInfo?.count ?? 0,
-          menu_item_count: menuCountByRestaurant[r.id] ?? 0,
-          has_coords: locInfo?.has_coords ?? false,
-        };
-      });
-
-      setRestaurants(cards);
+      const data = await getAdminDashboardMetrics();
+      setMetrics(data);
     } catch (e: any) {
-      showAlert('Error', e.message);
+      setError(e?.message ?? 'Failed to load metrics.');
     } finally {
       setLoading(false);
     }
   }, []);
 
-  useFocusEffect(useCallback(() => { fetchData(true); }, [fetchData]));
+  useFocusEffect(useCallback(() => { fetchMetrics(true); }, [fetchMetrics]));
 
-  // ─── Derived ─────────────────────────────────────────────────────────────
+  // ─── Derived ───────────────────────────────────────────────────────────────
 
-  const filtered = applyFilter(
-    restaurants.filter(r => r.name.toLowerCase().includes(search.toLowerCase())),
-    activeFilter,
+  const conversion = metrics && metrics.subscribers.total_users > 0
+    ? Math.round((metrics.subscribers.active_paid / metrics.subscribers.total_users) * 100)
+    : 0;
+
+  const maxDaily = metrics?.revenue_daily?.reduce((m, d) => Math.max(m, d.amount), 0) ?? 0;
+  const tierEntries = metrics ? Object.entries(metrics.subscribers.by_tier) : [];
+  const maxTier = tierEntries.reduce((m, [, c]) => Math.max(m, Number(c)), 0);
+
+  // ─── Sub-components ──────────────────────────────────────────────────────────
+
+  const SectionLabel = ({ icon, children }: { icon?: ReactNode; children: ReactNode }) => (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 24, marginBottom: 12 }}>
+      {icon}
+      <Text style={{ fontFamily: mono, color: colors.textSecondary, fontSize: 11, fontWeight: '800', letterSpacing: 1.5 }}>
+        {children}
+      </Text>
+    </View>
   );
 
-  const stats = {
-    total: restaurants.length,
-    noMenu: restaurants.filter(r => r.menu_item_count === 0).length,
-    noLocation: restaurants.filter(r => r.location_count === 0).length,
-    noCoords: restaurants.filter(r => !r.has_coords).length,
-  };
+  const Kpi = ({ label, value, color, hint }: { label: string; value: string; color?: string; hint?: string }) => (
+    <View style={{ flex: 1, minWidth: '46%', backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 14, padding: 14 }}>
+      <Text style={{ color: color ?? colors.textPrimary, fontSize: 26, fontWeight: '900' }}>{value}</Text>
+      <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '600', marginTop: 2 }}>{label}</Text>
+      {hint ? <Text style={{ color: colors.textSemi, fontSize: 10, marginTop: 2 }}>{hint}</Text> : null}
+    </View>
+  );
 
-  // ─── Venue CRUD ──────────────────────────────────────────────────────────
+  // ─── States ──────────────────────────────────────────────────────────────────
 
-  async function saveVenue() {
-    if (!venueForm.name || !venueForm.slug) { showAlert('Error', 'Name and slug are required'); return; }
-    setVenueSaving(true);
-    try {
-      const { error } = await (supabase as any).from('restaurants').insert([venueForm] as any);
-      if (error) throw error;
-      setVenueModal(false);
-      setVenueForm(emptyVenueForm);
-      await fetchData(true);
-    } catch (e: any) { showAlert('Error', e.message); } finally { setVenueSaving(false); }
+  if (loading) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator size="large" color={colors.accent} />
+        <Text style={{ color: colors.textSecondary, marginTop: 12, fontWeight: '600' }}>Loading dashboard…</Text>
+      </View>
+    );
   }
 
-  async function deleteVenue(id: string, name: string) {
-    const msg = `Delete "${name}" and all its locations + menus?`;
-    const doDelete = async () => {
-      try {
-        const { error } = await (supabase as any).from('restaurants').delete().eq('id', id);
-        if (error) throw error;
-        await fetchData(true);
-      } catch (e: any) { showAlert('Error', e.message); }
-    };
-    if (Platform.OS === 'web') { if (window.confirm(msg)) doDelete(); }
-    else Alert.alert('Delete Venue', msg, [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: doDelete }]);
+  if (error || !metrics) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+        <AlertCircle size={40} color="#ef4444" style={{ marginBottom: 12 }} />
+        <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '700', marginBottom: 6, textAlign: 'center' }}>Couldn't load metrics</Text>
+        <Text style={{ color: colors.textSecondary, fontSize: 13, textAlign: 'center', marginBottom: 16 }}>{error}</Text>
+        <TouchableOpacity onPress={() => fetchMetrics()} style={{ backgroundColor: colors.accent, borderRadius: 12, paddingHorizontal: 20, paddingVertical: 12 }}>
+          <Text style={{ color: colors.background, fontWeight: '800' }}>Retry</Text>
+        </TouchableOpacity>
+      </View>
+    );
   }
 
-  // ─── Render ──────────────────────────────────────────────────────────────
+  const { revenue, subscribers, engagement, pending, catalog } = metrics;
+
+  // ─── Render ──────────────────────────────────────────────────────────────────
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-     <View style={{ flex: 1, width: '100%', maxWidth: 820, alignSelf: 'center' }}>
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 48 }} showsVerticalScrollIndicator={false}>
+       <View style={{ width: '100%', maxWidth: 820, alignSelf: 'center' }}>
 
-      {/* Stats bar */}
-      <View style={{ flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.border, paddingHorizontal: 12, paddingVertical: 10 }}>
-        {[
-          { label: 'Total', value: String(stats.total), color: colors.accent },
-          { label: 'No Menu', value: String(stats.noMenu), color: stats.noMenu > 0 ? '#ef4444' : '#22c55e' },
-          { label: 'No Location', value: String(stats.noLocation), color: stats.noLocation > 0 ? '#ef4444' : '#22c55e' },
-          { label: 'No Coords', value: String(stats.noCoords), color: stats.noCoords > 0 ? '#f59e0b' : '#22c55e' },
-        ].map((s, i, arr) => (
-          <View key={s.label} style={{ flex: 1, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 10, paddingVertical: 8, alignItems: 'center', marginRight: i < arr.length - 1 ? 8 : 0 }}>
-            <Text style={{ color: loading ? colors.textSecondary : s.color, fontSize: 20, fontWeight: '800' }}>{loading ? '…' : s.value}</Text>
-            <Text style={{ color: colors.textSecondary, fontSize: 10, fontWeight: '600', marginTop: 1 }}>{s.label}</Text>
+        {/* Header */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+          <View>
+            <Text style={{ fontFamily: mono, color: colors.textPrimary, fontSize: 20, fontWeight: '900', letterSpacing: 1 }}>DASHBOARD</Text>
+            <Text style={{ color: colors.textSemi, fontSize: 11, marginTop: 2 }}>
+              Updated {new Date(metrics.generated_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            </Text>
           </View>
-        ))}
-      </View>
-
-      {/* Search + Add + Refresh */}
-      <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 4, flexDirection: 'row', alignItems: 'center' }}>
-        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, marginRight: 8 }}>
-          <Search size={16} color={colors.textSecondary} style={{ marginRight: 8 }} />
-          <TextInput placeholder="Search restaurants…" placeholderTextColor={colors.textSecondary} style={{ flex: 1, color: colors.textPrimary, fontSize: 15 }} value={search} onChangeText={setSearch} />
-          {search.length > 0 && <TouchableOpacity onPress={() => setSearch('')}><X size={14} color={colors.textSecondary} /></TouchableOpacity>}
+          <TouchableOpacity onPress={() => fetchMetrics(true)} style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 10, padding: 10 }}>
+            <RefreshCw size={18} color={colors.textSecondary} />
+          </TouchableOpacity>
         </View>
-        <TouchableOpacity onPress={() => { setVenueForm(emptyVenueForm); setVenueModal(true); }} style={{ backgroundColor: colors.accent, borderRadius: 12, padding: 11, marginRight: 8 }}>
-          <Plus size={20} color={colors.background} />
-        </TouchableOpacity>
-        <TouchableOpacity onPress={() => fetchData(true)} style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 12, padding: 11 }}>
-          <RefreshCw size={20} color={colors.textSecondary} />
-        </TouchableOpacity>
-      </View>
 
-      {/* Filter chips */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0, marginTop: 8, marginBottom: 4 }} contentContainerStyle={{ paddingHorizontal: 12, alignItems: 'center' }}>
-        {FILTERS.map((f, i) => {
-          const active = activeFilter === f.key;
-          const count = f.key === 'all' ? restaurants.length : applyFilter(restaurants, f.key).length;
-          return (
-            <TouchableOpacity key={f.key} onPress={() => setActiveFilter(f.key)} style={{ backgroundColor: active ? colors.accent : colors.surface, borderColor: active ? colors.accent : colors.border, borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7, marginRight: i < FILTERS.length - 1 ? 8 : 0 }}>
-              <Text style={{ color: active ? colors.background : colors.textPrimary, fontWeight: '700', fontSize: 13 }}>
-                {f.label}{!loading ? ` (${count})` : ''}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
+        {/* ── KPI grid ── */}
+        <SectionLabel icon={<DollarSign size={14} color={colors.accent} />}>KEY METRICS</SectionLabel>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+          <Kpi label="Revenue (this month)" value={money(revenue.approved_mtd)} color="#22c55e" hint={`${money(revenue.approved_total)} all-time`} />
+          <Kpi label="Active paid subs" value={String(subscribers.active_paid)} color={colors.accent} hint={`${subscribers.total_users} total users`} />
+          <Kpi label="New subs (this month)" value={String(subscribers.new_mtd)} hint={subscribers.cancelled_mtd > 0 ? `${subscribers.cancelled_mtd} cancelled` : 'no cancellations'} />
+          <Kpi label="Paid conversion" value={`${conversion}%`} color={conversion >= 10 ? '#22c55e' : '#f59e0b'} hint="active paid / total users" />
+        </View>
 
-      {/* Result count */}
-      <View style={{ paddingHorizontal: 12, marginBottom: 8 }}>
-        <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '600' }}>
-          {loading ? 'Loading…' : `${filtered.length} restaurant${filtered.length !== 1 ? 's' : ''}`}
-        </Text>
-      </View>
-
-      {/* List */}
-      {loading ? (
-        <ActivityIndicator size="large" color={colors.accent} style={{ marginTop: 40 }} />
-      ) : (
-        <FlatList
-          data={filtered}
-          keyExtractor={item => item.id}
-          contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 40 }}
-          ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
-          ListEmptyComponent={
-            <View style={{ alignItems: 'center', marginTop: 60 }}>
-              <AlertCircle size={40} color={colors.textSecondary} style={{ marginBottom: 8 }} />
-              <Text style={{ color: colors.textSecondary, fontSize: 16, fontWeight: '600' }}>No restaurants match</Text>
+        {/* ── Pending actions ── */}
+        <SectionLabel icon={<Activity size={14} color="#f59e0b" />}>NEEDS ATTENTION</SectionLabel>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <TouchableOpacity onPress={() => router.push('/admin/payments' as any)}
+            style={{ flex: 1, backgroundColor: colors.surface, borderColor: pending.payments > 0 ? '#D97706' : colors.border, borderWidth: 1, borderRadius: 14, padding: 14 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <CreditCard size={18} color={pending.payments > 0 ? '#D97706' : colors.textSecondary} />
+              <ChevronRight size={16} color={colors.textSecondary} />
             </View>
-          }
-          renderItem={({ item: r }) => {
-            const pct = completeness(r);
-            const pctColor = pct >= 80 ? '#22c55e' : pct >= 50 ? '#f59e0b' : '#ef4444';
-            const displayVibes = r.vibes.slice(0, 3);
+            <Text style={{ color: pending.payments > 0 ? '#D97706' : colors.textPrimary, fontSize: 24, fontWeight: '900', marginTop: 8 }}>{pending.payments}</Text>
+            <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '600' }}>Payments to review</Text>
+            {revenue.pending_value > 0 && (
+              <Text style={{ color: colors.textSemi, fontSize: 10, marginTop: 2 }}>{money(revenue.pending_value)} pending value</Text>
+            )}
+          </TouchableOpacity>
 
-            return (
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => router.push(`/admin/restaurant/${r.id}` as any)}
-                style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 16, overflow: 'hidden' }}
-              >
-                {/* Thumbnail */}
-                <View style={{ height: 120, backgroundColor: colors.border }}>
-                  {r.thumbnail ? (
-                    <Image source={{ uri: r.thumbnail }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
-                  ) : (
-                    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-                      <Text style={{ color: colors.textSecondary, fontSize: 36, fontWeight: '800' }}>{r.name[0]?.toUpperCase()}</Text>
-                    </View>
-                  )}
-                  {/* Completeness bar overlay at top */}
-                  <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, backgroundColor: 'rgba(0,0,0,0.2)' }}>
-                    <View style={{ width: `${pct}%`, height: 3, backgroundColor: pctColor }} />
-                  </View>
-                  {/* Delete button overlay */}
-                  <TouchableOpacity
-                    onPress={() => deleteVenue(r.id, r.name)}
-                    style={{ position: 'absolute', top: 8, right: 8, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 8, padding: 6 }}
-                  >
-                    <Trash2 size={14} color="#ef4444" />
-                  </TouchableOpacity>
-                  {/* Completeness badge */}
-                  <View style={{ position: 'absolute', bottom: 8, right: 8, backgroundColor: pctColor + 'ee', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 }}>
-                    <Text style={{ color: '#fff', fontWeight: '800', fontSize: 12 }}>{pct}%</Text>
-                  </View>
-                </View>
-
-                {/* Card body */}
-                <View style={{ padding: 12 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' }}>
-                    <View style={{ flex: 1, marginRight: 8 }}>
-                      <Text style={{ color: colors.textPrimary, fontSize: 17, fontWeight: '800' }} numberOfLines={1}>{r.name}</Text>
-                      <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 1 }}>
-                        /{r.slug}{r.price_range ? ` · ${r.price_range}` : ''}
-                      </Text>
-                    </View>
-                    <ChevronRight size={18} color={colors.textSecondary} style={{ marginTop: 3 }} />
-                  </View>
-
-                  {/* Vibe tags */}
-                  {displayVibes.length > 0 && (
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-                      {displayVibes.map(v => (
-                        <View key={v} style={{ backgroundColor: colors.accent + '20', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 }}>
-                          <Text style={{ color: colors.accent, fontSize: 11, fontWeight: '700' }}>{vibeLabel(v)}</Text>
-                        </View>
-                      ))}
-                      {r.vibes.length > 3 && (
-                        <View style={{ backgroundColor: colors.border, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 }}>
-                          <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: '700' }}>+{r.vibes.length - 3}</Text>
-                        </View>
-                      )}
-                    </View>
-                  )}
-
-                  {/* Stats row */}
-                  <View style={{ flexDirection: 'row', marginTop: 10, gap: 12 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                      <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: r.location_count > 0 ? '#22c55e' : '#ef4444', marginRight: 5 }} />
-                      <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '600' }}>
-                        {r.location_count} branch{r.location_count !== 1 ? 'es' : ''}
-                      </Text>
-                    </View>
-                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                      <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: r.menu_item_count > 0 ? '#22c55e' : '#ef4444', marginRight: 5 }} />
-                      <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '600' }}>
-                        {r.menu_item_count} menu item{r.menu_item_count !== 1 ? 's' : ''}
-                      </Text>
-                    </View>
-                    {!r.has_coords && r.location_count > 0 && (
-                      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        <CheckCircle2 size={11} color="#f59e0b" style={{ marginRight: 4 }} />
-                        <Text style={{ color: '#f59e0b', fontSize: 12, fontWeight: '600' }}>No GPS</Text>
-                      </View>
-                    )}
-                  </View>
-                </View>
-              </TouchableOpacity>
-            );
-          }}
-        />
-      )}
-     </View>
-
-      {/* ── Add Venue Modal ───────────────────────────────────────────────── */}
-      <Modal visible={venueModal} animationType="slide" transparent onRequestClose={() => setVenueModal(false)}>
-        <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.5)' }}>
-          <View style={{ backgroundColor: colors.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, paddingBottom: 40 }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-              <Text style={{ color: colors.textPrimary, fontSize: 20, fontWeight: '800' }}>Add New Venue</Text>
-              <TouchableOpacity onPress={() => setVenueModal(false)} style={{ padding: 4 }}>
-                <X size={22} color={colors.textSecondary} />
-              </TouchableOpacity>
+          <TouchableOpacity onPress={() => router.push('/admin/photos' as any)}
+            style={{ flex: 1, backgroundColor: colors.surface, borderColor: pending.photos > 0 ? '#D97706' : colors.border, borderWidth: 1, borderRadius: 14, padding: 14 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <ImageIcon size={18} color={pending.photos > 0 ? '#D97706' : colors.textSecondary} />
+              <ChevronRight size={16} color={colors.textSecondary} />
             </View>
-            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 420 }}>
-              <Text style={{ color: colors.textSecondary, fontWeight: '600', marginBottom: 6 }}>Name *</Text>
-              <TextInput
-                style={{ backgroundColor: colors.surface, color: colors.textPrimary, borderColor: colors.border, borderWidth: 1, borderRadius: 12, padding: 14, fontSize: 15, marginBottom: 14 }}
-                placeholder="e.g. The Fat Cat" placeholderTextColor={colors.textSecondary}
-                value={venueForm.name}
-                onChangeText={t => setVenueForm({ ...venueForm, name: t, slug: t.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '') })}
-              />
-              <Text style={{ color: colors.textSecondary, fontWeight: '600', marginBottom: 6 }}>Slug *</Text>
-              <TextInput
-                style={{ backgroundColor: colors.surface, color: colors.textPrimary, borderColor: colors.border, borderWidth: 1, borderRadius: 12, padding: 14, fontSize: 15, marginBottom: 14 }}
-                placeholder="e.g. the-fat-cat" placeholderTextColor={colors.textSecondary} autoCapitalize="none"
-                value={venueForm.slug} onChangeText={t => setVenueForm({ ...venueForm, slug: t })}
-              />
-              <Text style={{ color: colors.textSecondary, fontWeight: '600', marginBottom: 6 }}>Description</Text>
-              <TextInput
-                style={{ backgroundColor: colors.surface, color: colors.textPrimary, borderColor: colors.border, borderWidth: 1, borderRadius: 12, padding: 14, fontSize: 15, marginBottom: 14, height: 80, textAlignVertical: 'top' }}
-                placeholder="Brief description" placeholderTextColor={colors.textSecondary} multiline
-                value={venueForm.description} onChangeText={t => setVenueForm({ ...venueForm, description: t })}
-              />
-              <Text style={{ color: colors.textSecondary, fontWeight: '600', marginBottom: 6 }}>Price Range</Text>
-              <View style={{ flexDirection: 'row', marginBottom: 24 }}>
-                {['$', '$$', '$$$', '$$$$'].map((p, i, arr) => (
-                  <TouchableOpacity key={p} onPress={() => setVenueForm({ ...venueForm, price_range: p })}
-                    style={{ flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 10, backgroundColor: venueForm.price_range === p ? colors.accent : colors.surface, borderColor: venueForm.price_range === p ? colors.accent : colors.border, borderWidth: 1, marginRight: i < arr.length - 1 ? 8 : 0 }}>
-                    <Text style={{ color: venueForm.price_range === p ? colors.background : colors.textPrimary, fontWeight: '700' }}>{p}</Text>
-                  </TouchableOpacity>
+            <Text style={{ color: pending.photos > 0 ? '#D97706' : colors.textPrimary, fontSize: 24, fontWeight: '900', marginTop: 8 }}>{pending.photos}</Text>
+            <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '600' }}>Photos to moderate</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* ── Revenue trend ── */}
+        <SectionLabel icon={<TrendingUp size={14} color="#22c55e" />}>REVENUE · LAST 14 DAYS</SectionLabel>
+        <View style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 14, padding: 16 }}>
+          {metrics.revenue_daily.length === 0 || maxDaily === 0 ? (
+            <Text style={{ color: colors.textSemi, fontSize: 13, textAlign: 'center', paddingVertical: 16 }}>No approved revenue in the last 14 days.</Text>
+          ) : (
+            <>
+              <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: 110, gap: 4 }}>
+                {metrics.revenue_daily.map((d) => (
+                  <View key={d.day} style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end' }}>
+                    <View style={{ width: '70%', height: Math.max(4, (d.amount / maxDaily) * 96), backgroundColor: colors.accent, borderRadius: 3 }} />
+                  </View>
                 ))}
               </View>
-              <Text style={{ color: colors.textSemi, fontSize: 12, marginBottom: 16 }}>
-                Tags, branches, menus, and photos are added in the restaurant detail page after creation.
-              </Text>
-              <TouchableOpacity onPress={saveVenue} disabled={venueSaving} style={{ backgroundColor: colors.accent, borderRadius: 14, padding: 16, alignItems: 'center' }}>
-                {venueSaving ? <ActivityIndicator color={colors.background} /> : <Text style={{ color: colors.background, fontWeight: '800', fontSize: 16 }}>Create Venue</Text>}
-              </TouchableOpacity>
-            </ScrollView>
-          </View>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
+                <Text style={{ color: colors.textSemi, fontSize: 10 }}>{metrics.revenue_daily[0]?.day.slice(5)}</Text>
+                <Text style={{ color: colors.textSecondary, fontSize: 10, fontWeight: '700' }}>peak {money(maxDaily)}/day</Text>
+                <Text style={{ color: colors.textSemi, fontSize: 10 }}>{metrics.revenue_daily[metrics.revenue_daily.length - 1]?.day.slice(5)}</Text>
+              </View>
+            </>
+          )}
         </View>
-      </Modal>
 
+        {/* ── Subscribers by tier ── */}
+        <SectionLabel icon={<Users size={14} color={colors.accent} />}>SUBSCRIBERS BY TIER</SectionLabel>
+        <View style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 14, padding: 16, gap: 12 }}>
+          {tierEntries.length === 0 ? (
+            <Text style={{ color: colors.textSemi, fontSize: 13, textAlign: 'center' }}>No active subscriptions yet.</Text>
+          ) : (
+            tierEntries
+              .sort((a, b) => Number(b[1]) - Number(a[1]))
+              .map(([tier, count]) => {
+                const meta = TIER_META[tier] ?? { label: tier, color: colors.textSecondary };
+                const pct = maxTier > 0 ? (Number(count) / maxTier) * 100 : 0;
+                return (
+                  <View key={tier}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
+                      <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: '700' }}>{meta.label}</Text>
+                      <Text style={{ color: colors.textSecondary, fontSize: 13, fontWeight: '700' }}>{String(count)}</Text>
+                    </View>
+                    <View style={{ height: 8, backgroundColor: colors.border, borderRadius: 4, overflow: 'hidden' }}>
+                      <View style={{ width: `${pct}%`, height: 8, backgroundColor: meta.color, borderRadius: 4 }} />
+                    </View>
+                  </View>
+                );
+              })
+          )}
+        </View>
+
+        {/* ── Engagement ── */}
+        <SectionLabel icon={<Sparkles size={14} color="#a78bfa" />}>ENGAGEMENT</SectionLabel>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+          <Kpi label="AI plans (this month)" value={String(engagement.ai_plans_mtd)} color="#a78bfa" />
+          <Kpi label="Plans saved (7 days)" value={String(engagement.saved_plans_7d)} hint={`${engagement.saved_plans_total} all-time`} />
+          <Kpi label="Completed outings" value={String(engagement.completed_plans)} color="#22c55e" />
+          <Kpi label="Total saved plans" value={String(engagement.saved_plans_total)} />
+        </View>
+
+        {/* ── Catalog health ── */}
+        <SectionLabel icon={<Building2 size={14} color={colors.accent} />}>CATALOG HEALTH</SectionLabel>
+        <TouchableOpacity activeOpacity={0.9} onPress={() => router.push('/admin/restaurants' as any)}
+          style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 14, padding: 16 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+            {[
+              { label: 'Venues', value: catalog.venues, color: colors.textPrimary },
+              { label: 'Hidden', value: catalog.venues_hidden, color: catalog.venues_hidden > 0 ? '#f59e0b' : colors.textPrimary },
+              { label: 'No menu', value: catalog.venues_no_menu, color: catalog.venues_no_menu > 0 ? '#ef4444' : '#22c55e' },
+              { label: 'No coords', value: catalog.venues_no_coords, color: catalog.venues_no_coords > 0 ? '#f59e0b' : '#22c55e' },
+              { label: 'Branches', value: catalog.branches, color: colors.textPrimary },
+              { label: 'Menu items', value: catalog.menu_items, color: colors.textPrimary },
+              { label: 'Approved photos', value: catalog.approved_photos, color: colors.textPrimary },
+            ].map((c) => (
+              <View key={c.label} style={{ width: '33%', paddingVertical: 8 }}>
+                <Text style={{ color: c.color, fontSize: 20, fontWeight: '900' }}>{c.value}</Text>
+                <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: '600' }}>{c.label}</Text>
+              </View>
+            ))}
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 8 }}>
+            <Text style={{ color: colors.accent, fontSize: 12, fontWeight: '700' }}>Manage restaurants</Text>
+            <ChevronRight size={14} color={colors.accent} />
+          </View>
+        </TouchableOpacity>
+
+       </View>
+      </ScrollView>
     </View>
   );
 }

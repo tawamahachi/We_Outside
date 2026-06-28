@@ -49,6 +49,10 @@ import { buildSurprisePlanParams, inferCurrentArea, loadStoredPrefs } from "@/li
 import { HOME_VIBE_LABELS } from "@/lib/vibes";
 import { Image } from "expo-image";
 import { brandMedia } from "@/lib/brand-assets";
+import { useSubscription } from "@/context/SubscriptionContext";
+import { PaywallModal } from "@/components/PaywallModal";
+import { buildConciergePaywallMessage } from "@/lib/concierge-paywall";
+import type { FeatureKey } from "@/lib/subscription-tiers";
 
 const VIBE_QUESTIONS = [
   {
@@ -230,6 +234,13 @@ export default function PlanScreen() {
   const [surprising, setSurprising] = useState(false);
   const [planMode, setPlanMode] = useState<"meal" | "plan">("meal");
   const [setupMealType, setSetupMealType] = useState("dinner");
+  const { canUseConcierge, subscription } = useSubscription();
+  // Itinerary "refine with concierge" box state.
+  const [refineText, setRefineText] = useState("");
+  const [refinePaywallMessage, setRefinePaywallMessage] = useState<string | null>(
+    null,
+  );
+  const [paywallFeature, setPaywallFeature] = useState<FeatureKey | null>(null);
 
   useEffect(() => {
     const hasParams = Boolean(params.budget || params.vibe || params.location);
@@ -376,11 +387,37 @@ export default function PlanScreen() {
         people: p.people,
         stops: p.stops,
       }).catch(() => {});
-      setError(
-        err?.message ?? "Something went wrong while generating the plan.",
-      );
+      const msg =
+        err?.message ?? "Something went wrong while generating the plan.";
+      setError(msg);
+      // Out-of-credits → surface the paywall instead of a generic error.
+      if (msg.includes("free AI credits")) {
+        setPaywallFeature("ai_date_plans");
+      }
       setScreenState("error");
     }
+  }
+
+  function handleRefine() {
+    const text = refineText.trim();
+    if (!text) return;
+    tapHaptic().catch(() => {});
+    if (!canUseConcierge()) {
+      // Gated (Weekly, or Free out of credits) — show Tari's in-character teaser
+      // right here at the moment of highest intent. No LLM call.
+      setRefinePaywallMessage(
+        buildConciergePaywallMessage(text, subscription.tier),
+      );
+      trackEvent("concierge_paywall_shown", {
+        tier: subscription.tier,
+        surface: "itinerary_refine",
+      }).catch(() => {});
+      return;
+    }
+    // Allowed — hand off to the concierge as a fresh conversation seeded with the request.
+    setRefineText("");
+    setRefinePaywallMessage(null);
+    router.push({ pathname: "/concierge", params: { seed: text } });
   }
 
   async function reshuffleMeals() {
@@ -1083,21 +1120,22 @@ export default function PlanScreen() {
   }
 
   if (screenState === "error") {
+    const isQuotaError = error.includes("free AI credits");
     return (
       <View style={{ flex: 1, backgroundColor: colors.background, alignItems: "center", justifyContent: "center", paddingHorizontal: 32 }}>
         <SoftCard fill={colors.surface} contentStyle={{ padding: 32, alignItems: "center", width: "100%" }}>
           <Text style={{ fontFamily: serif, fontSize: 22, fontWeight: "600", color: colors.textPrimary }}>
-            Something went wrong
+            {isQuotaError ? "You're out of free credits" : "Something went wrong"}
           </Text>
           <Text style={{ fontFamily: sans, fontSize: 13, color: colors.textSecondary, marginTop: 8, textAlign: "center", lineHeight: 19 }}>
             {error}
           </Text>
           <Pressable
-            onPress={() => generate()}
+            onPress={() => (isQuotaError ? setPaywallFeature("ai_date_plans") : generate())}
             style={{ backgroundColor: colors.accent, borderRadius: RADIUS.soft, paddingHorizontal: 26, paddingVertical: 13, marginTop: 18 }}
           >
             <Text style={{ fontFamily: sans, fontSize: 13, fontWeight: "700", color: "#FFFFFF" }}>
-              Try again
+              {isQuotaError ? "Upgrade to keep planning" : "Try again"}
             </Text>
           </Pressable>
           <Pressable onPress={() => { setShowSetup(true); setShowQuestionnaire(true); setPlans([]); setError(""); }} style={{ marginTop: 14 }}>
@@ -1106,6 +1144,12 @@ export default function PlanScreen() {
             </Text>
           </Pressable>
         </SoftCard>
+
+        <PaywallModal
+          visible={paywallFeature !== null}
+          feature={paywallFeature ?? undefined}
+          onDismiss={() => setPaywallFeature(null)}
+        />
       </View>
     );
   }
@@ -1315,6 +1359,79 @@ export default function PlanScreen() {
             <Text style={{ fontFamily: sans, fontSize: 12.5, color: "#b4541f" }}>{error}</Text>
           </View>
         ) : null}
+
+        {/* Refine with the concierge — the upsell at the moment of highest intent */}
+        <View style={{ marginHorizontal: 20, marginTop: 30 }}>
+          <Text style={{ fontFamily: sans, fontSize: 11, fontWeight: "700", color: colors.textSecondary, letterSpacing: 1.2, textTransform: "uppercase", marginBottom: 10 }}>
+            Don't like this?
+          </Text>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "flex-end",
+              gap: 8,
+              backgroundColor: colors.surface,
+              borderRadius: RADIUS.xxl,
+              borderWidth: 1,
+              borderColor: colors.border,
+              paddingLeft: 16,
+              paddingRight: 6,
+              paddingVertical: 6,
+              ...SOFT_SHADOW_SM,
+            }}
+          >
+            <TextInput
+              value={refineText}
+              onChangeText={setRefineText}
+              placeholder="Tell the concierge what to change…"
+              placeholderTextColor={colors.textSecondary}
+              multiline
+              style={{
+                flex: 1,
+                maxHeight: 100,
+                color: colors.textPrimary,
+                fontFamily: sans,
+                fontSize: 14,
+                lineHeight: 20,
+                paddingVertical: 8,
+                borderWidth: 0,
+                outlineStyle: "none",
+              } as any}
+            />
+            <Pressable
+              onPress={handleRefine}
+              disabled={refineText.trim().length === 0}
+              hitSlop={6}
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: RADIUS.pill,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: refineText.trim().length ? colors.accent : colors.border,
+              }}
+            >
+              <MessageCircleMore size={18} color={refineText.trim().length ? "#FFFFFF" : colors.textSecondary} strokeWidth={2.2} />
+            </Pressable>
+          </View>
+
+          {refinePaywallMessage ? (
+            <View style={{ marginTop: 12, borderRadius: RADIUS.xl, backgroundColor: colors.surface, padding: 14, ...SOFT_SHADOW_SM }}>
+              <Text style={{ fontFamily: sans, fontSize: 13, lineHeight: 19, color: colors.textPrimary }}>
+                {refinePaywallMessage}
+              </Text>
+              <Pressable
+                onPress={() => setPaywallFeature("concierge_chat")}
+                style={{ flexDirection: "row", alignItems: "center", gap: 7, marginTop: 12, alignSelf: "flex-start", borderRadius: RADIUS.pill, backgroundColor: colors.accent, paddingHorizontal: 16, paddingVertical: 9 }}
+              >
+                <Sparkles size={13} color="#FFFFFF" strokeWidth={2.2} />
+                <Text style={{ fontFamily: sans, fontSize: 12.5, fontWeight: "700", color: "#FFFFFF" }}>
+                  Unlock the concierge
+                </Text>
+              </Pressable>
+            </View>
+          ) : null}
+        </View>
       </ScrollView>
 
       <View
@@ -1361,6 +1478,12 @@ export default function PlanScreen() {
           </Text>
         </Pressable>
       </View>
+
+      <PaywallModal
+        visible={paywallFeature !== null}
+        feature={paywallFeature ?? undefined}
+        onDismiss={() => setPaywallFeature(null)}
+      />
     </View>
   );
 }

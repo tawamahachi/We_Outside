@@ -18,10 +18,7 @@ import {
   Check,
   Crown,
   Zap,
-  Building2,
   Star,
-  Sparkles,
-  Gift,
   Smartphone,
   Copy,
   Upload,
@@ -35,8 +32,6 @@ import { useAuth } from "@/context/AuthContext";
 import {
   TIERS,
   TIER_ORDER,
-  CREDIT_PACKS,
-  getAnnualDiscount,
   getAnnualMonthlyEquivalent,
   type TierKey,
   type BillingCycle,
@@ -56,16 +51,14 @@ const ECOCASH_NAME = "Tawanda Mahachi";
 
 const TIER_ICONS: Record<TierKey, typeof Zap> = {
   explorer: Star,
-  vibe_pass: Zap,
-  spot_partner: Building2,
-  city_curator: Crown,
+  weekly_pass: Zap,
+  vibe_pass: Crown,
 };
 
 const TIER_ACCENTS: Record<TierKey, string> = {
   explorer: "#6B7280",
+  weekly_pass: "#0EA5E9",
   vibe_pass: "#8B5CF6",
-  spot_partner: "#059669",
-  city_curator: "#D97706",
 };
 
 interface TierFeatureLabel {
@@ -78,44 +71,27 @@ const TIER_FEATURE_LABELS: Record<TierKey, TierFeatureLabel[]> = {
     { text: "Browse & discover venues" },
     { text: "Interactive map view" },
     { text: "Read reviews & menus" },
-    { text: "Vibe engine browsing" },
-    { text: "2 AI date plans / month" },
+    { text: "3 free AI credits (lifetime)", highlight: true },
+    { text: "Try the AI concierge" },
     { text: "Save up to 5 favourites" },
-    { text: "No live pulse data" },
-    { text: "No XP/badges" },
   ],
-  vibe_pass: [
-    { text: "Unlimited AI date planning", highlight: true },
-    { text: "Full offline plan mode", highlight: true },
+  weekly_pass: [
+    { text: "Unlimited instant date plans", highlight: true },
+    { text: "Full offline plan mode" },
     { text: "Live Pulse — real-time busyness", highlight: true },
-    { text: "Best-time recommendations" },
-    { text: "XP & badges system", highlight: true },
     { text: "Unlimited favourites" },
     { text: "Share plans with partner" },
     { text: "Taxi fare estimates" },
     { text: "Write reviews & polls" },
+    { text: "No AI concierge chat" },
+  ],
+  vibe_pass: [
+    { text: "Everything in Weekly", highlight: true },
+    { text: "AI Concierge chat — unlimited", highlight: true },
+    { text: "Fine-tune any plan in chat", highlight: true },
+    { text: "Best-time recommendations" },
+    { text: "XP & badges system" },
     { text: "Priority push notifications" },
-  ],
-  spot_partner: [
-    { text: "Verified venue badge", highlight: true },
-    { text: "Featured placement in app", highlight: true },
-    { text: "Manage menu & photos" },
-    { text: "Occupancy analytics dashboard" },
-    { text: "AI recommends your venue", highlight: true },
-    { text: "Reply to reviews" },
-    { text: "Push promos to nearby users" },
-    { text: "Check-in scan (QR)" },
-    { text: "Monthly performance report" },
-  ],
-  city_curator: [
-    { text: "Multi-venue management", highlight: true },
-    { text: "Event curation & promotion" },
-    { text: "Group plan sharing (10+ people)", highlight: true },
-    { text: "App-wide banner placement", highlight: true },
-    { text: "AI routes to your venues" },
-    { text: "Advanced analytics" },
-    { text: '"Powered by" badge', highlight: true },
-    { text: "Dedicated onboarding support" },
   ],
 };
 
@@ -180,8 +156,6 @@ function EcoCashModal({
       const fileName = `proof_${Date.now()}.${ext}`;
       const filePath = `payment_proofs/${fileName}`;
 
-      let publicUrl = "";
-
       if (Platform.OS === "web") {
         const response = await fetch(proofUri);
         const blob = await response.blob();
@@ -202,12 +176,8 @@ function EcoCashModal({
         if (uploadError) throw uploadError;
       }
 
-      const { data: urlData } = supabase.storage
-        .from("payment-proofs")
-        .getPublicUrl(filePath);
-      publicUrl = urlData?.publicUrl ?? "";
-
-      // Insert submission record
+      // The payment-proofs bucket is private: store the object PATH (not a
+      // public URL). The admin review UI mints a short-lived signed URL.
       const { error: insertError } = await (supabase as any)
         .from("payment_submissions")
         .insert({
@@ -218,7 +188,7 @@ function EcoCashModal({
           amount_usd: amount,
           payment_method: "ecocash",
           ecocash_reference: null,
-          proof_url: publicUrl,
+          proof_url: filePath,
           status: "pending",
         });
 
@@ -660,8 +630,11 @@ export default function UpgradeScreen() {
   const [processing, setProcessing] = useState(false);
 
   const accent = TIER_ACCENTS[selectedTier];
-  const price =
-    billingCycle === "annual"
+  const isWeeklySelected = selectedTier === "weekly_pass";
+  const effectiveCycle: BillingCycle = isWeeklySelected ? "weekly" : billingCycle;
+  const price = isWeeklySelected
+    ? TIERS[selectedTier].pricing.weekly_usd
+    : billingCycle === "annual"
       ? TIERS[selectedTier].pricing.annual_usd
       : TIERS[selectedTier].pricing.monthly_usd;
 
@@ -670,18 +643,7 @@ export default function UpgradeScreen() {
     setPurchaseName(TIERS[selectedTier].name);
     setPurchaseAccent(TIER_ACCENTS[selectedTier]);
     setPurchaseAmount(price);
-    setPurchaseCycle(billingCycle);
-    setEcocashModalVisible(true);
-  };
-
-  const handleCreditPack = async (packKey: string) => {
-    const pack = CREDIT_PACKS.find(p => p.key === packKey);
-    if (!pack) return;
-    setPurchaseTier(packKey);
-    setPurchaseName(pack.label);
-    setPurchaseAccent(colors.textPrimary);
-    setPurchaseAmount(pack.price_usd);
-    setPurchaseCycle("one-off");
+    setPurchaseCycle(effectiveCycle);
     setEcocashModalVisible(true);
   };
 
@@ -869,12 +831,16 @@ export default function UpgradeScreen() {
             const features = TIER_FEATURE_LABELS[tierKey];
             const isSelected = selectedTier === tierKey;
             const isCurrent = subscription.tier === tierKey;
-            const p =
-              billingCycle === "annual"
+            const isWeeklyTier = tierKey === "weekly_pass";
+            const p = isWeeklyTier
+              ? tier.pricing.weekly_usd
+              : billingCycle === "annual"
                 ? tier.pricing.annual_usd
                 : tier.pricing.monthly_usd;
             const monthlyEquiv =
-              billingCycle === "annual" ? getAnnualMonthlyEquivalent(tierKey) : null;
+              !isWeeklyTier && billingCycle === "annual"
+                ? getAnnualMonthlyEquivalent(tierKey)
+                : null;
             const isMostPopular = tierKey === "vibe_pass";
 
             return (
@@ -950,19 +916,6 @@ export default function UpgradeScreen() {
                         >
                           {tier.name}
                         </Text>
-                        {tier.isB2B && (
-                          <Text
-                            style={{
-                              fontFamily: mono,
-                              fontSize: 8,
-                              color: ac,
-                              letterSpacing: 1,
-                              marginTop: 2,
-                            }}
-                          >
-                            {tierKey === "spot_partner" ? "VENUES" : "EVENTS & GROUPS"}
-                          </Text>
-                        )}
                       </View>
                     </View>
 
@@ -997,8 +950,13 @@ export default function UpgradeScreen() {
                               color: colors.textSecondary,
                             }}
                           >
-                            {billingCycle === "annual" ? "/year" : "/month"}
-                            {billingCycle === "annual" &&
+                            {isWeeklyTier
+                              ? "/week"
+                              : billingCycle === "annual"
+                                ? "/year"
+                                : "/month"}
+                            {!isWeeklyTier &&
+                              billingCycle === "annual" &&
                               monthlyEquiv !== null &&
                               ` ($${monthlyEquiv}/mo)`}
                           </Text>
@@ -1200,101 +1158,6 @@ export default function UpgradeScreen() {
           </View>
         )}
 
-        {/* Credit Pack Alternative */}
-        <View style={{ paddingHorizontal: 20, marginTop: 24 }}>
-          <View
-            style={{
-              borderWidth: 1.5,
-              borderColor: colors.textPrimary,
-              borderRadius: 8,
-              backgroundColor: colors.surface,
-              shadowColor: colors.hardShadow,
-              shadowOffset: { width: DEPTH.md, height: DEPTH.md },
-              shadowOpacity: 1,
-              shadowRadius: 0,
-              elevation: 6,
-              padding: 16,
-            }}
-          >
-            <View
-              style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 4 }}
-            >
-              <Gift size={16} color={colors.textPrimary} />
-              <Text
-                style={{
-                  fontFamily: mono,
-                  fontSize: 11,
-                  fontWeight: "900",
-                  color: colors.textPrimary,
-                  textTransform: "uppercase",
-                  letterSpacing: 2,
-                }}
-              >
-                AI CREDIT PACKS
-              </Text>
-            </View>
-            <Text
-              style={{
-                fontFamily: mono,
-                fontSize: 9,
-                color: colors.textSecondary,
-                marginBottom: 16,
-                lineHeight: 14,
-              }}
-            >
-              ONE-OFF AI PLAN CREDITS. NO SUBSCRIPTION NEEDED.
-            </Text>
-
-            <View style={{ gap: 8 }}>
-              {CREDIT_PACKS.map((pack) => (
-                <Pressable
-                  key={pack.key}
-                  onPress={() => handleCreditPack(pack.key)}
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    padding: 12,
-                    borderWidth: 1,
-                    borderColor: colors.textPrimary,
-                  }}
-                >
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                    <Sparkles size={14} color={colors.textSecondary} />
-                    <Text
-                      style={{
-                        fontFamily: mono,
-                        fontSize: 12,
-                        fontWeight: "700",
-                        color: colors.textPrimary,
-                      }}
-                    >
-                      {pack.label}
-                    </Text>
-                  </View>
-                  <View
-                    style={{
-                      backgroundColor: colors.textPrimary,
-                      paddingHorizontal: 12,
-                      paddingVertical: 6,
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontFamily: mono,
-                        fontSize: 11,
-                        fontWeight: "900",
-                        color: colors.background,
-                      }}
-                    >
-                      ${pack.price_usd.toFixed(2)}
-                    </Text>
-                  </View>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-        </View>
       </ScrollView>
 
       {/* EcoCash modal */}

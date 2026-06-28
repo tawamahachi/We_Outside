@@ -78,7 +78,19 @@ Deno.serve(async (req) => {
       },
     );
   } catch (error: any) {
-    return new Response(JSON.stringify({ error: error.message }), {
+    const rawMessage = String(error?.message ?? "Unexpected error");
+    console.error("account-center error:", rawMessage);
+    // "Sign in…" / "Unsupported action." / "Method not allowed." are safe and
+    // user-actionable; anything else (e.g. internal admin API errors) is masked.
+    const safeMessages = new Set([
+      "Sign in to manage your account.",
+      "Unsupported action.",
+      "Method not allowed.",
+    ]);
+    const clientMessage = safeMessages.has(rawMessage)
+      ? rawMessage
+      : "Something went wrong handling your request. Please try again.";
+    return new Response(JSON.stringify({ error: clientMessage }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
       status: 400,
     });

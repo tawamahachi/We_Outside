@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
   View,
   Text,
@@ -13,6 +13,11 @@ import {
 } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { supabase } from "@/lib/supabase";
+import {
+  getTierPrice,
+  type TierKey,
+  type BillingCycle,
+} from "@/lib/subscription-tiers";
 import { useTheme } from "@/context/ThemeContext";
 import {
   CheckCircle2,
@@ -64,9 +69,9 @@ const STATUS_ICONS = {
 };
 
 const TIER_LABELS: Record<string, string> = {
-  vibe_pass: "Vibe Pass",
-  spot_partner: "Spot Partner",
-  city_curator: "City Curator",
+  explorer: "Free Trial",
+  weekly_pass: "Weekly",
+  vibe_pass: "Monthly",
 };
 
 // ─── Review Modal ─────────────────────────────────────────────────────────────
@@ -86,48 +91,45 @@ function ReviewModal({
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [proofExpanded, setProofExpanded] = useState(true);
+  const [proofUri, setProofUri] = useState<string | null>(null);
+
+  // The payment-proofs bucket is private; resolve a short-lived signed URL for
+  // whatever the submission stored (object path for new rows, or a full public
+  // URL for legacy rows — we extract the in-bucket path from either form).
+  useEffect(() => {
+    let active = true;
+    setProofUri(null);
+    const raw = submission?.proof_url;
+    if (!raw) return;
+    const marker = "/payment-proofs/";
+    const path = raw.includes(marker)
+      ? raw.slice(raw.indexOf(marker) + marker.length)
+      : raw;
+    (async () => {
+      const { data, error } = await supabase.storage
+        .from("payment-proofs")
+        .createSignedUrl(path, 3600);
+      if (active && !error && data?.signedUrl) setProofUri(data.signedUrl);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [submission?.id, submission?.proof_url]);
 
   if (!submission) return null;
 
   const handleDecision = async (decision: "approved" | "rejected") => {
     setSaving(true);
     try {
-      const { error } = await (supabase as any)
-        .from("payment_submissions")
-        .update({
-          status: decision,
-          admin_note: note || null,
-          reviewed_at: new Date().toISOString(),
-        })
-        .eq("id", submission.id);
-
+      // Approval + activation happen atomically in a SECURITY DEFINER RPC that
+      // verifies admin rights server-side. Errors now surface instead of being
+      // swallowed (the old client-side upsert was silently RLS-blocked).
+      const { error } = await (supabase as any).rpc("admin_review_payment", {
+        p_submission_id: submission.id,
+        p_decision: decision,
+        p_note: note || null,
+      });
       if (error) throw error;
-
-      if (decision === "approved") {
-        // Activate the subscription
-        const { error: subError } = await (supabase as any)
-          .from("user_subscriptions")
-          .upsert(
-            {
-              user_id: submission.user_id,
-              tier: submission.tier,
-              billing_cycle: submission.billing_cycle,
-              status: "active",
-              payment_method: "ecocash",
-              current_period_start: new Date().toISOString(),
-              current_period_end: new Date(
-                Date.now() +
-                  (submission.billing_cycle === "annual"
-                    ? 365 * 24 * 60 * 60 * 1000
-                    : 30 * 24 * 60 * 60 * 1000),
-              ).toISOString(),
-            },
-            { onConflict: "user_id" },
-          );
-        if (subError) {
-          console.warn("[admin] subscription upsert failed:", subError);
-        }
-      }
 
       onDone();
       onClose();
@@ -141,6 +143,16 @@ function ReviewModal({
   };
 
   const statusColor = STATUS_COLORS[submission.status];
+
+  // Sanity-check the amount the user typed against our real tier pricing so an
+  // admin can spot a mismatched/under-paid submission at a glance.
+  const expectedPrice = getTierPrice(
+    submission.tier as TierKey,
+    submission.billing_cycle as BillingCycle,
+  );
+  const amountMatches =
+    typeof submission.amount_usd === "number" &&
+    Math.abs(submission.amount_usd - expectedPrice) < 0.01;
 
   return (
     <Modal
@@ -183,7 +195,12 @@ function ReviewModal({
               >
                 REVIEW SUBMISSION
               </Text>
-              <TouchableOpacity onPress={onClose} style={{ padding: 4 }}>
+              <TouchableOpacity
+                onPress={onClose}
+                style={{ padding: 4 }}
+                accessibilityRole="button"
+                accessibilityLabel="Close review"
+              >
                 <XCircle size={20} color={colors.textSecondary} />
               </TouchableOpacity>
             </View>
@@ -203,7 +220,11 @@ function ReviewModal({
                 ["Tier", TIER_LABELS[submission.tier] ?? submission.tier],
                 ["Billing", submission.billing_cycle],
                 ["Amount", `$${submission.amount_usd?.toFixed(2)} USD`],
-                ["Method", "EcoCash"],
+                [
+                  "Expected",
+                  `$${expectedPrice.toFixed(2)} ${amountMatches ? "✓" : "— MISMATCH"}`,
+                ],
+                ["Method", submission.payment_method || "EcoCash"],
                 [
                   "Reference",
                   submission.ecocash_reference ?? "Not provided",
@@ -313,12 +334,23 @@ function ReviewModal({
                     <ChevronDown size={16} color={colors.textSecondary} />
                   )}
                 </TouchableOpacity>
-                {proofExpanded && (
-                  <Image
-                    source={{ uri: submission.proof_url }}
-                    style={{ width: "100%", height: 280, resizeMode: "contain" }}
-                  />
-                )}
+                {proofExpanded &&
+                  (proofUri ? (
+                    <Image
+                      source={{ uri: proofUri }}
+                      style={{ width: "100%", height: 280, resizeMode: "contain" }}
+                    />
+                  ) : (
+                    <View
+                      style={{
+                        height: 120,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <ActivityIndicator color={colors.textSecondary} />
+                    </View>
+                  ))}
               </View>
             ) : (
               <View
@@ -388,6 +420,8 @@ function ReviewModal({
                   <TouchableOpacity
                     onPress={() => handleDecision("rejected")}
                     disabled={saving}
+                    accessibilityRole="button"
+                    accessibilityLabel="Reject payment"
                     style={{
                       flex: 1,
                       paddingVertical: 14,
@@ -416,6 +450,8 @@ function ReviewModal({
                   <TouchableOpacity
                     onPress={() => handleDecision("approved")}
                     disabled={saving}
+                    accessibilityRole="button"
+                    accessibilityLabel="Approve and activate subscription"
                     style={{
                       flex: 2,
                       paddingVertical: 14,
@@ -590,6 +626,8 @@ export default function AdminPaymentsScreen() {
         </View>
         <TouchableOpacity
           onPress={() => fetchSubmissions(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Refresh submissions"
           style={{
             backgroundColor: colors.surface,
             borderWidth: 1,

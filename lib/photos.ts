@@ -179,3 +179,46 @@ export async function moderateRestaurantPhoto(
     throw new Error(error.message ?? "Failed to update photo status.");
   }
 }
+
+/**
+ * Admin upload: uploads a photo and immediately approves it so it skips the
+ * moderation queue and appears publicly straight away. Reuses uploadRestaurantPhoto
+ * (which inserts as "pending") + moderateRestaurantPhoto. A "hero" photo becomes the
+ * venue's cover — it leads the detail-page hero carousel and (via the cover column on
+ * restaurant_list_view) replaces the home/discover card thumbnail.
+ */
+export async function adminUploadRestaurantPhoto(params: {
+  restaurantId: string;
+  locationId?: string | null;
+  uri: string;
+  mimeType?: string | null;
+  caption?: string;
+  kind?: "ambiance" | "dish" | "hero";
+  menuItemName?: string;
+}): Promise<RestaurantPhoto> {
+  const photo = await uploadRestaurantPhoto(params);
+  await moderateRestaurantPhoto(photo.id, "approved");
+  return { ...photo, status: "approved", moderated_at: new Date().toISOString() };
+}
+
+/**
+ * Delete a restaurant photo: removes both the storage object and the metadata row.
+ * Both deletes are permitted to authenticated users by the existing RLS policies.
+ */
+export async function deleteRestaurantPhoto(
+  photoId: string,
+  storagePath: string,
+): Promise<void> {
+  if (storagePath) {
+    await supabase.storage.from("restaurant-photos").remove([storagePath]);
+  }
+
+  const { error } = await supabase
+    .from("restaurant_photos")
+    .delete()
+    .eq("id", photoId);
+
+  if (error) {
+    throw new Error(error.message ?? "Failed to delete photo.");
+  }
+}

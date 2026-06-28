@@ -34,6 +34,7 @@ import {
   Shield,
   Lock,
   Mail,
+  ChevronRight,
 } from "lucide-react-native";
 import Constants from "expo-constants";
 import { useAuth } from "@/context/AuthContext";
@@ -56,10 +57,10 @@ import {
   setCalendarSyncEnabled,
 } from "@/lib/user-settings";
 import { useSubscription } from "@/context/SubscriptionContext";
-import { ExtrudedText } from "@/components/ui";
-import { DEPTH } from "@/lib/design";
+import { ExtrudedText, SoftCard } from "@/components/ui";
+import { mono, sans, serif, RADIUS, SOFT_SHADOW_SM } from "@/lib/design";
+import { tapHaptic } from "@/lib/haptics";
 
-// Enable LayoutAnimation for Android to make accordions smooth natively
 if (
   Platform.OS === "android" &&
   UIManager.setLayoutAnimationEnabledExperimental
@@ -67,11 +68,7 @@ if (
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
-const mono = Platform.select({
-  ios: "Menlo",
-  android: "monospace",
-  default: "monospace",
-});
+// ─── Accordion ───────────────────────────────────────────────────────────────
 
 interface AccordionProps {
   title: string;
@@ -80,55 +77,50 @@ interface AccordionProps {
   initiallyExpanded?: boolean;
 }
 
-function Accordion({
-  title,
-  icon: Icon,
-  children,
-  initiallyExpanded = false,
-}: AccordionProps) {
-  const { colors, isDark } = useTheme();
+function Accordion({ title, icon: Icon, children, initiallyExpanded = false }: AccordionProps) {
+  const { colors } = useTheme();
   const [expanded, setExpanded] = useState(initiallyExpanded);
 
   const toggle = () => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    tapHaptic().catch(() => {});
     setExpanded(!expanded);
   };
 
   return (
-    <View
-      style={{
-        marginBottom: 16,
-        backgroundColor: colors.surface,
-        overflow: "hidden",
-        borderWidth: 1.5,
-        borderColor: colors.textPrimary,
-        borderRadius: 8,
-        shadowColor: colors.hardShadow,
-        shadowOffset: { width: DEPTH.sm, height: DEPTH.sm },
-        shadowOpacity: 1,
-        shadowRadius: 0,
-        elevation: 4,
-      }}
-    >
+    <SoftCard style={{ marginBottom: 14 }} flat={false}>
       <Pressable
         onPress={toggle}
         style={{
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "space-between",
-          padding: 16,
+          padding: 18,
         }}
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-          {Icon && <Icon size={18} color={colors.accent} />}
+          {Icon && (
+            <View
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: RADIUS.soft,
+                backgroundColor: `${colors.accent}15`,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Icon size={16} color={colors.accent} />
+            </View>
+          )}
           <Text
             style={{
               fontFamily: mono,
-              fontSize: 13,
+              fontSize: 12,
               fontWeight: "900",
               color: colors.textPrimary,
               textTransform: "uppercase",
-              letterSpacing: 2,
+              letterSpacing: 1.5,
             }}
           >
             {title}
@@ -138,34 +130,31 @@ function Accordion({
           style={{
             width: 28,
             height: 28,
-            borderRadius: 4,
-            backgroundColor: expanded ? colors.accent : "transparent",
+            borderRadius: RADIUS.pill,
+            backgroundColor: expanded ? colors.accent : colors.border,
             alignItems: "center",
             justifyContent: "center",
           }}
         >
           {expanded ? (
-            <ChevronUp size={18} color={colors.background} />
+            <ChevronUp size={14} color={colors.surface} />
           ) : (
-            <ChevronDown size={18} color={colors.textSecondary} />
+            <ChevronDown size={14} color={colors.textSecondary} />
           )}
         </View>
       </Pressable>
+
       {expanded && (
-        <View style={{ padding: 16, paddingTop: 0 }}>
-          <View
-            style={{
-              height: 1,
-              backgroundColor: colors.textPrimary,
-              marginBottom: 16,
-            }}
-          />
+        <View style={{ paddingHorizontal: 18, paddingBottom: 18, paddingTop: 0 }}>
+          <View style={{ height: 1, backgroundColor: colors.border, marginBottom: 16 }} />
           {children}
         </View>
       )}
-    </View>
+    </SoftCard>
   );
 }
+
+// ─── Setting Switch ───────────────────────────────────────────────────────────
 
 interface SettingSwitchProps {
   label: string;
@@ -175,13 +164,7 @@ interface SettingSwitchProps {
   isLast?: boolean;
 }
 
-function SettingSwitch({
-  label,
-  description,
-  value,
-  onValueChange,
-  isLast = false,
-}: SettingSwitchProps) {
+function SettingSwitch({ label, description, value, onValueChange, isLast = false }: SettingSwitchProps) {
   const { colors } = useTheme();
   return (
     <View
@@ -191,17 +174,16 @@ function SettingSwitch({
         justifyContent: "space-between",
         paddingVertical: 14,
         borderBottomWidth: isLast ? 0 : 1,
-        borderBottomColor: colors.textPrimary,
+        borderBottomColor: colors.border,
       }}
     >
       <View style={{ flex: 1, paddingRight: 16 }}>
         <Text
           style={{
-            fontFamily: mono,
+            fontFamily: sans,
             fontSize: 14,
-            fontWeight: "700",
+            fontWeight: "600",
             color: colors.textPrimary,
-            textTransform: "uppercase",
           }}
         >
           {label}
@@ -209,10 +191,11 @@ function SettingSwitch({
         {description && (
           <Text
             style={{
-              fontFamily: mono,
-              fontSize: 10,
+              fontFamily: sans,
+              fontSize: 12,
               color: colors.textSecondary,
-              marginTop: 4,
+              marginTop: 3,
+              lineHeight: 17,
             }}
           >
             {description}
@@ -222,13 +205,15 @@ function SettingSwitch({
       <Switch
         value={value}
         onValueChange={onValueChange}
-        trackColor={{ false: colors.background, true: colors.textPrimary }}
-        thumbColor={value ? colors.background : colors.textPrimary}
-        style={{ transform: [{ scale: 0.8 }] }}
+        trackColor={{ false: colors.border, true: colors.accent }}
+        thumbColor={colors.surface}
+        style={{ transform: [{ scale: 0.85 }] }}
       />
     </View>
   );
 }
+
+// ─── Setting Action ───────────────────────────────────────────────────────────
 
 interface SettingActionProps {
   label: string;
@@ -248,8 +233,9 @@ function SettingAction({
   destructive = false,
 }: SettingActionProps) {
   const { colors } = useTheme();
-  const textColor = destructive ? "#E05A5A" : colors.textPrimary;
-  const iconColor = destructive ? "#E05A5A" : colors.textSecondary;
+  const textColor = destructive ? "#D0534F" : colors.textPrimary;
+  const iconBg = destructive ? "#D0534F18" : `${colors.accent}12`;
+  const iconColor = destructive ? "#D0534F" : colors.accent;
 
   return (
     <Pressable
@@ -258,25 +244,22 @@ function SettingAction({
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
-        paddingVertical: 12,
+        paddingVertical: 13,
         borderBottomWidth: isLast ? 0 : 1,
-        borderBottomColor: colors.textPrimary,
-        opacity: pressed ? 0.6 : 1,
+        borderBottomColor: colors.border,
+        opacity: pressed ? 0.65 : 1,
       })}
     >
-      <View
-        style={{ flexDirection: "row", alignItems: "center", gap: 12, flex: 1 }}
-      >
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, flex: 1 }}>
         {Icon && (
           <View
             style={{
-              width: 32,
-              height: 32,
-              backgroundColor: colors.background,
+              width: 34,
+              height: 34,
+              borderRadius: RADIUS.soft,
+              backgroundColor: iconBg,
               alignItems: "center",
               justifyContent: "center",
-              borderWidth: 1,
-              borderColor: colors.textPrimary,
             }}
           >
             <Icon size={16} color={iconColor} />
@@ -285,11 +268,10 @@ function SettingAction({
         <View style={{ flex: 1 }}>
           <Text
             style={{
-              fontFamily: mono,
-              fontSize: 13,
-              fontWeight: "700",
+              fontFamily: sans,
+              fontSize: 14,
+              fontWeight: "600",
               color: textColor,
-              textTransform: "uppercase",
             }}
           >
             {label}
@@ -297,10 +279,11 @@ function SettingAction({
           {description && (
             <Text
               style={{
-                fontFamily: mono,
-                fontSize: 9,
+                fontFamily: sans,
+                fontSize: 12,
                 color: colors.textSecondary,
-                marginTop: 2,
+                marginTop: 3,
+                lineHeight: 17,
               }}
             >
               {description}
@@ -308,9 +291,14 @@ function SettingAction({
           )}
         </View>
       </View>
+      {!destructive && (
+        <ChevronRight size={15} color={colors.textSecondary} />
+      )}
     </Pressable>
   );
 }
+
+// ─── Main Screen ──────────────────────────────────────────────────────────────
 
 export default function SettingsScreen() {
   const { colors, mode, setMode } = useTheme();
@@ -319,15 +307,12 @@ export default function SettingsScreen() {
   const version = Constants.expoConfig?.version ?? "1.0.0";
   const { subscription, tierName } = useSubscription();
 
-  // Local states for UI toggles
   const [notifPicks, setNotifPicks] = useState(true);
   const [notifMatches, setNotifMatches] = useState(true);
   const [notifOffers, setNotifOffers] = useState(false);
   const [syncCalendar, setSyncCalendar] = useState(false);
   const [partnerLoyaltyWaitlist, setPartnerLoyaltyWaitlist] = useState(false);
-  const [notifPermission, setNotifPermission] = useState<
-    "granted" | "denied" | "undetermined"
-  >("undetermined");
+  const [notifPermission, setNotifPermission] = useState<"granted" | "denied" | "undetermined">("undetermined");
   const [busyAction, setBusyAction] = useState<string | null>(null);
 
   useEffect(() => {
@@ -342,28 +327,14 @@ export default function SettingsScreen() {
   }, []);
 
   function handleClearSaved() {
-    Alert.alert(
-      "Clear Saved Spots?",
-      "This will remove all your saved restaurants. This cannot be undone.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Clear All",
-          style: "destructive",
-          onPress: async () => {
-            await clearSaved();
-            Alert.alert("Done", "Saved spots cleared.");
-          },
-        },
-      ],
-    );
+    Alert.alert("Clear Saved Spots?", "This will remove all your saved restaurants. This cannot be undone.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Clear All", style: "destructive", onPress: async () => { await clearSaved(); Alert.alert("Done", "Saved spots cleared."); } },
+    ]);
   }
 
   function handleAuthAction() {
-    Alert.alert(
-      "Manage Account",
-      "Your authentication details are managed securely by Google. Please handle password or email changes directly via your Google Account settings.",
-    );
+    Alert.alert("Manage Account", "Your authentication details are managed securely by Google. Please handle password or email changes directly via your Google Account settings.");
   }
 
   function requireSignedIn(message: string): boolean {
@@ -373,86 +344,60 @@ export default function SettingsScreen() {
   }
 
   function handleResetAiMemory() {
-    Alert.alert(
-      "Reset AI Memory?",
-      "This clears your saved taste anchors, restaurant exclusions, and local planning caches.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Reset",
-          style: "destructive",
-          onPress: async () => {
-            setBusyAction("reset");
-            try {
-              await resetAiMemory();
-              Alert.alert(
-                "AI memory reset",
-                "Your saved planning preferences and local AI cache have been cleared.",
-              );
-            } finally {
-              setBusyAction(null);
-            }
-          },
+    Alert.alert("Reset AI Memory?", "This clears your saved taste anchors, restaurant exclusions, and local planning caches.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Reset",
+        style: "destructive",
+        onPress: async () => {
+          setBusyAction("reset");
+          try {
+            await resetAiMemory();
+            Alert.alert("AI memory reset", "Your saved planning preferences and local AI cache have been cleared.");
+          } finally {
+            setBusyAction(null);
+          }
         },
-      ],
-    );
+      },
+    ]);
   }
 
   function handleManageCache() {
     setBusyAction("cache");
     clearTemporaryAppData()
-      .then(() =>
-        Alert.alert(
-          "Cache cleared",
-          "Temporary restaurant and combo caches have been removed.",
-        ),
-      )
+      .then(() => Alert.alert("Cache cleared", "Temporary restaurant and combo caches have been removed."))
       .finally(() => setBusyAction(null));
   }
 
   function handleExportData() {
     if (!requireSignedIn("Sign in to export your account data.")) return;
-
     setBusyAction("export");
     shareCurrentUserDataExport()
-      .catch((error: Error) => {
-        Alert.alert("Export failed", error.message);
-      })
+      .catch((error: Error) => Alert.alert("Export failed", error.message))
       .finally(() => setBusyAction(null));
   }
 
   function handleDeleteAccount() {
     if (!requireSignedIn("Sign in to permanently delete your account.")) return;
-
-    Alert.alert(
-      "Delete account?",
-      "This permanently deletes your We Outside account and its associated app data.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: async () => {
-            setBusyAction("delete");
-            try {
-              await deleteCurrentAccount();
-              Alert.alert(
-                "Account deleted",
-                "Your account has been deleted from We Outside.",
-              );
-              router.replace("/");
-            } catch (error: any) {
-              Alert.alert(
-                "Delete failed",
-                error?.message ?? "Could not delete your account.",
-              );
-            } finally {
-              setBusyAction(null);
-            }
-          },
+    Alert.alert("Delete account?", "This permanently deletes your We Outside account and its associated app data.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: async () => {
+          setBusyAction("delete");
+          try {
+            await deleteCurrentAccount();
+            Alert.alert("Account deleted", "Your account has been deleted from We Outside.");
+            router.replace("/");
+          } catch (error: any) {
+            Alert.alert("Delete failed", error?.message ?? "Could not delete your account.");
+          } finally {
+            setBusyAction(null);
+          }
         },
-      ],
-    );
+      },
+    ]);
   }
 
   return (
@@ -469,23 +414,19 @@ export default function SettingsScreen() {
           gap: 16,
           paddingHorizontal: 20,
           paddingTop: 60,
-          paddingBottom: 24,
+          paddingBottom: 28,
         }}
       >
         <Pressable
-          onPress={() => router.back()}
+          onPress={() => { tapHaptic().catch(() => {}); router.back(); }}
           style={{
             width: 40,
             height: 40,
-            borderWidth: 1,
-            borderColor: colors.textPrimary,
+            borderRadius: RADIUS.soft,
             alignItems: "center",
             justifyContent: "center",
-            backgroundColor: colors.background,
-            shadowColor: colors.textPrimary,
-            shadowOffset: { width: 2, height: 2 },
-            shadowOpacity: 1,
-            shadowRadius: 0,
+            backgroundColor: colors.surface,
+            ...SOFT_SHADOW_SM,
           }}
         >
           <ArrowLeft size={18} color={colors.textPrimary} />
@@ -498,6 +439,7 @@ export default function SettingsScreen() {
               color: colors.accent,
               letterSpacing: 3,
               marginBottom: 6,
+              textTransform: "uppercase",
             }}
           >
             // config
@@ -508,83 +450,51 @@ export default function SettingsScreen() {
         </View>
       </View>
 
-      <View style={{ paddingHorizontal: 20, gap: 12 }}>
-        {/* 1. CURATOR LOGIC */}
-        <Accordion
-          title="Curator Logic"
-          icon={Sliders}
-          initiallyExpanded={true}
-        >
+      <View style={{ paddingHorizontal: 20, gap: 4 }}>
+
+        {/* ── Curator Logic ─────────────────────────────────────── */}
+        <Accordion title="Curator Logic" icon={Sliders} initiallyExpanded>
           <SettingAction
             label="Vibe & Price Anchors"
-            description="Set default budget & group sizes"
+            description="Set your default budget and group preferences"
             icon={CreditCard}
             onPress={() => router.push("/onboarding")}
           />
           <SettingAction
             label="Restaurant Exclusions"
-            description="Manage places AI should ignore"
+            description="Manage places the AI should skip"
             icon={ShieldBan}
             onPress={() => router.push("./exclusions")}
-            isLast={true}
+            isLast
           />
         </Accordion>
 
-        {/* 1b. SUBSCRIPTION */}
+        {/* ── Subscription ──────────────────────────────────────── */}
         <Accordion title="Subscription" icon={CreditCard}>
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 10,
-              marginBottom: 12,
-            }}
-          >
-            <Text
-              style={{
-                fontFamily: mono,
-                fontSize: 9,
-                color: colors.textSecondary,
-                letterSpacing: 2,
-              }}
-            >
-              CURRENT PLAN
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 14 }}>
+            <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textSecondary, letterSpacing: 2, textTransform: "uppercase" }}>
+              Current Plan
             </Text>
             <View
               style={{
-                backgroundColor: colors.textPrimary,
-                paddingHorizontal: 8,
-                paddingVertical: 3,
+                backgroundColor: colors.accent,
+                paddingHorizontal: 10,
+                paddingVertical: 4,
+                borderRadius: RADIUS.pill,
               }}
             >
-              <Text
-                style={{
-                  fontFamily: mono,
-                  fontSize: 9,
-                  fontWeight: "900",
-                  color: colors.background,
-                  letterSpacing: 1,
-                }}
-              >
+              <Text style={{ fontFamily: mono, fontSize: 9, fontWeight: "900", color: "#FFFFFF", letterSpacing: 1 }}>
                 {tierName.toUpperCase()}
               </Text>
             </View>
           </View>
 
           {subscription.currentPeriodEnd && (
-            <Text
-              style={{
-                fontFamily: mono,
-                fontSize: 9,
-                color: colors.textSecondary,
-                marginBottom: 12,
-              }}
-            >
+            <Text style={{ fontFamily: sans, fontSize: 12, color: colors.textSecondary, marginBottom: 14 }}>
               {subscription.status === "active"
                 ? `Renews ${new Date(subscription.currentPeriodEnd).toLocaleDateString()}`
                 : `Expires ${new Date(subscription.currentPeriodEnd).toLocaleDateString()}`}
-              {subscription.billingCycle !== "none" &&
-                ` • ${subscription.billingCycle.toUpperCase()}`}
+              {subscription.billingCycle !== "none" && ` · ${subscription.billingCycle}`}
             </Text>
           )}
 
@@ -593,32 +503,21 @@ export default function SettingsScreen() {
               style={{
                 flexDirection: "row",
                 alignItems: "center",
-                gap: 8,
                 paddingVertical: 10,
                 borderBottomWidth: 1,
-                borderBottomColor: colors.textPrimary,
+                borderBottomColor: colors.border,
                 marginBottom: 4,
+                gap: 8,
               }}
             >
-              <Text
-                style={{
-                  fontFamily: mono,
-                  fontSize: 11,
-                  fontWeight: "700",
-                  color: colors.textPrimary,
-                }}
-              >
-                {subscription.creditBalance} AI CREDITS REMAINING
+              <Text style={{ fontFamily: sans, fontSize: 13, fontWeight: "600", color: colors.textPrimary }}>
+                {subscription.creditBalance} AI credits remaining
               </Text>
             </View>
           )}
 
           <SettingAction
-            label={
-              subscription.tier === "explorer"
-                ? "Upgrade to Vibe Pass"
-                : "Manage Subscription"
-            }
+            label={subscription.tier === "explorer" ? "Upgrade to Vibe Pass" : "Manage Subscription"}
             description={
               subscription.tier === "explorer"
                 ? "Unlock unlimited AI plans, XP, badges & more"
@@ -626,39 +525,23 @@ export default function SettingsScreen() {
             }
             icon={CreditCard}
             onPress={() => router.push("/settings/upgrade" as never)}
-            isLast={true}
+            isLast
           />
         </Accordion>
 
-        {/* 2. NOTIFICATIONS */}
+        {/* ── Notifications ─────────────────────────────────────── */}
         <Accordion title="Notifications" icon={Bell}>
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              marginBottom: 12,
-              gap: 8,
-            }}
-          >
-            <Text
-              style={{
-                fontFamily: mono,
-                fontSize: 9,
-                color: colors.textSecondary,
-                letterSpacing: 2,
-              }}
-            >
-              DEVICE NOTIFICATIONS
+          <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 14, gap: 10 }}>
+            <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textSecondary, letterSpacing: 2, textTransform: "uppercase" }}>
+              Device status
             </Text>
             <View
               style={{
+                borderRadius: RADIUS.pill,
                 borderWidth: 1,
-                borderColor:
-                  notifPermission === "granted"
-                    ? colors.textPrimary
-                    : "#e05a5a",
-                paddingHorizontal: 8,
-                paddingVertical: 2,
+                borderColor: notifPermission === "granted" ? colors.accent : "#D0534F",
+                paddingHorizontal: 10,
+                paddingVertical: 3,
               }}
             >
               <Text
@@ -666,61 +549,47 @@ export default function SettingsScreen() {
                   fontFamily: mono,
                   fontSize: 9,
                   fontWeight: "900",
-                  color:
-                    notifPermission === "granted"
-                      ? colors.textPrimary
-                      : "#e05a5a",
+                  color: notifPermission === "granted" ? colors.accent : "#D0534F",
                   letterSpacing: 1,
+                  textTransform: "uppercase",
                 }}
               >
-                {notifPermission.toUpperCase()}
+                {notifPermission}
               </Text>
             </View>
           </View>
           <SettingSwitch
             label="Weekly AI Picks"
-            description="Get 5 curated venue suggestions every week"
+            description="5 curated venue suggestions delivered every week"
             value={notifPicks}
-            onValueChange={(v: boolean) => {
-              setNotifPicks(v);
-              saveNotifPrefs({ weeklyPicks: v });
-            }}
+            onValueChange={(v) => { setNotifPicks(v); saveNotifPrefs({ weeklyPicks: v }); }}
           />
           <SettingSwitch
             label="Itinerary Matches"
-            description="Alerts when a perfect multi-stop date aligns with your vibe"
+            description="Alerts when a perfect multi-stop evening aligns with your vibe"
             value={notifMatches}
-            onValueChange={(v: boolean) => {
-              setNotifMatches(v);
-              saveNotifPrefs({ itineraryMatches: v });
-            }}
+            onValueChange={(v) => { setNotifMatches(v); saveNotifPrefs({ itineraryMatches: v }); }}
           />
           <SettingSwitch
             label="Special Offers"
             description="Exclusive partner deals and discounts in Harare"
             value={notifOffers}
-            onValueChange={(v: boolean) => {
-              setNotifOffers(v);
-              saveNotifPrefs({ specialOffers: v });
-            }}
-            isLast={true}
+            onValueChange={(v) => { setNotifOffers(v); saveNotifPrefs({ specialOffers: v }); }}
+            isLast
           />
         </Accordion>
 
-        {/* 3. SYNC & INTEGRATIONS */}
+        {/* ── Integrations ──────────────────────────────────────── */}
         <Accordion title="Integrations" icon={LinkIcon}>
           <SettingSwitch
             label="Sync to Calendar"
-            description="Automatically export AI generated dates"
+            description="Automatically export AI-generated date plans"
             value={syncCalendar}
-            onValueChange={(value: boolean) => {
+            onValueChange={(value) => {
               setSyncCalendar(value);
               setCalendarSyncEnabled(value).catch(() => {
                 setSyncCalendar(!value);
-                Alert.alert(
-                  "Calendar sync",
-                  "Could not update your calendar sync preference.",
-                );
+                Alert.alert("Calendar sync", "Could not update your calendar sync preference.");
               });
             }}
           />
@@ -728,16 +597,16 @@ export default function SettingsScreen() {
             label="Connect Partner Loyalty"
             description={
               partnerLoyaltyWaitlist
-                ? "You are on the partner loyalty rollout list"
+                ? "You're on the partner loyalty rollout list"
                 : "Join the partner loyalty rollout list"
             }
             icon={Shield}
             onPress={() => router.push("./loyalty")}
-            isLast={true}
+            isLast
           />
         </Accordion>
 
-        {/* 4. ACCOUNT */}
+        {/* ── Account ───────────────────────────────────────────── */}
         <Accordion title="Account" icon={User}>
           {user ? (
             <>
@@ -745,117 +614,87 @@ export default function SettingsScreen() {
                 style={{
                   paddingVertical: 12,
                   borderBottomWidth: 1,
-                  borderBottomColor: colors.textPrimary,
-                  marginBottom: 8,
+                  borderBottomColor: colors.border,
+                  marginBottom: 4,
                 }}
               >
-                <Text
-                  style={{
-                    fontFamily: mono,
-                    fontSize: 10,
-                    color: colors.textSecondary,
-                    marginBottom: 4,
-                  }}
-                >
-                  SIGNED IN SECURELY WITH GOOGLE
+                <Text style={{ fontFamily: sans, fontSize: 11, color: colors.textSecondary, marginBottom: 4 }}>
+                  Signed in securely with Google
                 </Text>
-                <Text
-                  style={{
-                    fontFamily: mono,
-                    fontSize: 13,
-                    fontWeight: "900",
-                    color: colors.textPrimary,
-                  }}
-                >
-                  {user.email?.toUpperCase()}
+                <Text style={{ fontFamily: sans, fontSize: 14, fontWeight: "600", color: colors.textPrimary }}>
+                  {user.email}
                 </Text>
               </View>
-              <SettingAction
-                label="Manage Connected Google Account"
-                icon={Mail}
-                onPress={() => handleAuthAction()}
-              />
-              <SettingAction
-                label="Sign Out"
-                icon={LogOut}
-                onPress={signOut}
-                destructive={true}
-                isLast={true}
-              />
+              <SettingAction label="Manage Connected Google Account" icon={Mail} onPress={handleAuthAction} />
+              <SettingAction label="Sign Out" icon={LogOut} onPress={signOut} destructive isLast />
             </>
           ) : (
             <SettingAction
-              label={authLoading ? "Signing in..." : "[ Sign in with Google ]"}
+              label={authLoading ? "Signing in…" : "Sign in with Google"}
               icon={LogIn}
               onPress={signInWithGoogle}
-              isLast={true}
+              isLast
             />
           )}
         </Accordion>
 
-        {/* 5. DATA PRIVACY */}
+        {/* ── Data & Privacy ────────────────────────────────────── */}
         <Accordion title="Data & Privacy" icon={Database}>
           <SettingAction
             label="Reset AI Memory"
-            description="Clear preference history and start with a blank slate"
+            description="Clear preference history and start fresh"
             icon={RefreshCw}
             onPress={handleResetAiMemory}
           />
           <SettingAction
             label="Clear Saved Spots"
-            description="Removes your bookmarks"
+            description="Remove all your saved bookmarks"
             icon={Trash2}
             onPress={handleClearSaved}
           />
           <SettingAction
-            label={
-              busyAction === "cache" ? "Managing Cache..." : "Manage Cache"
-            }
-            description="Check for Menu Updates & clear temp files"
+            label={busyAction === "cache" ? "Clearing Cache…" : "Manage Cache"}
+            description="Check for menu updates and clear temp files"
             icon={Database}
             onPress={handleManageCache}
           />
           <SettingAction
-            label={
-              busyAction === "export" ? "Exporting..." : "Export Your Data"
-            }
+            label={busyAction === "export" ? "Exporting…" : "Export Your Data"}
             description="Request a copy of your personal data"
             icon={Download}
             onPress={handleExportData}
           />
           <SettingAction
-            label={
-              busyAction === "delete" ? "Deleting Account..." : "Delete Account"
-            }
-            description="Permanently erase your account and data"
+            label={busyAction === "delete" ? "Deleting Account…" : "Delete Account"}
+            description="Permanently erase your account and all data"
             icon={Trash2}
             onPress={handleDeleteAccount}
-            destructive={true}
-            isLast={true}
+            destructive
+            isLast
           />
         </Accordion>
 
-        {/* 6. THEME (Segmented Control) */}
+        {/* ── App Theme ─────────────────────────────────────────── */}
         <Accordion title="App Theme" icon={Palette}>
           <Text
             style={{
-              fontFamily: mono,
-              fontSize: 9,
+              fontFamily: sans,
+              fontSize: 13,
               color: colors.textSecondary,
-              marginBottom: 16,
-              lineHeight: 14,
+              marginBottom: 18,
+              lineHeight: 19,
             }}
           >
-            CHOOSE A DEFAULT AESTHETIC OR LET YOUR OPERATING SYSTEM DECIDE
-            DYNAMICALLY.
+            Choose a default aesthetic or let your operating system decide.
           </Text>
           <View
             style={{
               flexDirection: "row",
               backgroundColor: colors.background,
-              padding: 2,
+              padding: 4,
+              borderRadius: RADIUS.xl,
               borderWidth: 1,
-              borderColor: colors.textPrimary,
+              borderColor: colors.border,
             }}
           >
             {(["light", "dark", "system"] as const).map((opt) => {
@@ -863,14 +702,13 @@ export default function SettingsScreen() {
               return (
                 <Pressable
                   key={opt}
-                  onPress={() => setMode(opt)}
+                  onPress={() => { tapHaptic().catch(() => {}); setMode(opt); }}
                   style={{
                     flex: 1,
                     paddingVertical: 10,
                     alignItems: "center",
-                    backgroundColor: isActive
-                      ? colors.textPrimary
-                      : "transparent",
+                    borderRadius: RADIUS.soft,
+                    backgroundColor: isActive ? colors.accent : "transparent",
                   }}
                 >
                   <Text
@@ -878,10 +716,9 @@ export default function SettingsScreen() {
                       fontFamily: mono,
                       fontSize: 10,
                       fontWeight: "900",
-                      color: isActive
-                        ? colors.background
-                        : colors.textSecondary,
+                      color: isActive ? "#FFFFFF" : colors.textSecondary,
                       textTransform: "uppercase",
+                      letterSpacing: 1,
                     }}
                   >
                     {opt}
@@ -892,30 +729,16 @@ export default function SettingsScreen() {
           </View>
         </Accordion>
 
-        {/* 7. APP INFO */}
+        {/* ── App Info ──────────────────────────────────────────── */}
         <Accordion title="App Info" icon={Info}>
           <SettingAction
             label="Check for Updates"
-            description={`Current Version: ${version}`}
+            description={`Current version: ${version}`}
             icon={RefreshCw}
-            onPress={() =>
-              Alert.alert(
-                "Up to Date",
-                "You are running the latest version of We Outside.",
-              )
-            }
+            onPress={() => Alert.alert("Up to date", "You are running the latest version of We Outside.")}
           />
-          <SettingAction
-            label="Privacy Policy"
-            icon={Shield}
-            onPress={() => router.push("/legal/privacy" as never)}
-          />
-          <SettingAction
-            label="Terms of Service"
-            icon={Info}
-            onPress={() => router.push("/legal/terms" as never)}
-            isLast={true}
-          />
+          <SettingAction label="Privacy Policy" icon={Shield} onPress={() => router.push("/legal/privacy" as never)} />
+          <SettingAction label="Terms of Service" icon={Info} onPress={() => router.push("/legal/terms" as never)} isLast />
         </Accordion>
 
         <Text
@@ -926,6 +749,7 @@ export default function SettingsScreen() {
             textAlign: "center",
             marginTop: 32,
             letterSpacing: 2,
+            lineHeight: 18,
           }}
         >
           WE OUTSIDE // HARARE{"\n"}MADE WITH AI & INTENT

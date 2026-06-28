@@ -134,10 +134,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      const result = await WebBrowser.openAuthSessionAsync(
-        data.url,
-        redirectTo,
-      );
+      const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
 
       if (result.type === "success" && result.url) {
         const url = new URL(result.url);
@@ -146,23 +143,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           await supabase.auth.exchangeCodeForSession(result.url);
         } else {
           const params = new URLSearchParams(url.hash.slice(1));
-          const at = params.get("access_token");
-          const rt = params.get("refresh_token");
-          if (at && rt)
-            await supabase.auth.setSession({
-              access_token: at,
-              refresh_token: rt,
-            });
+          const access_token = params.get("access_token");
+          const refresh_token = params.get("refresh_token");
+          if (access_token && refresh_token) {
+            await supabase.auth.setSession({ access_token, refresh_token });
+          }
         }
-        // Register push token in background (web-safe)
-        import("@/lib/notifications").then(
-          ({ registerForPushNotifications }) => {
-            registerForPushNotifications().catch(() => {});
-          },
-        );
-        trackEvent("auth_sign_in_success", { provider: "google" }).catch(
-          () => {},
-        );
       }
     } catch (e) {
       console.warn("signInWithGoogle error:", e);

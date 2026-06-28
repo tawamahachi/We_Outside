@@ -4,10 +4,14 @@ import {
   ActivityIndicator, Modal, Alert, Platform,
 } from 'react-native';
 import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { useTheme } from '@/context/ThemeContext';
-import { moderateRestaurantPhoto, type RestaurantPhoto } from '@/lib/photos';
+import {
+  moderateRestaurantPhoto, adminUploadRestaurantPhoto, deleteRestaurantPhoto,
+  type RestaurantPhoto,
+} from '@/lib/photos';
 import { upsertPopularTime } from '@/lib/occupancy';
 import { VIBE_CATEGORIES, VIBES_BY_CATEGORY } from '@/lib/vibes';
 import { CUISINE_COUNTRY, ACTIVITY_REGEXES } from '@/lib/venue-tags';
@@ -15,6 +19,7 @@ import { WebSafeSlider } from '@/components/WebSafeSlider';
 import {
   ChevronLeft, Plus, Pencil, Trash2, X, Check,
   Save, MapPin, Flame, ChevronDown, ChevronUp,
+  Eye, EyeOff, Upload,
 } from 'lucide-react-native';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -23,6 +28,7 @@ type Restaurant = {
   id: string; name: string; slug: string;
   description: string | null; price_range: string | null;
   vibes: string[]; cuisines: string[]; activities: string[];
+  is_active: boolean;
 };
 
 type Location = {
@@ -30,6 +36,7 @@ type Location = {
   latitude: number | null; longitude: number | null;
   status: string; category: string | null;
   phone: string | null; website: string | null; thumbnail: string | null;
+  is_active: boolean;
 };
 
 type Category = { id: string; name: string; restaurant_id: string };
@@ -135,6 +142,15 @@ export default function AdminRestaurantDetail() {
 
   // ── PHOTOS section state ──
   const [moderatingId, setModeratingId] = useState<string | null>(null);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [uploadKind, setUploadKind] = useState<'hero' | 'ambiance' | 'dish'>('hero');
+  const [uploadCaption, setUploadCaption] = useState('');
+  const [uploadDishName, setUploadDishName] = useState('');
+  const [deletingPhotoId, setDeletingPhotoId] = useState<string | null>(null);
+
+  // ── Visibility state ──
+  const [visibilitySaving, setVisibilitySaving] = useState(false);
+  const [branchVisSaving, setBranchVisSaving] = useState<string | null>(null);
 
   // ── PULSE section state ──
   const [selectedLocationId, setSelectedLocationId] = useState('');
@@ -377,6 +393,61 @@ export default function AdminRestaurantDetail() {
     } finally { setModeratingId(null); }
   }
 
+  async function handleAdminUpload() {
+    if (!restaurantId) return;
+    const result = await ImagePicker.launchImageLibraryAsync({ allowsEditing: true, quality: 0.85 });
+    if (result.canceled || !result.assets?.length) return;
+    setUploadingPhoto(true);
+    try {
+      await adminUploadRestaurantPhoto({
+        restaurantId,
+        uri: result.assets[0].uri,
+        mimeType: result.assets[0].mimeType,
+        caption: uploadCaption || undefined,
+        kind: uploadKind,
+        menuItemName: uploadKind === 'dish' ? (uploadDishName || undefined) : undefined,
+      });
+      setUploadCaption('');
+      setUploadDishName('');
+      await fetchAll();
+    } catch (e: any) { showAlert('Error', e.message); } finally { setUploadingPhoto(false); }
+  }
+
+  function handleDeletePhoto(photo: RestaurantPhoto) {
+    const doIt = async () => {
+      setDeletingPhotoId(photo.id);
+      try {
+        await deleteRestaurantPhoto(photo.id, photo.storage_path);
+        await fetchAll();
+      } catch (e: any) { showAlert('Error', e.message); } finally { setDeletingPhotoId(null); }
+    };
+    if (Platform.OS === 'web') { if (window.confirm('Delete this photo permanently?')) doIt(); }
+    else Alert.alert('Delete Photo', 'Delete this photo permanently?', [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: doIt }]);
+  }
+
+  // ── Visibility handlers ───────────────────────────────────────────────────────
+
+  async function toggleVenueVisibility() {
+    if (!restaurant) return;
+    setVisibilitySaving(true);
+    try {
+      const next = restaurant.is_active === false; // currently hidden → make visible
+      const { error } = await (supabase as any).from('restaurants').update({ is_active: next }).eq('id', restaurantId);
+      if (error) throw error;
+      setRestaurant({ ...restaurant, is_active: next });
+    } catch (e: any) { showAlert('Error', e.message); } finally { setVisibilitySaving(false); }
+  }
+
+  async function toggleBranchVisibility(loc: Location) {
+    setBranchVisSaving(loc.id);
+    try {
+      const next = loc.is_active === false; // currently hidden → make visible
+      const { error } = await (supabase as any).from('locations').update({ is_active: next }).eq('id', loc.id);
+      if (error) throw error;
+      setLocations(prev => prev.map(l => l.id === loc.id ? { ...l, is_active: next } : l));
+    } catch (e: any) { showAlert('Error', e.message); } finally { setBranchVisSaving(null); }
+  }
+
   // ── PULSE handlers ──────────────────────────────────────────────────────────
 
   async function savePulse() {
@@ -395,7 +466,7 @@ export default function AdminRestaurantDetail() {
       try {
         const { error } = await (supabase as any).from('restaurants').delete().eq('id', restaurantId);
         if (error) throw error;
-        router.replace('/admin' as any);
+        router.replace('/admin/restaurants' as any);
       } catch (e: any) { showAlert('Error', e.message); }
     };
     if (Platform.OS === 'web') { if (window.confirm(msg)) doIt(); }
@@ -481,6 +552,30 @@ export default function AdminRestaurantDetail() {
                 <Text style={{ color: colors.background, fontWeight: '800', fontSize: 15 }}>Save Info</Text>
               </>}
             </TouchableOpacity>
+
+            {/* Visibility */}
+            <View style={{ borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 24 }}>
+              <SectionTitle colors={colors}>Visibility</SectionTitle>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.surface, borderColor: restaurant.is_active === false ? '#f59e0b' : colors.border, borderWidth: 1, borderRadius: 12, padding: 16 }}>
+                <View style={{ flex: 1, marginRight: 12 }}>
+                  <Text style={{ color: restaurant.is_active === false ? '#f59e0b' : colors.textPrimary, fontWeight: '800', fontSize: 15 }}>
+                    {restaurant.is_active === false ? 'Hidden from app' : 'Visible in app'}
+                  </Text>
+                  <Text style={{ color: colors.textSemi, fontSize: 12, marginTop: 4, lineHeight: 17 }}>
+                    Hidden venues don't appear anywhere in the app (home, map, search) and are excluded from all AI plans. You can still edit them here.
+                  </Text>
+                </View>
+                <TouchableOpacity onPress={toggleVenueVisibility} disabled={visibilitySaving}
+                  style={{ backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 96, justifyContent: 'center' }}>
+                  {visibilitySaving ? <ActivityIndicator size="small" color={colors.textPrimary} /> : <>
+                    {restaurant.is_active === false ? <Eye size={15} color={colors.accent} /> : <EyeOff size={15} color="#f59e0b" />}
+                    <Text style={{ color: restaurant.is_active === false ? colors.accent : '#f59e0b', fontWeight: '800', fontSize: 13 }}>
+                      {restaurant.is_active === false ? 'Show' : 'Hide'}
+                    </Text>
+                  </>}
+                </TouchableOpacity>
+              </View>
+            </View>
 
             {/* Tags */}
             <View style={{ borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 24 }}>
@@ -580,6 +675,11 @@ export default function AdminRestaurantDetail() {
                           <View style={{ backgroundColor: hasCoords ? '#22c55e20' : '#f59e0b20', borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 }}>
                             <Text style={{ color: hasCoords ? '#22c55e' : '#f59e0b', fontSize: 11, fontWeight: '700' }}>{hasCoords ? 'GPS ✓' : 'No GPS'}</Text>
                           </View>
+                          {loc.is_active === false && (
+                            <View style={{ backgroundColor: '#f59e0b20', borderColor: '#f59e0b', borderWidth: 1, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 }}>
+                              <Text style={{ color: '#f59e0b', fontSize: 11, fontWeight: '700' }}>HIDDEN</Text>
+                            </View>
+                          )}
                         </View>
                       </View>
                       {expanded ? <ChevronUp size={16} color={colors.textSecondary} /> : <ChevronDown size={16} color={colors.textSecondary} />}
@@ -591,6 +691,15 @@ export default function AdminRestaurantDetail() {
                         {loc.website && <Text style={{ color: colors.textSecondary, fontSize: 13, marginBottom: 4 }}>🌐 {loc.website}</Text>}
                         {loc.category && <Text style={{ color: colors.textSecondary, fontSize: 13, marginBottom: 4 }}>🏷 {loc.category}</Text>}
                         {hasCoords && <Text style={{ color: colors.textSecondary, fontSize: 12, marginBottom: 12 }}>📍 {loc.latitude?.toFixed(5)}, {loc.longitude?.toFixed(5)}</Text>}
+                        <TouchableOpacity onPress={() => toggleBranchVisibility(loc)} disabled={branchVisSaving === loc.id}
+                          style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.background, borderColor: loc.is_active === false ? '#f59e0b' : colors.border, borderWidth: 1, borderRadius: 10, paddingVertical: 10, marginBottom: 10 }}>
+                          {branchVisSaving === loc.id ? <ActivityIndicator size="small" color={colors.textSecondary} /> : <>
+                            {loc.is_active === false ? <Eye size={14} color={colors.accent} /> : <EyeOff size={14} color="#f59e0b" />}
+                            <Text style={{ color: loc.is_active === false ? colors.accent : '#f59e0b', fontWeight: '700', fontSize: 13 }}>
+                              {loc.is_active === false ? 'Show this branch' : 'Hide this branch'}
+                            </Text>
+                          </>}
+                        </TouchableOpacity>
                         <View style={{ flexDirection: 'row', gap: 10 }}>
                           <TouchableOpacity onPress={() => openEditBranch(loc)}
                             style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, borderRadius: 10, paddingVertical: 10 }}>
@@ -697,6 +806,37 @@ export default function AdminRestaurantDetail() {
         {/* ── PHOTOS ───────────────────────────────────────────────────────── */}
         {activeSection === 'PHOTOS' && (
           <View>
+            {/* Admin upload */}
+            <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 14, marginBottom: 24 }}>
+              <SectionTitle colors={colors}>Upload Photo</SectionTitle>
+              <Text style={{ color: colors.textSemi, fontSize: 12, marginBottom: 12, lineHeight: 17 }}>
+                Admin uploads are approved instantly. "Cover" photos lead the restaurant page hero and replace the home-screen card image.
+              </Text>
+              <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+                {([['hero', 'Cover'], ['ambiance', 'Ambiance'], ['dish', 'Dish']] as const).map(([k, label]) => (
+                  <TouchableOpacity key={k} onPress={() => setUploadKind(k)}
+                    style={{ flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 10, backgroundColor: uploadKind === k ? colors.accent : colors.surface, borderColor: uploadKind === k ? colors.accent : colors.border, borderWidth: 1 }}>
+                    <Text style={{ color: uploadKind === k ? colors.background : colors.textPrimary, fontWeight: '700', fontSize: 13 }}>{label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <TextInput value={uploadCaption} onChangeText={setUploadCaption}
+                style={{ backgroundColor: colors.surface, color: colors.textPrimary, borderColor: colors.border, borderWidth: 1, borderRadius: 10, padding: 12, fontSize: 14, marginBottom: 10 }}
+                placeholder="Caption (optional)" placeholderTextColor={colors.textSecondary} />
+              {uploadKind === 'dish' && (
+                <TextInput value={uploadDishName} onChangeText={setUploadDishName}
+                  style={{ backgroundColor: colors.surface, color: colors.textPrimary, borderColor: colors.border, borderWidth: 1, borderRadius: 10, padding: 12, fontSize: 14, marginBottom: 10 }}
+                  placeholder="Menu item name (optional)" placeholderTextColor={colors.textSecondary} />
+              )}
+              <TouchableOpacity onPress={handleAdminUpload} disabled={uploadingPhoto}
+                style={{ backgroundColor: colors.accent, borderRadius: 12, padding: 14, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 8 }}>
+                {uploadingPhoto ? <ActivityIndicator color={colors.background} /> : <>
+                  <Upload size={16} color={colors.background} />
+                  <Text style={{ color: colors.background, fontWeight: '800', fontSize: 15 }}>Choose & Upload</Text>
+                </>}
+              </TouchableOpacity>
+            </View>
+
             {/* Pending queue */}
             <SectionTitle colors={colors}>Pending Approval ({pendingPhotos.length})</SectionTitle>
             {pendingPhotos.length === 0 ? (
@@ -738,7 +878,18 @@ export default function AdminRestaurantDetail() {
                 </View>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                   {approvedPhotos.map(p => (
-                    <Image key={p.id} source={{ uri: p.image_url }} style={{ width: '31.5%', aspectRatio: 1, borderRadius: 8 }} contentFit="cover" />
+                    <View key={p.id} style={{ width: '31.5%', aspectRatio: 1, borderRadius: 8, overflow: 'hidden' }}>
+                      <Image source={{ uri: p.image_url }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+                      {p.kind === 'hero' && (
+                        <View style={{ position: 'absolute', top: 4, left: 4, backgroundColor: 'rgba(0,0,0,0.65)', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 }}>
+                          <Text style={{ color: '#fff', fontSize: 9, fontWeight: '800', letterSpacing: 0.5 }}>COVER</Text>
+                        </View>
+                      )}
+                      <TouchableOpacity onPress={() => handleDeletePhoto(p)} disabled={deletingPhotoId === p.id}
+                        style={{ position: 'absolute', top: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 6, padding: 5 }}>
+                        {deletingPhotoId === p.id ? <ActivityIndicator size="small" color="#fff" /> : <Trash2 size={13} color="#ef4444" />}
+                      </TouchableOpacity>
+                    </View>
                   ))}
                 </View>
               </View>

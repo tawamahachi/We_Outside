@@ -4,48 +4,52 @@
  * This is the single source of truth for what each tier can do.
  * Every feature gate in the app ultimately calls `hasFeature()` or
  * `getFeatureLimit()` from this file.
+ *
+ * Consumer-only model (3 tiers):
+ *   explorer    — Free Trial: 3 lifetime AI credits (an instant itinerary OR a
+ *                 concierge conversation each cost 1 credit). No concierge once spent.
+ *   weekly_pass — Weekly $0.99/wk: unlimited instant itineraries, NO concierge.
+ *   vibe_pass   — Monthly $2.99/mo: unlimited itineraries + full concierge chat.
  */
 
 // ─── Tier Keys ───────────────────────────────────────────────────────────────
 
-export type TierKey = "explorer" | "vibe_pass" | "spot_partner" | "city_curator";
+export type TierKey = "explorer" | "weekly_pass" | "vibe_pass";
 
-export type BillingCycle = "monthly" | "annual";
+export type BillingCycle = "weekly" | "monthly" | "annual";
+
+/**
+ * Lifetime free AI credits granted to Explorer (Free Trial) users. A credit is
+ * spent on either one instant itinerary or starting one concierge conversation.
+ * Tunable — change here to adjust the trial.
+ */
+export const FREE_TRIAL_CREDITS = 3;
+
+/**
+ * Max messages allowed within a single (credit-funded) concierge conversation
+ * before the user must start a new one. Tunable.
+ */
+export const CONCIERGE_MAX_MESSAGES = 20;
 
 // ─── Feature Keys ────────────────────────────────────────────────────────────
 
 export type FeatureKey =
   | "ai_date_plans"
+  | "concierge_chat"
   | "offline_plan_fallback"
   | "live_pulse_full"
   | "best_time_to_visit"
   | "write_reviews"
-  | "reply_reviews"
   | "xp_badges"
   | "unlimited_favourites"
   | "share_plans"
   | "taxi_fare_estimation"
-  | "priority_notifications"
-  | "venue_verified_badge"
-  | "venue_featured_placement"
-  | "venue_menu_management"
-  | "venue_photo_management"
-  | "venue_occupancy_analytics"
-  | "venue_ai_recommends"
-  | "venue_push_promos"
-  | "venue_qr_checkin"
-  | "venue_monthly_report"
-  | "multi_venue_management"
-  | "event_curation"
-  | "group_plan_sharing"
-  | "app_wide_banner"
-  | "ai_routes_to_venue"
-  | "advanced_analytics"
-  | "dedicated_onboarding";
+  | "priority_notifications";
 
 // ─── Tier Definitions ────────────────────────────────────────────────────────
 
 export interface TierPricing {
+  weekly_usd: number;
   monthly_usd: number;
   annual_usd: number;
 }
@@ -59,15 +63,16 @@ export interface TierDefinition {
   features: Set<FeatureKey>;
   /** Numeric limits for metered features. -1 = unlimited */
   limits: {
+    /**
+     * Free AI credits. For `explorer` this is a LIFETIME cap (not monthly);
+     * paid tiers use -1 (unlimited). The authoritative enforcement lives in the
+     * `check_ai_plan_quota` RPC — keep this in sync with FREE_TRIAL_CREDITS.
+     */
     ai_plans_per_month: number;
     max_favourites: number;
     /** Max people on a shared plan. -1 = unlimited */
     share_plan_max_people: number;
-    /** Push promos per month for venue owners. 0 = not available */
-    venue_push_promos_per_month: number;
   };
-  /** Is this a B2B tier (venue/business)? */
-  isB2B: boolean;
   /** Badge label shown next to the user's name */
   badgeLabel: string | null;
   /** Tier sort order (lower = more basic) */
@@ -76,7 +81,8 @@ export interface TierDefinition {
 
 const EXPLORER_FEATURES: FeatureKey[] = [];
 
-const VIBE_PASS_FEATURES: FeatureKey[] = [
+/** Weekly plan: unlimited instant itineraries + consumer perks, but NO concierge. */
+const WEEKLY_FEATURES: FeatureKey[] = [
   "ai_date_plans",
   "offline_plan_fallback",
   "live_pulse_full",
@@ -89,106 +95,57 @@ const VIBE_PASS_FEATURES: FeatureKey[] = [
   "priority_notifications",
 ];
 
-const SPOT_PARTNER_FEATURES: FeatureKey[] = [
-  ...VIBE_PASS_FEATURES,
-  "venue_verified_badge",
-  "venue_featured_placement",
-  "venue_menu_management",
-  "venue_photo_management",
-  "venue_occupancy_analytics",
-  "venue_ai_recommends",
-  "venue_push_promos",
-  "venue_qr_checkin",
-  "venue_monthly_report",
-  "reply_reviews",
-];
-
-const CITY_CURATOR_FEATURES: FeatureKey[] = [
-  ...SPOT_PARTNER_FEATURES,
-  "multi_venue_management",
-  "event_curation",
-  "group_plan_sharing",
-  "app_wide_banner",
-  "ai_routes_to_venue",
-  "advanced_analytics",
-  "dedicated_onboarding",
-];
+/** Monthly plan: everything Weekly has, plus the AI concierge. */
+const VIBE_PASS_FEATURES: FeatureKey[] = [...WEEKLY_FEATURES, "concierge_chat"];
 
 export const TIERS: Record<TierKey, TierDefinition> = {
   explorer: {
     key: "explorer",
-    name: "Explorer",
-    tagline: "Always free. No card needed.",
-    pricing: { monthly_usd: 0, annual_usd: 0 },
+    name: "Free Trial",
+    tagline: "3 free AI credits. No card needed.",
+    pricing: { weekly_usd: 0, monthly_usd: 0, annual_usd: 0 },
     features: new Set(EXPLORER_FEATURES),
     limits: {
-      ai_plans_per_month: 2,
+      ai_plans_per_month: FREE_TRIAL_CREDITS,
       max_favourites: 5,
       share_plan_max_people: 0,
-      venue_push_promos_per_month: 0,
     },
-    isB2B: false,
     badgeLabel: null,
     order: 0,
   },
-  vibe_pass: {
-    key: "vibe_pass",
-    name: "Vibe Pass",
-    tagline: "Unlimited AI planning & full city access.",
-    pricing: { monthly_usd: 2.99, annual_usd: 24.99 },
-    features: new Set(VIBE_PASS_FEATURES),
+  weekly_pass: {
+    key: "weekly_pass",
+    name: "Weekly",
+    tagline: "Unlimited instant date plans, billed weekly.",
+    pricing: { weekly_usd: 0.99, monthly_usd: 0, annual_usd: 0 },
+    features: new Set(WEEKLY_FEATURES),
     limits: {
       ai_plans_per_month: -1,
       max_favourites: -1,
       share_plan_max_people: 2,
-      venue_push_promos_per_month: 0,
     },
-    isB2B: false,
-    badgeLabel: "VIBE PASS",
+    badgeLabel: "WEEKLY",
     order: 1,
   },
-  spot_partner: {
-    key: "spot_partner",
-    name: "Spot Partner",
-    tagline: "Get your venue discovered by AI.",
-    pricing: { monthly_usd: 19.99, annual_usd: 199.99 },
-    features: new Set(SPOT_PARTNER_FEATURES),
+  vibe_pass: {
+    key: "vibe_pass",
+    name: "Monthly",
+    tagline: "Unlimited plans + your personal AI concierge.",
+    pricing: { weekly_usd: 0, monthly_usd: 2.99, annual_usd: 24.99 },
+    features: new Set(VIBE_PASS_FEATURES),
     limits: {
       ai_plans_per_month: -1,
       max_favourites: -1,
       share_plan_max_people: -1,
-      venue_push_promos_per_month: 5,
     },
-    isB2B: true,
-    badgeLabel: "SPOT PARTNER",
+    badgeLabel: "MONTHLY",
     order: 2,
-  },
-  city_curator: {
-    key: "city_curator",
-    name: "City Curator",
-    tagline: "Multi-venue management for promoters & orgs.",
-    pricing: { monthly_usd: 49.99, annual_usd: 499.99 },
-    features: new Set(CITY_CURATOR_FEATURES),
-    limits: {
-      ai_plans_per_month: -1,
-      max_favourites: -1,
-      share_plan_max_people: -1,
-      venue_push_promos_per_month: -1,
-    },
-    isB2B: true,
-    badgeLabel: "CITY CURATOR",
-    order: 3,
   },
 };
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-export const TIER_ORDER: TierKey[] = [
-  "explorer",
-  "vibe_pass",
-  "spot_partner",
-  "city_curator",
-];
+export const TIER_ORDER: TierKey[] = ["explorer", "weekly_pass", "vibe_pass"];
 
 /** Check whether a tier grants a specific feature */
 export function hasFeature(tier: TierKey, feature: FeatureKey): boolean {
@@ -205,8 +162,10 @@ export function getFeatureLimit(
 
 /** Get pricing for a tier + billing cycle */
 export function getTierPrice(tier: TierKey, cycle: BillingCycle): number {
-  if (cycle === "annual") return TIERS[tier].pricing.annual_usd;
-  return TIERS[tier].pricing.monthly_usd;
+  const pricing = TIERS[tier].pricing;
+  if (cycle === "annual") return pricing.annual_usd;
+  if (cycle === "weekly") return pricing.weekly_usd;
+  return pricing.monthly_usd;
 }
 
 /** Get the monthly equivalent when paying annually */
@@ -232,10 +191,12 @@ export function getMinimumTierForFeature(feature: FeatureKey): TierKey {
   for (const key of TIER_ORDER) {
     if (TIERS[key].features.has(feature)) return key;
   }
-  return "city_curator";
+  return "vibe_pass";
 }
 
 // ─── Credit Packs ────────────────────────────────────────────────────────────
+// Retained for backward compatibility but no longer surfaced in the upgrade
+// funnel — the paid tiers are flat subscriptions, not credit-based.
 
 export interface CreditPackDef {
   key: string;
@@ -245,9 +206,9 @@ export interface CreditPackDef {
 }
 
 export const CREDIT_PACKS: CreditPackDef[] = [
-  { key: "5_plans", plans: 5, price_usd: 1.50, label: "5 AI Plans" },
-  { key: "15_plans", plans: 15, price_usd: 3.50, label: "15 AI Plans" },
-  { key: "40_plans", plans: 40, price_usd: 7.00, label: "40 AI Plans" },
+  { key: "5_plans", plans: 5, price_usd: 1.5, label: "5 AI Plans" },
+  { key: "15_plans", plans: 15, price_usd: 3.5, label: "15 AI Plans" },
+  { key: "40_plans", plans: 40, price_usd: 7.0, label: "40 AI Plans" },
 ];
 
 // ─── Payment Methods ─────────────────────────────────────────────────────────

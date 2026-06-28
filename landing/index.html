@@ -1018,13 +1018,13 @@ body::before{
   }
 
   /* ---------- App links + platform-aware "Get app" ---------- */
-  // ⚙️  SET THESE WHEN YOU DEPLOY. Leave any as '#' to show a "launching soon" toast
-  //     instead of a dead link.
+  // ⚙️  Azure-deployed: android + desktop serve the direct APK from /downloads/.
+  //     Set webApp and ios when those are ready to go live.
   var LINKS = {
-    webApp:  '#',   // "Try it"  → hosted web app   (e.g. https://app.weoutside.co.zw)
-    android: '#',   // "Get app" → Google Play / APK
-    ios:     '#',   // "Get app" → App Store
-    desktop: '#'    // "Get app" on desktop → download page / both stores / QR
+    webApp:  '#',                              // "Try it"  → hosted web app (coming soon)
+    android: './downloads/we-outside.apk',     // "Get app" → direct APK download
+    ios:     '#',                              // "Get app" → App Store (coming soon)
+    desktop: './downloads/we-outside.apk'      // "Get app" on desktop → same APK (sideload)
   };
   function platform(){
     var ua = navigator.userAgent || '';
@@ -1038,10 +1038,11 @@ body::before{
   var osHint = document.getElementById('osHint');
   if(osHint){
     var pf = platform();
-    osHint.textContent = pf === 'android' ? '· ANDROID' : (pf === 'ios' ? '· iOS' : '↓');
+    // Android + desktop both serve the APK; iOS shows coming soon
+    osHint.textContent = pf === 'ios' ? '· iOS coming soon' : '· ANDROID';
   }
 
-  // Graceful pre-launch toast
+  // Graceful pre-launch toast for iOS (APK not available there)
   var toastEl = null, toastTimer = null;
   function toast(msg){
     if(!toastEl){ toastEl = document.createElement('div'); toastEl.className = 'toast'; toastEl.setAttribute('role','status'); document.body.appendChild(toastEl); }
@@ -1058,13 +1059,16 @@ body::before{
     var url = ctaTarget(kind);
     if(url && url !== '#'){
       el.setAttribute('href', url);
-      if(kind === 'get'){ el.setAttribute('target','_blank'); el.setAttribute('rel','noopener'); }
+      // APK download: same tab is fine, no target=_blank needed
+      el.setAttribute('rel','noopener');
     }
     el.addEventListener('click', function(e){
       var u = ctaTarget(kind);
       if(!u || u === '#'){
         e.preventDefault();
-        toast(kind === 'get' ? 'Dropping soon on Android & iOS 🇿🇼' : 'Web app launching soon 🇿🇼');
+        toast(kind === 'get'
+          ? (platform() === 'ios' ? 'iOS app coming soon 🍎 Android APK available now 🇿🇼' : 'Dropping soon on Android 🇿🇼')
+          : 'Web app launching soon 🇿🇼');
       }
     });
   });

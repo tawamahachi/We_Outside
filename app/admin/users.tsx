@@ -27,23 +27,21 @@ type PaymentRow = {
   status: string;
   payment_method: string | null;
   created_at: string;
-  tier_requested: string | null;
+  tier: string | null;
 };
 
-const ALL_TIERS: TierKey[] = ['explorer', 'vibe_pass', 'spot_partner', 'city_curator'];
+const ALL_TIERS: TierKey[] = ['explorer', 'weekly_pass', 'vibe_pass'];
 
 const TIER_COLORS: Record<TierKey, { bg: string; text: string; border: string }> = {
-  explorer:      { bg: '#64748b20', text: '#94a3b8', border: '#64748b' },
-  vibe_pass:     { bg: '#7c3aed20', text: '#a78bfa', border: '#7c3aed' },
-  spot_partner:  { bg: '#ea580c20', text: '#fb923c', border: '#ea580c' },
-  city_curator:  { bg: '#b4520820', text: '#fbbf24', border: '#b45208' },
+  explorer:    { bg: '#64748b20', text: '#94a3b8', border: '#64748b' },
+  weekly_pass: { bg: '#0ea5e920', text: '#38bdf8', border: '#0ea5e9' },
+  vibe_pass:   { bg: '#7c3aed20', text: '#a78bfa', border: '#7c3aed' },
 };
 
 const TIER_LABELS: Record<TierKey, string> = {
-  explorer:     'Explorer',
-  vibe_pass:    'Vibe Pass',
-  spot_partner: 'Spot Partner',
-  city_curator: 'City Curator',
+  explorer:    'Free Trial',
+  weekly_pass: 'Weekly',
+  vibe_pass:   'Monthly',
 };
 
 function TierBadge({ tier }: { tier: TierKey }) {
@@ -175,7 +173,7 @@ export default function AdminUsers() {
     try {
       const { data } = await (supabase as any)
         .from('payment_submissions')
-        .select('id, amount_usd, status, payment_method, created_at, tier_requested')
+        .select('id, amount_usd, status, payment_method, created_at, tier')
         .eq('user_id', user.user_id)
         .order('created_at', { ascending: false });
       setPayments(data ?? []);
@@ -190,18 +188,18 @@ export default function AdminUsers() {
     if (!selectedUser || !adjustingTier) return;
     setSaving(true);
     try {
-      const now = new Date();
-      const end = new Date(now);
+      const end = new Date();
       end.setDate(end.getDate() + 30);
 
-      const { error } = await (supabase as any).from('user_subscriptions').upsert({
-        user_id: selectedUser.user_id,
-        tier: adjustingTier,
-        status: 'active',
-        billing_cycle: 'monthly',
-        started_at: now.toISOString(),
-        current_period_end: end.toISOString(),
-      } as any, { onConflict: 'user_id' });
+      // SECURITY DEFINER RPC: verifies admin rights, retires the old active
+      // subscription and activates the new tier atomically (the old client-side
+      // upsert was RLS-blocked and used a non-existent column).
+      const { error } = await (supabase as any).rpc('admin_set_user_subscription', {
+        p_user_id: selectedUser.user_id,
+        p_tier: adjustingTier,
+        p_billing_cycle: 'monthly',
+        p_period_days: 30,
+      });
 
       if (error) throw error;
 
@@ -401,7 +399,7 @@ export default function AdminUsers() {
                   <View key={p.id} style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 12, padding: 14, marginBottom: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                     <View style={{ flex: 1 }}>
                       <Text style={{ color: colors.textPrimary, fontWeight: '700', fontSize: 14 }}>
-                        {p.tier_requested ? TIER_LABELS[p.tier_requested as TierKey] ?? p.tier_requested : '—'}
+                        {p.tier ? TIER_LABELS[p.tier as TierKey] ?? p.tier : '—'}
                       </Text>
                       <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
                         {p.payment_method ?? '—'} · {new Date(p.created_at).toLocaleDateString()}
