@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react';
 import {
   View, Text, ScrollView, TextInput, TouchableOpacity,
-  ActivityIndicator, Modal, Alert, Platform, FlatList,
+  ActivityIndicator, Alert, Platform, FlatList,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { supabase } from '@/lib/supabase';
@@ -12,6 +12,7 @@ import {
   RefreshCw, ChevronRight, Trash2, EyeOff,
 } from 'lucide-react-native';
 import { vibeLabel } from '@/lib/vibes';
+import { AddVenueWizard } from './add-venue-wizard';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -67,7 +68,6 @@ function applyFilter(items: RestaurantCard[], filter: FilterKey): RestaurantCard
   }
 }
 
-const emptyVenueForm = { name: '', slug: '', description: '', price_range: '' };
 
 // ════════════════════════════════════════════════════════════════════════════
 // Component
@@ -82,10 +82,8 @@ export default function AdminRestaurantList() {
   const [search, setSearch] = useState('');
   const [activeFilter, setActiveFilter] = useState<FilterKey>('all');
 
-  // Add-venue modal
-  const [venueModal, setVenueModal] = useState(false);
-  const [venueForm, setVenueForm] = useState(emptyVenueForm);
-  const [venueSaving, setVenueSaving] = useState(false);
+  // Add-venue wizard
+  const [wizardVisible, setWizardVisible] = useState(false);
 
   // ─── Fetch ───────────────────────────────────────────────────────────────
 
@@ -173,18 +171,6 @@ export default function AdminRestaurantList() {
 
   // ─── Venue CRUD ──────────────────────────────────────────────────────────
 
-  async function saveVenue() {
-    if (!venueForm.name || !venueForm.slug) { showAlert('Error', 'Name and slug are required'); return; }
-    setVenueSaving(true);
-    try {
-      const { error } = await (supabase as any).from('restaurants').insert([venueForm] as any);
-      if (error) throw error;
-      setVenueModal(false);
-      setVenueForm(emptyVenueForm);
-      await fetchData(true);
-    } catch (e: any) { showAlert('Error', e.message); } finally { setVenueSaving(false); }
-  }
-
   async function deleteVenue(id: string, name: string) {
     const msg = `Delete "${name}" and all its locations + menus?`;
     const doDelete = async () => {
@@ -226,7 +212,7 @@ export default function AdminRestaurantList() {
           <TextInput placeholder="Search restaurants…" placeholderTextColor={colors.textSecondary} style={{ flex: 1, color: colors.textPrimary, fontSize: 15 }} value={search} onChangeText={setSearch} />
           {search.length > 0 && <TouchableOpacity onPress={() => setSearch('')}><X size={14} color={colors.textSecondary} /></TouchableOpacity>}
         </View>
-        <TouchableOpacity onPress={() => { setVenueForm(emptyVenueForm); setVenueModal(true); }} style={{ backgroundColor: colors.accent, borderRadius: 12, padding: 11, marginRight: 8 }}>
+        <TouchableOpacity onPress={() => setWizardVisible(true)} style={{ backgroundColor: colors.accent, borderRadius: 12, padding: 11, marginRight: 8 }}>
           <Plus size={20} color={colors.background} />
         </TouchableOpacity>
         <TouchableOpacity onPress={() => fetchData(true)} style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 12, padding: 11 }}>
@@ -372,55 +358,14 @@ export default function AdminRestaurantList() {
       )}
      </View>
 
-      {/* ── Add Venue Modal ───────────────────────────────────────────────── */}
-      <Modal visible={venueModal} animationType="slide" transparent onRequestClose={() => setVenueModal(false)}>
-        <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.5)' }}>
-          <View style={{ backgroundColor: colors.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, paddingBottom: 40 }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-              <Text style={{ color: colors.textPrimary, fontSize: 20, fontWeight: '800' }}>Add New Venue</Text>
-              <TouchableOpacity onPress={() => setVenueModal(false)} style={{ padding: 4 }}>
-                <X size={22} color={colors.textSecondary} />
-              </TouchableOpacity>
-            </View>
-            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 420 }}>
-              <Text style={{ color: colors.textSecondary, fontWeight: '600', marginBottom: 6 }}>Name *</Text>
-              <TextInput
-                style={{ backgroundColor: colors.surface, color: colors.textPrimary, borderColor: colors.border, borderWidth: 1, borderRadius: 12, padding: 14, fontSize: 15, marginBottom: 14 }}
-                placeholder="e.g. The Fat Cat" placeholderTextColor={colors.textSecondary}
-                value={venueForm.name}
-                onChangeText={t => setVenueForm({ ...venueForm, name: t, slug: t.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '') })}
-              />
-              <Text style={{ color: colors.textSecondary, fontWeight: '600', marginBottom: 6 }}>Slug *</Text>
-              <TextInput
-                style={{ backgroundColor: colors.surface, color: colors.textPrimary, borderColor: colors.border, borderWidth: 1, borderRadius: 12, padding: 14, fontSize: 15, marginBottom: 14 }}
-                placeholder="e.g. the-fat-cat" placeholderTextColor={colors.textSecondary} autoCapitalize="none"
-                value={venueForm.slug} onChangeText={t => setVenueForm({ ...venueForm, slug: t })}
-              />
-              <Text style={{ color: colors.textSecondary, fontWeight: '600', marginBottom: 6 }}>Description</Text>
-              <TextInput
-                style={{ backgroundColor: colors.surface, color: colors.textPrimary, borderColor: colors.border, borderWidth: 1, borderRadius: 12, padding: 14, fontSize: 15, marginBottom: 14, height: 80, textAlignVertical: 'top' }}
-                placeholder="Brief description" placeholderTextColor={colors.textSecondary} multiline
-                value={venueForm.description} onChangeText={t => setVenueForm({ ...venueForm, description: t })}
-              />
-              <Text style={{ color: colors.textSecondary, fontWeight: '600', marginBottom: 6 }}>Price Range</Text>
-              <View style={{ flexDirection: 'row', marginBottom: 24 }}>
-                {['$', '$$', '$$$', '$$$$'].map((p, i, arr) => (
-                  <TouchableOpacity key={p} onPress={() => setVenueForm({ ...venueForm, price_range: p })}
-                    style={{ flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 10, backgroundColor: venueForm.price_range === p ? colors.accent : colors.surface, borderColor: venueForm.price_range === p ? colors.accent : colors.border, borderWidth: 1, marginRight: i < arr.length - 1 ? 8 : 0 }}>
-                    <Text style={{ color: venueForm.price_range === p ? colors.background : colors.textPrimary, fontWeight: '700' }}>{p}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-              <Text style={{ color: colors.textSemi, fontSize: 12, marginBottom: 16 }}>
-                Tags, branches, menus, and photos are added in the restaurant detail page after creation.
-              </Text>
-              <TouchableOpacity onPress={saveVenue} disabled={venueSaving} style={{ backgroundColor: colors.accent, borderRadius: 14, padding: 16, alignItems: 'center' }}>
-                {venueSaving ? <ActivityIndicator color={colors.background} /> : <Text style={{ color: colors.background, fontWeight: '800', fontSize: 16 }}>Create Venue</Text>}
-              </TouchableOpacity>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+      <AddVenueWizard
+        visible={wizardVisible}
+        onClose={() => setWizardVisible(false)}
+        onComplete={(id) => {
+          setWizardVisible(false);
+          router.push(`/admin/restaurant/${id}` as any);
+        }}
+      />
 
     </View>
   );

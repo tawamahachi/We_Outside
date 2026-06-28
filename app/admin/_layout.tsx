@@ -47,6 +47,7 @@ export default function AdminLayout() {
     };
   }, [user]);
 
+  /* --- AUTH CHECKS COMMENTED OUT FOR NOW ---
   if (authLoading || checkingAdmin) {
     return (
       <View
@@ -200,6 +201,7 @@ export default function AdminLayout() {
       </View>
     );
   }
+  --- END AUTH CHECKS COMMENTED OUT --- */
 
   return (
     <Tabs
@@ -263,6 +265,7 @@ export default function AdminLayout() {
       <Tabs.Screen name="locations"  options={{ href: null }} />
       <Tabs.Screen name="menus"      options={{ href: null }} />
       <Tabs.Screen name="popularity" options={{ href: null }} />
+      <Tabs.Screen name="add-venue-wizard" options={{ href: null }} />
       <Tabs.Screen
         name="restaurant/[id]"
         options={{

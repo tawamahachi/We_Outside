@@ -1121,14 +1121,33 @@ export default function PlanScreen() {
 
   if (screenState === "error") {
     const isQuotaError = error.includes("free AI credits");
+    const isNoInternet = error === "CONNECTIVITY_NO_INTERNET";
+    const isPoorConnection = error === "CONNECTIVITY_POOR";
+
+    const errorTitle = isQuotaError
+      ? "You're out of free credits"
+      : isNoInternet
+      ? "No internet connection"
+      : isPoorConnection
+      ? "Connection too slow"
+      : "Something went wrong";
+
+    const errorMessage = isQuotaError
+      ? error
+      : isNoInternet
+      ? "Connect to the internet and try again."
+      : isPoorConnection
+      ? "Your connection seems slow. Check your network and try again."
+      : error;
+
     return (
       <View style={{ flex: 1, backgroundColor: colors.background, alignItems: "center", justifyContent: "center", paddingHorizontal: 32 }}>
         <SoftCard fill={colors.surface} contentStyle={{ padding: 32, alignItems: "center", width: "100%" }}>
           <Text style={{ fontFamily: serif, fontSize: 22, fontWeight: "600", color: colors.textPrimary }}>
-            {isQuotaError ? "You're out of free credits" : "Something went wrong"}
+            {errorTitle}
           </Text>
           <Text style={{ fontFamily: sans, fontSize: 13, color: colors.textSecondary, marginTop: 8, textAlign: "center", lineHeight: 19 }}>
-            {error}
+            {errorMessage}
           </Text>
           <Pressable
             onPress={() => (isQuotaError ? setPaywallFeature("ai_date_plans") : generate())}
@@ -1155,8 +1174,6 @@ export default function PlanScreen() {
   }
 
   if (screenState === "picking") {
-    const isOfflineMode = plans.some((plan) => plan.mode === "offline");
-
     return (
       <View style={{ flex: 1, backgroundColor: colors.background }}>
         <ConfettiBurst runKey={confettiKey} />
@@ -1177,14 +1194,6 @@ export default function PlanScreen() {
               <RefreshCw size={16} color={colors.textPrimary} />
             </Pressable>
           </View>
-
-          {isOfflineMode ? (
-            <View style={{ marginHorizontal: 20, marginBottom: 16, borderRadius: RADIUS.pill, backgroundColor: "rgba(125,155,132,0.16)", paddingHorizontal: 14, paddingVertical: 8, alignSelf: "flex-start" }}>
-              <Text style={{ fontFamily: sans, fontSize: 11, fontWeight: "600", color: "#56745d" }}>
-                Offline estimate mode
-              </Text>
-            </View>
-          ) : null}
 
           <View style={{ marginHorizontal: 20, marginBottom: 18 }}>
             <SoftCard fill={colors.surface} contentStyle={{ padding: 16 }}>
@@ -1296,22 +1305,15 @@ export default function PlanScreen() {
             </View>
           </View>
 
-          <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
-            {savedPlan ? (
-              <View style={{ borderRadius: RADIUS.pill, backgroundColor: colors.accent, paddingHorizontal: 12, paddingVertical: 6 }}>
+          {savedPlan ? (
+            <View style={{ marginTop: 12 }}>
+              <View style={{ borderRadius: RADIUS.pill, backgroundColor: colors.accent, paddingHorizontal: 12, paddingVertical: 6, alignSelf: "flex-start" }}>
                 <Text style={{ fontFamily: sans, fontSize: 11, fontWeight: "600", color: "#FFFFFF" }}>
                   Saved to My Plans
                 </Text>
               </View>
-            ) : null}
-            {selectedPlan.mode === "offline" ? (
-              <View style={{ borderRadius: RADIUS.pill, backgroundColor: "rgba(125,155,132,0.16)", paddingHorizontal: 12, paddingVertical: 6 }}>
-                <Text style={{ fontFamily: sans, fontSize: 11, fontWeight: "600", color: "#56745d" }}>
-                  Offline estimate mode
-                </Text>
-              </View>
-            ) : null}
-          </View>
+            </View>
+          ) : null}
         </View>
 
         <View style={{ paddingHorizontal: 20 }}>

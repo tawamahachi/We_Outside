@@ -485,19 +485,32 @@ async function _selectAndCompose(
   const activities = parseTagCsv(activity);
 
   let skeletons: ItineraryPlanSkeleton[] = [];
+  let selectionTimedOut = false;
   try {
     const selectionTimeout = new Promise<ItineraryPlanSkeleton[]>((resolve) =>
-      setTimeout(() => resolve([]), 12000),
+      setTimeout(() => { selectionTimedOut = true; resolve([]); }, 12000),
     );
     skeletons = await Promise.race([
       selectItineraryVenues({ budget, vibe, cuisines, activities, people, stops, excludedVenueNames, location, pinnedVenueNames }),
       selectionTimeout,
     ]);
   } catch (err) {
+    const msg = String((err as { message?: string })?.message ?? "").toLowerCase();
+    const isNetworkError =
+      msg.includes("failed to fetch") ||
+      msg.includes("network request failed") ||
+      msg.includes("networkerror") ||
+      err instanceof TypeError;
+    if (isNetworkError) {
+      throw new Error("CONNECTIVITY_NO_INTERNET");
+    }
     warnPlannerOnce("selection-failed", "[ai-planner] venue selection failed", err);
   }
 
   if (!skeletons.length) {
+    if (selectionTimedOut) {
+      throw new Error("CONNECTIVITY_POOR");
+    }
     return { plans: buildOfflinePlans(budget, people, stops, vibe, location), skeletons: [] };
   }
 
