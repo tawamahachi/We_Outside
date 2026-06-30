@@ -17,6 +17,7 @@ import {
 import { syncLocalSavedToRemote } from "@/lib/favourites";
 import { syncUserProfile } from "@/lib/gamification";
 import { supabase } from "@/lib/supabase";
+import { authFailure, mapAuthError, type AuthResult } from "@/lib/auth-validation";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -24,7 +25,12 @@ interface AuthContextValue {
   session: Session | null;
   user: User | null;
   authLoading: boolean;
-  signInWithGoogle: () => Promise<void>;
+  /** Google OAuth (PKCE). Resolves a typed result; web navigates away mid-call. */
+  signInWithGoogle: () => Promise<AuthResult>;
+  /** Send a 6-digit email OTP, creating the user if new. */
+  signInWithEmailOtp: (email: string) => Promise<AuthResult>;
+  /** Verify the 6-digit code; success establishes the session via onAuthStateChange. */
+  verifyEmailOtp: (email: string, token: string) => Promise<AuthResult>;
   signOut: () => Promise<void>;
 }
 
@@ -32,7 +38,9 @@ const AuthContext = createContext<AuthContextValue>({
   session: null,
   user: null,
   authLoading: true,
-  signInWithGoogle: async () => {},
+  signInWithGoogle: async () => ({ ok: true }),
+  signInWithEmailOtp: async () => ({ ok: true }),
+  verifyEmailOtp: async () => ({ ok: true }),
   signOut: async () => {},
 });
 
@@ -112,8 +120,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => sub.remove();
   }, []);
 
-  async function signInWithGoogle() {
-    setAuthLoading(true);
+  // Note: sign-in methods do NOT toggle the global `authLoading` (that flag is
+  // reserved for initial session resolution — flipping it mid-flow would unmount
+  // the sign-in screen behind the root gate's splash). Screens own local pending
+  // state; these methods return a typed AuthResult instead.
+  async function signInWithGoogle(): Promise<AuthResult> {
     try {
       const redirectTo = AuthSession.makeRedirectUri({
         scheme: "harare-vibe",
@@ -123,52 +134,83 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (Platform.OS === "web") {
         const { error } = await supabase.auth.signInWithOAuth({
           provider: "google",
-          options: {
-            redirectTo,
-            // On web, let Supabase handle the redirect naturally to avoid popup blockers
-          },
+          // Let Supabase perform the full-page redirect (avoids popup blockers).
+          options: { redirectTo },
         });
-        if (error) {
-          console.warn("OAuth error:", error?.message);
-          setAuthLoading(false);
-        }
-        return;
+        if (error) return mapAuthError(error);
+        // Page is navigating away; the returning load establishes the session.
+        return { ok: true };
       }
 
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: "google",
-        options: {
-          redirectTo,
-          skipBrowserRedirect: true,
-        },
+        options: { redirectTo, skipBrowserRedirect: true },
       });
-
-      if (error || !data.url) {
-        console.warn("OAuth error:", error?.message);
-        setAuthLoading(false);
-        return;
-      }
+      if (error || !data?.url) return mapAuthError(error);
 
       const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+      if (result.type !== "success" || !result.url) {
+        return authFailure("cancelled");
+      }
 
-      if (result.type === "success" && result.url) {
-        const url = new URL(result.url);
-        const code = url.searchParams.get("code");
-        if (code) {
+      const url = new URL(result.url);
+      const code = url.searchParams.get("code");
+      if (code) {
+        const { error: exchangeError } =
           await supabase.auth.exchangeCodeForSession(result.url);
-        } else {
-          const params = new URLSearchParams(url.hash.slice(1));
-          const access_token = params.get("access_token");
-          const refresh_token = params.get("refresh_token");
-          if (access_token && refresh_token) {
-            await supabase.auth.setSession({ access_token, refresh_token });
-          }
+        if (exchangeError) return mapAuthError(exchangeError);
+      } else {
+        // Fallback for implicit-flow fragment tokens (kept for resilience).
+        const params = new URLSearchParams(url.hash.slice(1));
+        const access_token = params.get("access_token");
+        const refresh_token = params.get("refresh_token");
+        if (access_token && refresh_token) {
+          const { error: sessionError } = await supabase.auth.setSession({
+            access_token,
+            refresh_token,
+          });
+          if (sessionError) return mapAuthError(sessionError);
         }
       }
+
+      trackEvent("auth_sign_in", { method: "google" }).catch(() => {});
+      return { ok: true };
     } catch (e) {
-      console.warn("signInWithGoogle error:", e);
-    } finally {
-      setAuthLoading(false);
+      return mapAuthError(e);
+    }
+  }
+
+  async function signInWithEmailOtp(email: string): Promise<AuthResult> {
+    try {
+      // No emailRedirectTo → Supabase sends a 6-digit code (paired with the
+      // {{ .Token }} email template) rather than a magic link.
+      const { error } = await supabase.auth.signInWithOtp({
+        email,
+        options: { shouldCreateUser: true },
+      });
+      if (error) return mapAuthError(error);
+      return { ok: true };
+    } catch (e) {
+      return mapAuthError(e);
+    }
+  }
+
+  async function verifyEmailOtp(
+    email: string,
+    token: string,
+  ): Promise<AuthResult> {
+    try {
+      const { error } = await supabase.auth.verifyOtp({
+        email,
+        token,
+        type: "email",
+      });
+      if (error) return mapAuthError(error);
+      // Success → onAuthStateChange fires, setting the session + syncing profile.
+      trackEvent("auth_sign_in", { method: "email_otp" }).catch(() => {});
+      return { ok: true };
+    } catch (e) {
+      return mapAuthError(e);
     }
   }
 
@@ -188,6 +230,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user: session?.user ?? null,
         authLoading,
         signInWithGoogle,
+        signInWithEmailOtp,
+        verifyEmailOtp,
         signOut,
       }}
     >

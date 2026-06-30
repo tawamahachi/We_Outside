@@ -34,7 +34,8 @@ React Native + Expo (SDK 54), TypeScript, Supabase (Postgres + Edge Functions + 
 
 ### Navigation (`app/`)
 File-based routing via expo-router:
-- `app/_layout.tsx` — root layout; wraps everything in `ThemeProvider → AuthProvider → SubscriptionProvider`; redirects unauthenticated users to `/onboarding`
+- `app/_layout.tsx` — root layout; wraps everything in `ThemeProvider → AuthProvider → SubscriptionProvider`. **Auth is mandatory**: `RootNavigator` gates the whole app — unauthenticated users are redirected to `/(auth)/sign-in` (except the public allow-list in `lib/auth-validation.ts` → `(auth)`, `shared-plan`, `poll`, `legal`); authenticated users go to `/onboarding` (first run) then `/(tabs)`. A splash overlay covers the pre-resolution frame.
+- `app/(auth)/` — sign-in flow: `sign-in.tsx` (email OTP + Google), `verify.tsx` (6-digit code, resend cooldown)
 - `app/(tabs)/` — bottom-tab navigator: `index.tsx` (home), `map.tsx`, `profile.tsx`, `add-location.tsx`
 - `app/restaurant/[slug].tsx` — venue detail page with AI combo generation and photo uploads
 - `app/plan.tsx` — AI date plan builder
@@ -56,14 +57,15 @@ The app's visual identity is a terminal / monospace "WE OUTSIDE" system. The rev
 
 ### Context Providers (`context/`)
 Three global providers, all in the root layout tree:
-- `AuthContext` — wraps Supabase auth; exposes `session`, `user`, `authLoading`, `signInWithGoogle`, `signOut`
+- `AuthContext` — wraps Supabase auth; exposes `session`, `user`, `authLoading`, `signInWithGoogle`, `signInWithEmailOtp`, `verifyEmailOtp`, `signOut`. Two methods: email OTP (any address) + Google OAuth, both PKCE. Sign-in methods return a typed `AuthResult` (see `lib/auth-validation.ts`) and do **not** toggle `authLoading` (reserved for initial session resolution); screens own local pending state
 - `ThemeContext` — dark/light theme toggle; exposes `colors`, `isDark`
 - `SubscriptionContext` — current user tier; exposes `tier`, `hasFeature()`, `setUpgradeHandler()`
 
 ### Data Layer (`lib/`)
 All Supabase queries live in `lib/restaurants.ts`. Key exported types: `RestaurantListItem`, `MenuItem`, `RestaurantDetail`. The file falls back gracefully when env vars are missing.
 
-- `lib/supabase.ts` — singleton client; web uses `localStorage` + no-op lock (avoids React Strict Mode navigator.locks race); native uses `AsyncStorage`
+- `lib/supabase.ts` — singleton client; `flowType: 'pkce'`. Web uses `localStorage` + no-op lock (avoids React Strict Mode navigator.locks race; localStorage also keeps the PKCE verifier across the OAuth redirect); native encrypts the session via `lib/secure-store-adapter.ts` (`LargeSecureStore`: AES key in Keychain/Keystore, ciphertext in AsyncStorage) and refreshes tokens via an `AppState` listener
+- `lib/auth-validation.ts` — pure, unit-tested auth helpers: `isValidEmail`/`normalizeEmail`, `normalizeOtp`/`isCompleteOtp`, `mapAuthError` (→ typed `AuthResult`), `isPublicRoute` (root gate allow-list)
 - `lib/ai-planner.ts` — constructs prompts and calls the `curate-vibe` Edge Function; sanitises returned `AIPlan[]` before use
 - `lib/subscription-tiers.ts` — **single source of truth** for all feature gates. Four tiers: `explorer` (free), `vibe_pass`, `spot_partner`, `city_curator`. Use `hasFeature(tier, featureKey)` and `getFeatureLimit()` everywhere; never hardcode tier checks inline
 - `lib/subscription-access.ts` — React hooks that combine `SubscriptionContext` with the tier definitions
@@ -72,9 +74,10 @@ All Supabase queries live in `lib/restaurants.ts`. Key exported types: `Restaura
 ### Supabase Edge Functions (`supabase/functions/`)
 - `curate-vibe/` — main AI function: resolves user tier from JWT, rate-limits by tier, builds LLM prompt with live venue data, returns `AIPlan[]`; called by `lib/ai-planner.ts`
 - `account-center/` — account deletion and data export
+- `send-welcome-email/` — sends the one-time welcome email via Resend. **Not JWT-gated** (`verify_jwt = false`); called server-to-server by the `handle_new_user()` trigger over `pg_net` and authorised by a constant-time `x-welcome-secret` check. New-user side effects (profile row + welcome email) live in migration `20260630120000_welcome_email_and_profile_trigger.sql`; the client `syncUserProfile` is now just a profile backfill
 - `test-ping/` — health check
 
-Edge functions run on Deno. Use `supabase functions deploy <name>` or `npm run deploy:edge`.
+Edge functions run on Deno. Use `supabase functions deploy <name>` or `npm run deploy:edge`. Secrets: `RESEND_API_KEY`, `WELCOME_EMAIL_FROM`, `WELCOME_HOOK_SECRET` (the last must match the `welcome_hook_secret` stored in **Supabase Vault**; the trigger reads `welcome_fn_url` + `welcome_hook_secret` from `vault.decrypted_secrets` — hosted Supabase blocks `ALTER DATABASE ... SET`).
 
 ### Database
 Migrations live in `supabase/migrations/` in chronological order. Key views used by the app: `restaurant_list_view`, `map_locations_view`. Types are auto-generated to `lib/database.types.ts` — do not hand-edit this file.

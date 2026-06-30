@@ -47,7 +47,6 @@ export default function AdminLayout() {
     };
   }, [user]);
 
-  /* --- AUTH CHECKS COMMENTED OUT FOR NOW ---
   if (authLoading || checkingAdmin) {
     return (
       <View
@@ -119,8 +118,8 @@ export default function AdminLayout() {
           }}
         >
           Sign in with the account that should manage venues, locations, menus,
-          and payments. The first signed-in user will be bootstrapped as admin
-          automatically.
+          and payments. Admin access is reserved for the workspace owner; other
+          accounts must be added to `public.app_admins`.
         </Text>
         <Pressable
           onPress={signInWithGoogle}
@@ -201,7 +200,6 @@ export default function AdminLayout() {
       </View>
     );
   }
-  --- END AUTH CHECKS COMMENTED OUT --- */
 
   return (
     <Tabs

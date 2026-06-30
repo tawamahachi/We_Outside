@@ -21,3 +21,52 @@ entrypoint = "./functions/test-ping/index.ts"
 # Specifies static files to be bundled with the function. Supports glob patterns.
 # For example, if you want to serve static HTML pages in your function:
 # static_files = [ "./functions/test-ping/*.html" ]
+
+[functions.send-welcome-email]
+enabled = true
+# DB trigger calls this server-to-server with a shared secret, not a user JWT.
+verify_jwt = false
+import_map = "./functions/send-welcome-email/deno.json"
+entrypoint = "./functions/send-welcome-email/index.ts"
+
+# ── Auth ──────────────────────────────────────────────────────────────────────
+# NOTE: For the HOSTED project, the authoritative source for most of these is the
+# Supabase Dashboard (Auth → URL Config, Providers, Rate Limits, SMTP). This block
+# governs `supabase start` (local dev) and documents the intended production
+# settings. Keep the two in sync.
+[auth]
+site_url = "https://app.weoutside.co.zw"
+additional_redirect_urls = [
+  "harare-vibe://auth/callback",
+  "https://app.weoutside.co.zw",
+  "https://portal.weoutside.co.zw",
+  "http://localhost:8081",
+]
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+refresh_token_reuse_interval = 10
+
+[auth.email]
+enable_signup = true
+# Secure email change: confirm on both the old and new address.
+double_confirm_changes = true
+# Code flow (not magic-link confirm): pairs with the {{ .Token }} email template
+# so signInWithOtp delivers a 6-digit code for verifyOtp({ type: 'email' }).
+enable_confirmations = false
+otp_length = 6
+otp_expiry = 600
+
+# Resend SMTP. The password is read from the RESEND_API_KEY secret — never commit
+# it. On hosted Supabase set SMTP under Dashboard → Auth → SMTP instead.
+[auth.email.smtp]
+enabled = true
+host = "smtp.resend.com"
+port = 465
+user = "resend"
+pass = "env(RESEND_API_KEY)"
+admin_email = "hello@weoutside.co.zw"
+sender_name = "We Outside"
+
+[auth.rate_limit]
+# Outbound auth emails (OTP) per hour, per project. Tune to taste.
+email_sent = 10

@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import {
   View,
   Text,
@@ -11,10 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated";
 import { Sparkles, MapPin, Heart } from "lucide-react-native";
 import { useTheme } from "@/context/ThemeContext";
-import { useAuth } from "@/context/AuthContext";
 import { serif, sans, RADIUS, SOFT_SHADOW_SM, SOFT_SHADOW } from "@/lib/design";
-import { ONBOARDING_KEY } from "@/app/onboarding";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 
 const FEATURES = [
   {
@@ -36,26 +32,12 @@ const FEATURES = [
 
 export default function LandingScreen() {
   const { colors } = useTheme();
-  const { session } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
-  // If already onboarded (e.g. returned to landing somehow), skip straight to app
-  useEffect(() => {
-    AsyncStorage.getItem(ONBOARDING_KEY).then((done) => {
-      if (done) router.replace("/" as any);
-    });
-  }, []);
-
-  const handleTryIt = () => {
-    router.replace("/onboarding" as any);
-  };
-
-  // Mark setup as done so returning users land in the app, not back here
-  const handleSignIn = async () => {
-    await AsyncStorage.setItem(ONBOARDING_KEY, "true");
-    router.replace("/(tabs)/profile" as any);
-  };
+  // Auth is mandatory; both CTAs lead into the sign-in flow. The root gate owns
+  // all post-auth routing (onboarding → app).
+  const goToSignIn = () => router.push("/(auth)/sign-in" as any);
 
   const s = styles(colors);
 
@@ -105,15 +87,15 @@ export default function LandingScreen() {
       {/* ── CTAs ── */}
       <Animated.View entering={FadeInDown.delay(500).duration(400)} style={s.ctaSection}>
         <Pressable
-          onPress={handleTryIt}
+          onPress={goToSignIn}
           style={({ pressed }) => [s.tryBtn, pressed && { opacity: 0.88, transform: [{ scale: 0.985 }] }]}
         >
-          <Text style={s.tryBtnText}>Try it free  →</Text>
+          <Text style={s.tryBtnText}>Get started  →</Text>
         </Pressable>
 
         <View style={s.signInRow}>
           <Text style={s.signInLabel}>Already a member?</Text>
-          <Pressable onPress={handleSignIn} hitSlop={10}>
+          <Pressable onPress={goToSignIn} hitSlop={10}>
             <Text style={s.signInLink}>Sign in</Text>
           </Pressable>
         </View>
@@ -121,7 +103,7 @@ export default function LandingScreen() {
 
       {/* ── Footer note ── */}
       <Animated.View entering={FadeInDown.delay(580).duration(360)} style={s.footer}>
-        <Text style={s.footerText}>No account needed to explore.</Text>
+        <Text style={s.footerText}>Free to start · Harare, Zimbabwe</Text>
       </Animated.View>
     </ScrollView>
   );

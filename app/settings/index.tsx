@@ -303,7 +303,7 @@ function SettingAction({
 export default function SettingsScreen() {
   const { colors, mode, setMode } = useTheme();
   const router = useRouter();
-  const { user, authLoading, signInWithGoogle, signOut } = useAuth();
+  const { user, authLoading, signOut } = useAuth();
   const version = Constants.expoConfig?.version ?? "1.0.0";
   const { subscription, tierName } = useSubscription();
 
@@ -334,7 +334,10 @@ export default function SettingsScreen() {
   }
 
   function handleAuthAction() {
-    Alert.alert("Manage Account", "Your authentication details are managed securely by Google. Please handle password or email changes directly via your Google Account settings.");
+    Alert.alert(
+      "Manage Sign-In",
+      "Your sign-in is managed by your provider (Google or a one-time email code). To use a different email, sign out and sign in again with that address."
+    );
   }
 
   function requireSignedIn(message: string): boolean {
@@ -619,20 +622,22 @@ export default function SettingsScreen() {
                 }}
               >
                 <Text style={{ fontFamily: sans, fontSize: 11, color: colors.textSecondary, marginBottom: 4 }}>
-                  Signed in securely with Google
+                  {user.app_metadata?.provider === "google"
+                    ? "Signed in with Google"
+                    : "Signed in with email code"}
                 </Text>
                 <Text style={{ fontFamily: sans, fontSize: 14, fontWeight: "600", color: colors.textPrimary }}>
                   {user.email}
                 </Text>
               </View>
-              <SettingAction label="Manage Connected Google Account" icon={Mail} onPress={handleAuthAction} />
+              <SettingAction label="Manage Sign-In" icon={Mail} onPress={handleAuthAction} />
               <SettingAction label="Sign Out" icon={LogOut} onPress={signOut} destructive isLast />
             </>
           ) : (
             <SettingAction
-              label={authLoading ? "Signing in…" : "Sign in with Google"}
+              label={authLoading ? "Loading…" : "Sign in"}
               icon={LogIn}
-              onPress={signInWithGoogle}
+              onPress={() => router.push("/(auth)/sign-in" as any)}
               isLast
             />
           )}

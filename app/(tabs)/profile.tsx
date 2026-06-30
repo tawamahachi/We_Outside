@@ -95,7 +95,7 @@ export default function ProfileScreen() {
   const { width: screenWidth } = useWindowDimensions();
   const isDesktop = Platform.OS === 'web' && screenWidth >= DESKTOP_BREAKPOINT;
   const router = useRouter();
-  const { user, authLoading, signInWithGoogle, signOut } = useAuth();
+  const { user, authLoading, signOut } = useAuth();
   const { subscription } = useSubscription();
 
   const [saved, setSaved] = useState<SavedEntry[]>([]);
@@ -582,7 +582,7 @@ export default function ProfileScreen() {
               Sign in to save spots, unlock member features, and build your vibe portfolio.
             </Text>
             <Pressable
-              onPress={() => { tapHaptic().catch(() => {}); signInWithGoogle(); }}
+              onPress={() => { tapHaptic().catch(() => {}); router.push("/(auth)/sign-in" as any); }}
               style={{
                 borderRadius: RADIUS.xl,
                 backgroundColor: colors.accent,
@@ -595,7 +595,7 @@ export default function ProfileScreen() {
                 shadowOpacity: 0.35,
               }}
             >
-              <Text style={{ fontFamily: sans, fontSize: 14, fontWeight: "700", color: "#FFFFFF" }}>Sign in with Google</Text>
+              <Text style={{ fontFamily: sans, fontSize: 14, fontWeight: "700", color: "#FFFFFF" }}>Sign in</Text>
             </Pressable>
           </SoftCard>
         )}
