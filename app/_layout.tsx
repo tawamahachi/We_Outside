@@ -1,6 +1,6 @@
 import { Stack, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { useEffect, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { AnalyticsRouteTracker } from "@/components/AnalyticsRouteTracker";
@@ -33,6 +33,22 @@ function RootNavigator() {
   const router = useRouter();
 
   useEffect(() => {
+    if (
+      Platform.OS === 'web' &&
+      typeof window !== 'undefined' &&
+      window.location.hostname === 'portal.weoutside.co.zw'
+    ) {
+      router.replace('/admin' as any);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (
+      Platform.OS === 'web' &&
+      typeof window !== 'undefined' &&
+      window.location.hostname === 'portal.weoutside.co.zw'
+    ) return;
+
     AsyncStorage.getItem(ONBOARDING_KEY).then((done) => {
       if (!done) router.replace("/landing" as any);
     });
