@@ -12,14 +12,14 @@
 <meta property="og:description" content="Zimbabwe's nights, composed by AI. Find the spot, build the night, pull up." />
 <meta property="og:type" content="website" />
 <!-- NOTE: on deploy, make og:image an ABSOLUTE url (e.g. https://yoursite.com/og.png) — most scrapers ignore relative paths -->
-<meta property="og:image" content="https://weoutside.co.zw/media/hero.png" />
+<meta property="og:image" content="https://weoutside.co.zw/og.png" />
 <meta property="og:image:width" content="2048" />
 <meta property="og:image:height" content="1152" />
 <meta property="og:image:alt" content="WE OUTSIDE — a golden-hour rooftop dinner over Harare" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="WE OUTSIDE — Your city, planned beautifully." />
 <meta name="twitter:description" content="Zimbabwe's nights, composed by AI. Find the spot, build the night, pull up." />
-<meta name="twitter:image" content="https://weoutside.co.zw/media/hero.png" />
+<meta name="twitter:image" content="https://weoutside.co.zw/og.png" />
 
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -625,8 +625,8 @@ body::before{
 <!-- ====================== HERO ====================== -->
 <header class="hero">
   <div class="hero__media">
-    <video id="heroVideo" autoplay muted loop playsinline preload="auto" poster="media/hero.png" aria-hidden="true">
-      <source src="media/hero.mp4?v=2" type="video/mp4" />
+    <video id="heroVideo" autoplay muted loop playsinline preload="auto" poster="media/hero.webp" aria-hidden="true">
+      <source src="media/hero-1280.mp4" type="video/mp4" />
     </video>
   </div>
   <div class="hero__sun" aria-hidden="true"></div>
@@ -664,7 +664,7 @@ body::before{
           </div>
           <div class="scr__row"><span class="lbl" style="font-size:14px">Tonight's picks</span><span class="scr__see">See all</span></div>
           <div class="vcard">
-            <div class="vcard__img" style="background-image:url('media/hero-city.png')">
+            <div class="vcard__img" style="background-image:url('media/hero-city.webp')">
               <span class="vcard__badge"><span class="bd" style="background:var(--busy)"></span> Filling up</span>
               <span class="vcard__cap"><span class="nm">Amanzi Lounge</span><span class="mt">Rooftop · Eastlea, Harare</span></span>
             </div>
@@ -928,7 +928,7 @@ body::before{
 
 <!-- ====================== FINAL CTA ====================== -->
 <section class="final">
-  <div class="final__media"><img src="media/hero-city.png" alt="" aria-hidden="true" /></div>
+  <div class="final__media"><img src="media/hero-city.webp" alt="" aria-hidden="true" loading="lazy" decoding="async" /></div>
   <canvas class="final__particles" id="embers" aria-hidden="true"></canvas>
   <div class="wrap">
     <div class="reveal"><span class="eyebrow" style="justify-content:center;color:#ffd9a8"><span class="idx" style="color:rgba(255,255,255,.6)">[ 06 ]</span> Last call</span></div>
@@ -1055,7 +1055,7 @@ body::before{
   function buildRow(el, list){
     if(!el) return;
     var html=list.map(function(f){
-      return '<figure class="fitem"><img src="media/food/food-'+f[0]+'.png" alt="'+f[1]+'" loading="lazy"/><figcaption class="tag">'+f[1]+'</figcaption></figure>';
+      return '<figure class="fitem"><img src="media/food/food-'+f[0]+'.webp" alt="'+f[1]+'" loading="lazy" decoding="async"/><figcaption class="tag">'+f[1]+'</figcaption></figure>';
     }).join('');
     el.innerHTML=html+html; // duplicate for seamless marquee
   }
