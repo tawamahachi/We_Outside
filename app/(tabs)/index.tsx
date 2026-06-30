@@ -169,25 +169,9 @@ export default function HomeScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <Animated.ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={{ paddingBottom: 130 }}
-        onScroll={scrollHandler}
-        scrollEventThrottle={16}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => loadHomeData(true)}
-            tintColor={colors.accent}
-            colors={[colors.accent]}
-            progressBackgroundColor={colors.surface}
-          />
-        }
-      >
-      <DesktopContainer>
-        {/* Header */}
-        <View style={{ paddingHorizontal: 20, paddingTop: insets.top + 14 }}>
+      {/* Sticky header — never scrolls */}
+      <DesktopContainer style={{ backgroundColor: colors.background }}>
+        <View style={{ paddingHorizontal: 20, paddingTop: insets.top + 14, paddingBottom: 16 }}>
           <Text style={{ fontFamily: sans, fontSize: 11, fontWeight: "700", letterSpacing: 2, color: colors.accent }}>
             {timeLabel.toUpperCase()} · {locationHint.toUpperCase()}
           </Text>
@@ -250,9 +234,27 @@ export default function HomeScreen() {
             })}
           </ScrollView>
         </View>
+      </DesktopContainer>
 
+      <Animated.ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingBottom: 130 }}
+        onScroll={scrollHandler}
+        scrollEventThrottle={16}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => loadHomeData(true)}
+            tintColor={colors.accent}
+            colors={[colors.accent]}
+            progressBackgroundColor={colors.surface}
+          />
+        }
+      >
+      <DesktopContainer>
         {/* Tonight's picks */}
-        <View style={{ paddingHorizontal: 20, marginTop: 28 }}>
+        <View style={{ paddingHorizontal: 20, marginTop: 12 }}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
             <Text style={{ fontFamily: serif, fontSize: 22, fontWeight: "600", color: colors.textPrimary, letterSpacing: -0.3 }}>
               Tonight's picks
@@ -358,7 +360,7 @@ export default function HomeScreen() {
               } : {
                 borderTopLeftRadius: RADIUS.xxl,
                 borderTopRightRadius: RADIUS.xxl,
-                height: "86%",
+                maxHeight: "72%",
               }),
               padding: 24,
               paddingBottom: isDesktop ? 24 : insets.bottom + 16,
@@ -391,40 +393,42 @@ export default function HomeScreen() {
                 <ShimmerSkeleton height={150} radius={RADIUS.soft} />
               </View>
             ) : combos.length > 0 ? (
-              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 16, paddingBottom: 24 }}>
-                {combos.map((combo, idx) => (
-                  <SoftCard key={idx} fill={colors.surface} radius={RADIUS.soft} contentStyle={{ padding: 18 }}>
-                    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 14 }}>
-                      <Text style={{ fontFamily: serif, fontSize: 17, fontWeight: "600", color: colors.textPrimary, flex: 1, paddingRight: 8, letterSpacing: -0.2 }}>
-                        {combo.combo_name}
-                      </Text>
-                      <Text style={{ fontFamily: serif, fontSize: 18, fontWeight: "700", color: colors.accent }}>
-                        ${combo.combo_total.toFixed(2)}
-                      </Text>
-                    </View>
-                    <View style={{ gap: 9 }}>
-                      {combo.items.map((item, itemIdx) => (
-                        <View key={itemIdx} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                          <View style={{ flexDirection: "row", alignItems: "center", flex: 1, gap: 8, paddingRight: 8 }}>
-                            {item.is_extra ? (
-                              <Text style={{ fontFamily: sans, fontSize: 9, fontWeight: "700", color: "#b4541f", backgroundColor: "rgba(201,110,63,0.14)", paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
-                                EXTRA
+              <>
+                <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 16, paddingBottom: 8 }}>
+                  {combos.map((combo, idx) => (
+                    <SoftCard key={idx} fill={colors.surface} radius={RADIUS.soft} contentStyle={{ padding: 18 }}>
+                      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 14 }}>
+                        <Text style={{ fontFamily: serif, fontSize: 17, fontWeight: "600", color: colors.textPrimary, flex: 1, paddingRight: 8, letterSpacing: -0.2 }}>
+                          {combo.combo_name}
+                        </Text>
+                        <Text style={{ fontFamily: serif, fontSize: 18, fontWeight: "700", color: colors.accent }}>
+                          ${combo.combo_total.toFixed(2)}
+                        </Text>
+                      </View>
+                      <View style={{ gap: 9 }}>
+                        {combo.items.map((item, itemIdx) => (
+                          <View key={itemIdx} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                            <View style={{ flexDirection: "row", alignItems: "center", flex: 1, gap: 8, paddingRight: 8 }}>
+                              {item.is_extra ? (
+                                <Text style={{ fontFamily: sans, fontSize: 9, fontWeight: "700", color: "#b4541f", backgroundColor: "rgba(201,110,63,0.14)", paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
+                                  EXTRA
+                                </Text>
+                              ) : (
+                                <Text style={{ fontFamily: sans, fontSize: 13, color: colors.accent }}>›</Text>
+                              )}
+                              <Text style={{ fontFamily: sans, fontSize: 13.5, color: item.is_extra ? colors.textSecondary : colors.textPrimary, flex: 1 }}>
+                                {item.dish}
                               </Text>
-                            ) : (
-                              <Text style={{ fontFamily: sans, fontSize: 13, color: colors.accent }}>›</Text>
-                            )}
-                            <Text style={{ fontFamily: sans, fontSize: 13.5, color: item.is_extra ? colors.textSecondary : colors.textPrimary, flex: 1 }}>
-                              {item.dish}
+                            </View>
+                            <Text style={{ fontFamily: sans, fontSize: 13.5, fontWeight: "500", color: item.is_extra ? colors.textSecondary : colors.textPrimary }}>
+                              {item.is_extra ? "+" : ""}${item.price.toFixed(2)}
                             </Text>
                           </View>
-                          <Text style={{ fontFamily: sans, fontSize: 13.5, fontWeight: "500", color: item.is_extra ? colors.textSecondary : colors.textPrimary }}>
-                            {item.is_extra ? "+" : ""}${item.price.toFixed(2)}
-                          </Text>
-                        </View>
-                      ))}
-                    </View>
-                  </SoftCard>
-                ))}
+                        ))}
+                      </View>
+                    </SoftCard>
+                  ))}
+                </ScrollView>
 
                 <SoftCard
                   flat
@@ -436,12 +440,13 @@ export default function HomeScreen() {
                     if (selectedRestaurant) router.push(`/restaurant/${selectedRestaurant.slug}`);
                   }}
                   contentStyle={{ paddingVertical: 16, alignItems: "center" }}
+                  style={{ marginTop: 12 }}
                 >
                   <Text style={{ fontFamily: sans, fontSize: 14, fontWeight: "700", color: colors.background, letterSpacing: 0.3 }}>
                     View full menu →
                   </Text>
                 </SoftCard>
-              </ScrollView>
+              </>
             ) : (
               <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
                 <Text style={{ fontFamily: serif, fontSize: 16, fontStyle: "italic", color: colors.textSecondary, textAlign: "center" }}>
