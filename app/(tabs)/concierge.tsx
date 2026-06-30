@@ -9,6 +9,7 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { ArrowUp, Lock, RotateCcw, Sparkles } from "lucide-react-native";
 import Animated, {
@@ -32,8 +33,8 @@ import { generateAIPlans, type AIPlan } from "@/lib/ai-planner";
 import { trackEvent } from "@/lib/analytics";
 import { successHaptic, tapHaptic } from "@/lib/haptics";
 import { ShimmerSkeleton } from "@/components/ShimmerSkeleton";
-import { SoftCard } from "@/components/ui";
-import { serif, sans, RADIUS, SOFT_SHADOW, SOFT_SHADOW_SM } from "@/lib/design";
+import { SoftCard, DesktopContainer } from "@/components/ui";
+import { serif, sans, RADIUS, SOFT_SHADOW, SOFT_SHADOW_SM, DESKTOP_BREAKPOINT } from "@/lib/design";
 import { useSubscription } from "@/context/SubscriptionContext";
 import { PaywallModal } from "@/components/PaywallModal";
 import { buildConciergePaywallMessage } from "@/lib/concierge-paywall";
@@ -97,6 +98,8 @@ function buildUnderstandingChips(u?: ConciergeUnderstanding): string[] {
 
 export default function ConciergeScreen() {
   const { colors } = useTheme();
+  const { width: screenWidth } = useWindowDimensions();
+  const isDesktop = Platform.OS === 'web' && screenWidth >= DESKTOP_BREAKPOINT;
   const scrollRef = useRef<ScrollView>(null);
   const [input, setInput] = useState("");
   const [pending, setPending] = useState<Pending>(null);
@@ -400,6 +403,7 @@ export default function ConciergeScreen() {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
       style={{ flex: 1, backgroundColor: colors.background }}
     >
+      <DesktopContainer maxWidth={720} style={{ flex: 1 }}>
       {/* Header */}
       <View style={{ paddingTop: 56, paddingHorizontal: 20, paddingBottom: 16 }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
@@ -890,6 +894,7 @@ export default function ConciergeScreen() {
         feature="concierge_chat"
         onDismiss={() => setShowPaywall(false)}
       />
+      </DesktopContainer>
     </KeyboardAvoidingView>
   );
 }

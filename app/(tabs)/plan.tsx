@@ -7,6 +7,7 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ArrowLeft, MessageCircleMore, RefreshCw, Share2, Sparkles } from "lucide-react-native";
@@ -42,9 +43,9 @@ import {
 import { openPlanCalendarDraft } from "@/lib/calendar";
 import { successHaptic, tapHaptic } from "@/lib/haptics";
 import { getCalendarSyncEnabled } from "@/lib/user-settings";
-import { RouteTimeline, SoftCard, PressableScale } from "@/components/ui";
+import { RouteTimeline, SoftCard, PressableScale, DesktopContainer } from "@/components/ui";
 import { WebSafeSlider } from "@/components/WebSafeSlider";
-import { serif, sans, RADIUS, SOFT_SHADOW, SOFT_SHADOW_SM } from "@/lib/design";
+import { serif, sans, RADIUS, SOFT_SHADOW, SOFT_SHADOW_SM, DESKTOP_BREAKPOINT } from "@/lib/design";
 import { buildSurprisePlanParams, inferCurrentArea, loadStoredPrefs } from "@/lib/concierge";
 import { HOME_VIBE_LABELS } from "@/lib/vibes";
 import { Image } from "expo-image";
@@ -187,6 +188,8 @@ function buildSplitCopyText(
 
 export default function PlanScreen() {
   const { colors } = useTheme();
+  const { width: screenWidth } = useWindowDimensions();
+  const isDesktop = Platform.OS === 'web' && screenWidth >= DESKTOP_BREAKPOINT;
   const { user } = useAuth();
   const router = useRouter();
   const params = useLocalSearchParams();
@@ -641,6 +644,7 @@ export default function PlanScreen() {
           contentContainerStyle={{ paddingBottom: 32 }}
           showsVerticalScrollIndicator={false}
         >
+          <DesktopContainer>
           {/* Header */}
           <View style={{ paddingHorizontal: 20, paddingTop: insets.top + 16 }}>
             <Text style={{ fontFamily: sans, fontSize: 11, fontWeight: "700", letterSpacing: 2, color: colors.accent }}>
@@ -940,6 +944,7 @@ export default function PlanScreen() {
               </View>
             </Animated.View>
           )}
+          </DesktopContainer>
         </ScrollView>
 
         {/* Compose footer — layout flow so it never blocks scroll */}
@@ -979,6 +984,7 @@ export default function PlanScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
+          <DesktopContainer>
           <View style={{ paddingTop: 64, paddingHorizontal: 20 }}>
             <Text style={{ fontFamily: sans, fontSize: 11, fontWeight: "700", color: colors.accent, letterSpacing: 2, marginBottom: 6, textTransform: "uppercase" }}>
               Before we build your night
@@ -1062,6 +1068,7 @@ export default function PlanScreen() {
               />
             </View>
           </View>
+          </DesktopContainer>
         </ScrollView>
 
         {/* Sticky footer — sits above the floating tab bar */}
@@ -1285,6 +1292,7 @@ export default function PlanScreen() {
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ConfettiBurst runKey={confettiKey} />
       <ScrollView contentContainerStyle={{ paddingBottom: 190 }} showsVerticalScrollIndicator={false}>
+        <DesktopContainer>
         <View style={{ paddingHorizontal: 20, paddingTop: 60, marginBottom: 18 }}>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
             <View style={{ flex: 1 }}>
@@ -1434,6 +1442,7 @@ export default function PlanScreen() {
             </View>
           ) : null}
         </View>
+        </DesktopContainer>
       </ScrollView>
 
       <View

@@ -96,3 +96,8 @@ export const SOFT_SHADOW_SM = {
   shadowRadius: 10,
   elevation: 3,
 } as const;
+
+/** Minimum viewport width (px) at which the desktop layout activates. */
+export const DESKTOP_BREAKPOINT = 768;
+/** Maximum width of the centred content column on desktop/web. */
+export const DESKTOP_MAX_WIDTH = 860;

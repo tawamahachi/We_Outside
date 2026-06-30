@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { View, Text, ScrollView, RefreshControl, Modal, StyleSheet } from "react-native";
+import { View, Text, ScrollView, RefreshControl, Modal, StyleSheet, Platform, useWindowDimensions } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
@@ -11,15 +11,33 @@ import Animated, {
   FadeInDown,
 } from "react-native-reanimated";
 import { getAllRestaurants, type RestaurantListItem } from "@/lib/restaurants";
+import { useAuth } from "@/context/AuthContext";
 import { generateRestaurantCombos, type MealOption } from "@/lib/ai-planner";
 import { getMapPopularitySnapshot, type PopularityMapSpot } from "@/lib/occupancy";
 import { ShimmerSkeleton } from "@/components/ShimmerSkeleton";
-import { SoftCard, PressableScale } from "@/components/ui";
-import { serif, sans, RADIUS, SOFT_SHADOW, SOFT_SHADOW_SM } from "@/lib/design";
+import { SoftCard, PressableScale, DesktopContainer } from "@/components/ui";
+import { serif, sans, RADIUS, SOFT_SHADOW, SOFT_SHADOW_SM, DESKTOP_BREAKPOINT, DESKTOP_MAX_WIDTH } from "@/lib/design";
 import { trackEvent } from "@/lib/analytics";
 import { useTheme } from "@/context/ThemeContext";
 import { blurActiveElementWeb } from "@/lib/web-a11y";
 import { getTimeLabel, inferCurrentArea, loadStoredPrefs } from "@/lib/concierge";
+
+function getISOWeek(date: Date): number {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const day = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  return Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+}
+
+function seededShuffle<T>(arr: T[], seed: string): T[] {
+  let s = 0;
+  for (let i = 0; i < seed.length; i++) s = (Math.imul(31, s) + seed.charCodeAt(i)) | 0;
+  const rand = () => { s = (Math.imul(1664525, s) + 1013904223) | 0; return (s >>> 0) / 0xffffffff; };
+  const out = [...arr];
+  for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+  return out;
+}
 
 const FILTER_CHIPS = [
   { key: "for-tonight", label: "For tonight" },
@@ -42,6 +60,7 @@ const titleCase = (s: string) =>
 
 export default function HomeScreen() {
   const { colors } = useTheme();
+  const { session } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
@@ -58,6 +77,14 @@ export default function HomeScreen() {
   const [selectedRestaurant, setSelectedRestaurant] = useState<RestaurantListItem | null>(null);
   const [loadingCombos, setLoadingCombos] = useState(false);
   const [combos, setCombos] = useState<MealOption[]>([]);
+
+  const { width: screenWidth } = useWindowDimensions();
+  const isDesktop = Platform.OS === 'web' && screenWidth >= DESKTOP_BREAKPOINT;
+  const CARD_GAP = 14;
+  const CONTENT_PAD = 20;
+  const colWidth = isDesktop
+    ? (Math.min(screenWidth, DESKTOP_MAX_WIDTH) - CONTENT_PAD * 2 - CARD_GAP) / 2
+    : undefined;
 
   const scrollY = useSharedValue(0);
   const scrollHandler = useAnimatedScrollHandler((e) => { scrollY.value = e.contentOffset.y; });
@@ -84,11 +111,15 @@ export default function HomeScreen() {
       spots.forEach((s) => { map[s.restaurantName] = s; });
       setPopularityMap(map);
 
+      const now = new Date();
+      const weekSeed = `${session?.user?.id ?? "anon"}-${now.getFullYear()}-${getISOWeek(now)}`;
+      const shuffled = seededShuffle(data, weekSeed);
+
       const lowerVibes = (prefs.vibes ?? []).map((v) => v.toLowerCase());
       const vibeMatches = lowerVibes.length > 0
-        ? data.filter((r) => r.vibes.some((v) => lowerVibes.includes(v.toLowerCase())))
+        ? shuffled.filter((r) => r.vibes.some((v) => lowerVibes.includes(v.toLowerCase())))
         : [];
-      setRestaurants(vibeMatches.length >= 3 ? vibeMatches.slice(0, 8) : data.slice(0, 8));
+      setRestaurants(vibeMatches.length >= 3 ? vibeMatches.slice(0, 8) : shuffled.slice(0, 8));
 
       trackEvent(refresh ? "home_refreshed" : "home_loaded", {
         suggestion_count: data.length,
@@ -154,6 +185,7 @@ export default function HomeScreen() {
           />
         }
       >
+      <DesktopContainer>
         {/* Header */}
         <View style={{ paddingHorizontal: 20, paddingTop: insets.top + 14 }}>
           <Text style={{ fontFamily: sans, fontSize: 11, fontWeight: "700", letterSpacing: 2, color: colors.accent }}>
@@ -239,13 +271,13 @@ export default function HomeScreen() {
               <ShimmerSkeleton height={230} radius={RADIUS.xl} />
             </View>
           ) : (
-            <View style={{ gap: 14 }}>
+            <View style={isDesktop ? { flexDirection: 'row', flexWrap: 'wrap', gap: CARD_GAP } : { gap: CARD_GAP }}>
               {displayList.map((r, i) => {
                 const spot = popularityMap[r.name];
                 const status = spot?.currentLabel ?? null;
                 const topVibe = r.vibes?.[0] ? titleCase(r.vibes[0]) : (r.cuisines?.[0] ? titleCase(r.cuisines[0]) : "Restaurant");
                 return (
-                  <Animated.View key={r.id} entering={FadeInDown.delay(i * 80).springify()}>
+                  <Animated.View key={r.id} entering={FadeInDown.delay(i * 80).springify()} style={colWidth ? { width: colWidth } : undefined}>
                     <SoftCard
                       onPress={() => handleRestaurantPress(r)}
                       radius={RADIUS.xl}
@@ -304,6 +336,7 @@ export default function HomeScreen() {
             </View>
           )}
         </View>
+      </DesktopContainer>
       </Animated.ScrollView>
 
       {/* Combo modal */}
@@ -313,17 +346,24 @@ export default function HomeScreen() {
         visible={modalVisible}
         onRequestClose={() => { blurActiveElementWeb(); setModalVisible(false); }}
       >
-        <View style={{ flex: 1, backgroundColor: colors.scrim, justifyContent: "flex-end" }}>
+        <View style={{ flex: 1, backgroundColor: colors.scrim, justifyContent: isDesktop ? "center" : "flex-end", alignItems: isDesktop ? "center" : "stretch" }}>
           <View
             style={{
               backgroundColor: colors.background,
-              borderTopLeftRadius: RADIUS.xxl,
-              borderTopRightRadius: RADIUS.xxl,
+              ...(isDesktop ? {
+                width: '100%',
+                maxWidth: 520,
+                borderRadius: RADIUS.xxl,
+                maxHeight: '85%' as any,
+              } : {
+                borderTopLeftRadius: RADIUS.xxl,
+                borderTopRightRadius: RADIUS.xxl,
+                height: "86%",
+              }),
               padding: 24,
-              paddingBottom: insets.bottom + 16,
-              height: "86%",
+              paddingBottom: isDesktop ? 24 : insets.bottom + 16,
               ...SOFT_SHADOW,
-              shadowOffset: { width: 0, height: -8 },
+              shadowOffset: { width: 0, height: isDesktop ? 8 : -8 },
             }}
           >
             <View style={{ alignSelf: "center", width: 42, height: 5, borderRadius: 999, backgroundColor: colors.border, marginBottom: 16 }} />

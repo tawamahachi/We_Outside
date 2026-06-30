@@ -34,7 +34,7 @@ function RootNavigator() {
 
   useEffect(() => {
     AsyncStorage.getItem(ONBOARDING_KEY).then((done) => {
-      if (!done) router.replace("/onboarding" as any);
+      if (!done) router.replace("/landing" as any);
     });
   }, []);
 

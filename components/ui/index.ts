@@ -9,3 +9,4 @@ export { GlassPanel } from "./GlassPanel";
 export { Marquee } from "./Marquee";
 export { ExtrudedText } from "./ExtrudedText";
 export { RouteTimeline } from "./RouteTimeline";
+export { DesktopContainer } from "./DesktopContainer";

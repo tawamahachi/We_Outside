@@ -4,6 +4,8 @@ import {
   ScrollView,
   Pressable,
   RefreshControl,
+  Platform,
+  useWindowDimensions,
 } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import {
@@ -38,8 +40,8 @@ import {
 import { ShimmerSkeleton } from "@/components/ShimmerSkeleton";
 import { tapHaptic } from "@/lib/haptics";
 import { useSubscription } from "@/context/SubscriptionContext";
-import { SoftCard } from "@/components/ui";
-import { serif, sans, RADIUS, SOFT_SHADOW_SM } from "@/lib/design";
+import { SoftCard, DesktopContainer } from "@/components/ui";
+import { serif, sans, RADIUS, SOFT_SHADOW_SM, DESKTOP_BREAKPOINT } from "@/lib/design";
 
 interface SavedEntry {
   slug: string;
@@ -90,6 +92,8 @@ function placeholderColor(slug: string) {
 
 export default function ProfileScreen() {
   const { colors } = useTheme();
+  const { width: screenWidth } = useWindowDimensions();
+  const isDesktop = Platform.OS === 'web' && screenWidth >= DESKTOP_BREAKPOINT;
   const router = useRouter();
   const { user, authLoading, signInWithGoogle, signOut } = useAuth();
   const { subscription } = useSubscription();
@@ -267,6 +271,7 @@ export default function ProfileScreen() {
       }
       showsVerticalScrollIndicator={false}
     >
+      <DesktopContainer maxWidth={680}>
       {/* Header */}
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 60, paddingBottom: 20 }}>
         <Text style={{ fontFamily: sans, fontSize: 11, fontWeight: "700", color: colors.accent, letterSpacing: 1.5, textTransform: "uppercase" }}>
@@ -595,6 +600,7 @@ export default function ProfileScreen() {
           </SoftCard>
         )}
       </View>
+      </DesktopContainer>
     </ScrollView>
   );
 }

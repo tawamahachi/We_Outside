@@ -3,562 +3,620 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>WE OUTSIDE — Zimbabwe's nights, planned by AI</title>
-<meta name="description" content="Discover every spot in Harare, let the AI build your whole night in seconds, and pull up. We Outside — venue discovery + AI date planning, built for Zim." />
+<title>WE OUTSIDE — Your city, planned beautifully.</title>
+<meta name="description" content="Discover every spot in Harare, let the AI compose your whole night in seconds, and pull up. We Outside — venue discovery + AI night planning, built for Zimbabwe." />
+<meta name="theme-color" content="#F4F1EA" />
 
 <!-- Open Graph -->
-<meta property="og:title" content="WE OUTSIDE — The city moves fast. We move faster." />
-<meta property="og:description" content="Zimbabwe's nights, planned by AI. Find the spot, build the night, pull up." />
+<meta property="og:title" content="WE OUTSIDE — Your city, planned beautifully." />
+<meta property="og:description" content="Zimbabwe's nights, composed by AI. Find the spot, build the night, pull up." />
 <meta property="og:type" content="website" />
 <!-- NOTE: on deploy, make og:image an ABSOLUTE url (e.g. https://yoursite.com/og.png) — most scrapers ignore relative paths -->
-<meta property="og:image" content="og.png" />
-<meta property="og:image:width" content="1200" />
-<meta property="og:image:height" content="630" />
-<meta property="og:image:alt" content="WE OUTSIDE — venue discovery + AI date planning, Harare" />
+<meta property="og:image" content="media/hero.png" />
+<meta property="og:image:width" content="2048" />
+<meta property="og:image:height" content="1152" />
+<meta property="og:image:alt" content="WE OUTSIDE — a golden-hour rooftop dinner over Harare" />
 <meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:title" content="WE OUTSIDE — The city moves fast. We move faster." />
-<meta name="twitter:description" content="Zimbabwe's nights, planned by AI. Find the spot, build the night, pull up." />
-<meta name="twitter:image" content="og.png" />
+<meta name="twitter:title" content="WE OUTSIDE — Your city, planned beautifully." />
+<meta name="twitter:description" content="Zimbabwe's nights, composed by AI. Find the spot, build the night, pull up." />
+<meta name="twitter:image" content="media/hero.png" />
 
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,400;1,9..144,600;1,9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
 <style>
 /* ============================================================
-   WE OUTSIDE — Elevated Brutalist landing page
-   Single-file, zero-build. Vanilla HTML/CSS/JS.
+   WE OUTSIDE — "Golden Hour" landing page
+   Warm editorial system mirrored from the app:
+   cream canvas · near-white floating cards · deep warm ink ·
+   terracotta accent · sage secondary · serif display + humanist sans.
+   Single file, zero build. Vanilla HTML / CSS / JS.
    ============================================================ */
 
 :root{
-  --bg:#0a0a0a;             /* near-black, honored from brief */
-  --bg-warm:#100e0a;        /* hair of warmth for panels */
-  --panel:#141210;
-  --panel-2:#1b1813;
-  --fg:#ece7d8;             /* warm off-white, ties to app brand */
-  --fg-dim:#9a9385;
-  --fg-faint:#5f5a4f;
-  --acc:#ffb800;            /* THE accent — amber / city lights */
-  --acc-deep:#b88200;
-  --acc-bronze:#241d0b;     /* offset block on dark */
-  --live:#5dff9b;           /* semantic only: live / open now */
-  --line:rgba(236,231,216,.16);
-  --line-2:rgba(236,231,216,.30);
-  --line-acc:rgba(255,184,0,.55);
-  --spring:cubic-bezier(0.34,1.56,0.64,1);
-  --ease:cubic-bezier(0.22,1,0.36,1);
-  --maxw:1180px;
+  /* ── palette (mirrors context/ThemeContext lightColors) ── */
+  --cream:#F4F1EA;
+  --cream-2:#EFE7D7;
+  --cream-3:#E7DAC4;
+  --surface:#FBFAF5;
+  --ink:#2E2A24;
+  --ink-2:#6A6258;
+  --ink-3:rgba(46,42,36,.52);
+  --border:#E4DAC8;
+  --border-2:#d8c9b0;
+  --terra:#C96E3F;          /* THE accent */
+  --terra-deep:#b4541f;
+  --terra-soft:rgba(201,110,63,.12);
+  --sage:#7D9B84;
+  --gold:#D6A278;
+  --shadow:#6b4a24;
+  --live:#3f9d6a;           /* "quiet / open" semantic green, warm */
+  --busy:#e0982f;           /* "filling up" semantic amber */
+  --spring:cubic-bezier(.34,1.56,.64,1);
+  --ease:cubic-bezier(.22,1,.36,1);
+  --maxw:1200px;
+
+  /* soft, warm diffuse shadows (NOT hard offset blocks) */
+  --sh-sm:0 5px 14px rgba(107,74,36,.10);
+  --sh-md:0 14px 34px rgba(107,74,36,.14);
+  --sh-lg:0 30px 60px rgba(107,74,36,.20);
+  --sh-xl:0 50px 90px rgba(60,40,18,.30);
 }
 
 *{margin:0;padding:0;box-sizing:border-box}
 html{scroll-behavior:smooth}
 body{
-  background:var(--bg);
-  color:var(--fg);
-  font-family:'Space Mono',ui-monospace,monospace;
-  line-height:1.5;
+  background:var(--cream);
+  color:var(--ink);
+  font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  line-height:1.6;
   overflow-x:hidden;
   -webkit-font-smoothing:antialiased;
-  letter-spacing:.2px;
+  text-rendering:optimizeLegibility;
 }
 a{color:inherit;text-decoration:none}
-img,svg{display:block}
-::selection{background:var(--acc);color:#000}
+img,svg,video,canvas{display:block;max-width:100%}
+::selection{background:var(--terra);color:#fff}
 
-/* ---- focus visibility (quality floor) ---- */
-a:focus-visible,button:focus-visible{
-  outline:2px solid var(--acc);
-  outline-offset:3px;
-}
+/* serif display helper */
+.serif{font-family:'Fraunces','Fraunces 144pt',Georgia,serif}
+.it{font-style:italic}
 
-/* ---- CRT scanline overlay (fixed, non-interactive) ---- */
-body::after{
-  content:"";
-  position:fixed;inset:0;
-  pointer-events:none;
-  z-index:9999;
-  background:repeating-linear-gradient(
-    to bottom,
-    rgba(0,0,0,0) 0,
-    rgba(0,0,0,0) 2px,
-    rgba(0,0,0,.16) 3px,
-    rgba(0,0,0,0) 4px
-  );
-  mix-blend-mode:multiply;
-  opacity:.5;
-}
-/* ---- faint film grain / vignette ---- */
+a:focus-visible,button:focus-visible{outline:2px solid var(--terra);outline-offset:3px;border-radius:4px}
+
+/* ── faint film grain + vignette (subtle, warm — sets the cinematic mood) ── */
 body::before{
-  content:"";
-  position:fixed;inset:0;
-  pointer-events:none;
-  z-index:9998;
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:9998;
   background:
-    radial-gradient(120% 80% at 50% -10%, rgba(255,184,0,.06), transparent 60%),
-    radial-gradient(140% 120% at 50% 120%, rgba(0,0,0,.6), transparent 55%);
+    radial-gradient(130% 90% at 50% -10%, rgba(214,162,120,.10), transparent 55%),
+    radial-gradient(150% 120% at 50% 120%, rgba(60,40,18,.10), transparent 60%);
+}
+.grain{
+  position:fixed;inset:0;pointer-events:none;z-index:9999;opacity:.40;
+  mix-blend-mode:multiply;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
 }
 
 .wrap{max-width:var(--maxw);margin:0 auto;width:100%}
-.section{padding:clamp(72px,10vw,148px) clamp(20px,6vw,72px)}
+.section{padding:clamp(76px,11vw,150px) clamp(20px,6vw,72px);position:relative}
 .eyebrow{
-  font-size:12px;letter-spacing:4px;text-transform:uppercase;
-  color:var(--acc);display:inline-flex;align-items:center;gap:10px;
+  font-size:12px;letter-spacing:2.5px;text-transform:uppercase;font-weight:700;
+  color:var(--terra);display:inline-flex;align-items:center;gap:9px;
 }
-.eyebrow .idx{color:var(--fg-faint)}
-.dim{color:var(--fg-dim)}
-.amber{color:var(--acc)}
-.live-txt{color:var(--live)}
+.eyebrow .idx{color:var(--ink-3);font-weight:600;white-space:nowrap}
+.dim{color:var(--ink-2)}
+.terra{color:var(--terra)}
 
 /* ============================================================
-   TOP STATUS BAR + NAV
+   NAV + TOP STRIP
    ============================================================ */
 .topbar{
   position:fixed;top:0;left:0;right:0;z-index:200;
   display:flex;justify-content:space-between;align-items:center;
-  padding:8px clamp(16px,4vw,40px);
-  font-size:11px;letter-spacing:2px;text-transform:uppercase;
-  color:var(--fg-dim);
-  background:rgba(10,10,10,.7);
-  backdrop-filter:blur(8px);
-  border-bottom:1px solid var(--line);
+  padding:7px clamp(16px,4vw,40px);
+  font-size:10.5px;letter-spacing:1.6px;text-transform:uppercase;font-weight:600;
+  color:var(--ink-2);
+  background:rgba(244,241,234,.72);
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--border);
 }
-.topbar .stat{display:flex;align-items:center;gap:8px}
-.dot{width:7px;height:7px;border-radius:50%;background:var(--live);
-  box-shadow:0 0 0 0 rgba(93,255,155,.6);animation:pulse 2s infinite}
-@keyframes pulse{
-  0%{box-shadow:0 0 0 0 rgba(93,255,155,.5)}
-  70%{box-shadow:0 0 0 7px rgba(93,255,155,0)}
-  100%{box-shadow:0 0 0 0 rgba(93,255,155,0)}
-}
+.topbar .stat{display:flex;align-items:center;gap:7px}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--live);box-shadow:0 0 0 0 rgba(63,157,106,.5);animation:pulse 2.4s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(63,157,106,.5)}70%{box-shadow:0 0 0 7px rgba(63,157,106,0)}100%{box-shadow:0 0 0 0 rgba(63,157,106,0)}}
 
 .nav{
-  position:fixed;top:34px;left:0;right:0;z-index:190;
+  position:fixed;top:30px;left:0;right:0;z-index:190;
   display:flex;justify-content:space-between;align-items:center;
-  padding:14px clamp(16px,4vw,40px);
-  transition:background .3s var(--ease),border-color .3s var(--ease);
+  padding:16px clamp(16px,4vw,40px);
+  transition:background .35s var(--ease),border-color .35s var(--ease),padding .35s var(--ease),box-shadow .35s var(--ease);
   border-bottom:1px solid transparent;
 }
 .nav.scrolled{
-  background:rgba(10,10,10,.82);
-  backdrop-filter:blur(10px);
-  border-bottom:1px solid var(--line);
+  background:rgba(244,241,234,.85);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--border);
+  padding-top:12px;padding-bottom:12px;
+  box-shadow:0 8px 30px rgba(107,74,36,.07);
 }
-.brand{font-weight:700;letter-spacing:1px;display:flex;align-items:center;gap:9px;font-size:15px}
-.brand .glyph{color:var(--acc)}
-.nav__links{display:flex;gap:30px;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--fg-dim)}
+.brand{font-family:'Fraunces',serif;font-weight:600;letter-spacing:.2px;display:flex;align-items:center;gap:10px;font-size:19px;color:var(--ink)}
+.brand .glyph{
+  width:24px;height:24px;border-radius:7px;display:grid;place-items:center;
+  background:linear-gradient(150deg,var(--terra),var(--gold));color:#fff;font-size:13px;font-family:'Inter';font-weight:700;
+  box-shadow:var(--sh-sm);
+}
+.nav__links{display:flex;gap:34px;font-size:13.5px;font-weight:500;color:var(--ink-2)}
 .nav__links a{position:relative;transition:color .2s}
-.nav__links a::after{content:"";position:absolute;left:0;bottom:-5px;height:1.5px;width:0;background:var(--acc);transition:width .25s var(--ease)}
-.nav__links a:hover{color:var(--fg)}
+.nav__links a::after{content:"";position:absolute;left:0;bottom:-5px;height:2px;width:0;background:var(--terra);border-radius:2px;transition:width .28s var(--ease)}
+.nav__links a:hover{color:var(--ink)}
 .nav__links a:hover::after{width:100%}
-.nav__cta{display:flex;gap:10px;align-items:center}
+.nav__cta{display:flex;gap:12px;align-items:center}
 
 .btn{
-  font-family:inherit;font-size:13px;font-weight:700;letter-spacing:2px;
-  text-transform:uppercase;cursor:pointer;border:none;
-  display:inline-flex;align-items:center;gap:9px;
-  transition:transform .25s var(--spring),box-shadow .25s var(--ease),background .2s;
+  font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;border:none;
+  display:inline-flex;align-items:center;gap:9px;border-radius:999px;
+  transition:transform .3s var(--spring),box-shadow .3s var(--ease),background .2s,color .2s;
+  will-change:transform;
 }
 .btn--solid{
-  background:var(--acc);color:#0a0a0a;
-  padding:13px 22px;border:1.5px solid var(--acc);
-  box-shadow:5px 5px 0 0 var(--acc-deep);
+  background:var(--terra);color:#fff;padding:14px 24px;
+  box-shadow:0 10px 24px rgba(201,110,63,.34);
 }
-.btn--solid:hover{box-shadow:2px 2px 0 0 var(--acc-deep);transform:translate(3px,3px)}
-.btn--ghost{
-  background:transparent;color:var(--fg);
-  padding:13px 22px;border:1.5px solid var(--line-2);
-}
-.btn--ghost:hover{border-color:var(--acc);color:var(--acc)}
-.btn--sm{padding:9px 16px;font-size:11px}
-.btn .os{font-size:10px;opacity:.7;font-weight:400;letter-spacing:1px}
+.btn--solid:hover{transform:translateY(-2px);box-shadow:0 16px 34px rgba(201,110,63,.44)}
+.btn--ghost{background:var(--surface);color:var(--ink);padding:14px 24px;border:1px solid var(--border-2);box-shadow:var(--sh-sm)}
+.btn--ghost:hover{transform:translateY(-2px);border-color:var(--terra);color:var(--terra);box-shadow:var(--sh-md)}
+.btn--sm{padding:10px 18px;font-size:13px}
+.btn--lg{padding:17px 32px;font-size:15.5px}
+.btn .os{font-size:11px;opacity:.8;font-weight:400}
 
-/* toast (graceful pre-launch fallback for CTAs) */
+/* toast */
 .toast{
-  position:fixed;left:50%;bottom:28px;transform:translate(-50%,140%);
-  z-index:10000;background:var(--acc);color:#0a0a0a;
-  font-size:12px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;
-  padding:14px 22px;border:1.5px solid var(--acc);
-  box-shadow:5px 5px 0 0 var(--acc-deep);
-  transition:transform .4s var(--spring);max-width:88vw;text-align:center;
+  position:fixed;left:50%;bottom:26px;transform:translate(-50%,160%);
+  z-index:10000;background:var(--ink);color:var(--cream);
+  font-size:13px;font-weight:500;padding:14px 22px;border-radius:14px;
+  box-shadow:var(--sh-lg);transition:transform .45s var(--spring);max-width:90vw;text-align:center;
 }
 .toast.show{transform:translate(-50%,0)}
-
-.hero__seelink{
-  display:inline-block;margin-top:18px;font-size:12px;letter-spacing:2px;
-  text-transform:uppercase;color:var(--fg-dim);border-bottom:1px solid var(--line-2);
-  padding-bottom:3px;transition:color .2s,border-color .2s;
-}
-.hero__seelink:hover{color:var(--acc);border-color:var(--acc)}
 
 /* ============================================================
    HERO
    ============================================================ */
 .hero{
-  position:relative;min-height:100vh;
-  display:grid;grid-template-columns:1.15fr .85fr;align-items:center;gap:40px;
-  padding:140px clamp(20px,6vw,72px) 80px;
-  max-width:1320px;margin:0 auto;
-  overflow:hidden;
+  position:relative;min-height:100svh;
+  display:grid;grid-template-columns:1.06fr .94fr;align-items:center;gap:30px;
+  padding:clamp(130px,17vh,180px) clamp(20px,6vw,72px) 90px;
+  max-width:1340px;margin:0 auto;overflow:hidden;
 }
-/* ---- Higgsfield hero video (full-bleed ambient) ---- */
-.hero__video{
-  position:absolute;inset:0;width:100%;height:100%;
-  object-fit:cover;object-position:center;
-  z-index:-3;pointer-events:none;
-  opacity:.5;filter:saturate(1.1) contrast(1.05);
+.hero__media{position:absolute;inset:0;z-index:-4;overflow:hidden}
+.hero__media video,.hero__media img{
+  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 38%;
+  /* slow ken-burns drift even when it's the still poster */
+  animation:kenburns 26s ease-in-out infinite alternate;
+  will-change:transform;
 }
-/* legibility scrim: dark on the left (copy) + fade into page at edges */
+@keyframes kenburns{from{transform:scale(1.04) translate(0,0)}to{transform:scale(1.15) translate(-2%,-2%)}}
+/* warm cinematic scrim: readable copy on the left, melt into cream at the base */
 .hero__scrim{
   position:absolute;inset:0;z-index:-2;pointer-events:none;
   background:
-    linear-gradient(90deg, rgba(10,10,10,.94) 0%, rgba(10,10,10,.78) 38%, rgba(10,10,10,.32) 66%, rgba(10,10,10,.7) 100%),
-    linear-gradient(0deg, var(--bg) 1%, rgba(10,10,10,0) 28%, rgba(10,10,10,0) 68%, rgba(10,10,10,.55) 100%);
+    linear-gradient(94deg, rgba(36,24,14,.74) 0%, rgba(45,30,18,.5) 34%, rgba(60,40,20,.12) 60%, rgba(244,241,234,0) 78%),
+    linear-gradient(0deg, var(--cream) 1%, rgba(244,241,234,.5) 12%, rgba(244,241,234,0) 30%, rgba(244,241,234,0) 70%, rgba(40,26,14,.28) 100%);
 }
-/* animated ambient gradient + grid backdrop (fallback behind video) */
-.hero__bg{position:absolute;inset:0;z-index:-4;pointer-events:none}
-.hero__bg::before{
-  content:"";position:absolute;inset:-20%;
-  background:
-    radial-gradient(50% 40% at 20% 25%, rgba(255,184,0,.14), transparent 60%),
-    radial-gradient(45% 45% at 85% 70%, rgba(255,184,0,.08), transparent 60%);
-  animation:drift 18s ease-in-out infinite alternate;
+.hero__sun{
+  position:absolute;z-index:-3;width:60vw;height:60vw;max-width:760px;max-height:760px;
+  right:-6%;top:-14%;border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle, rgba(255,196,128,.5), rgba(214,162,120,.12) 45%, transparent 68%);
+  filter:blur(10px);animation:sunpulse 9s ease-in-out infinite alternate;
 }
-@keyframes drift{from{transform:translate(-2%,-1%) scale(1)}to{transform:translate(3%,2%) scale(1.08)}}
-.hero__grid{
-  position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.35;
-  background-image:
-    linear-gradient(var(--line) 1px,transparent 1px),
-    linear-gradient(90deg,var(--line) 1px,transparent 1px);
-  background-size:54px 54px;
-  mask-image:radial-gradient(120% 90% at 50% 30%,#000 30%,transparent 80%);
-}
+@keyframes sunpulse{from{opacity:.7;transform:scale(1)}to{opacity:1;transform:scale(1.08)}}
 
-.hero__copy{max-width:620px}
+.hero__copy{max-width:600px;position:relative;color:#fff}
+.hero__copy .eyebrow{color:#ffd9a8}
+.hero__copy .eyebrow .idx{color:rgba(255,255,255,.55)}
 .hero__title{
-  font-size:clamp(54px,11vw,128px);
-  font-weight:700;line-height:.9;letter-spacing:-3px;
-  text-transform:uppercase;margin:22px 0 8px;
-  position:relative;
-  color:var(--fg);
-  /* 3D extrude */
-  text-shadow:
-    1px 1px 0 var(--acc-deep),
-    2px 2px 0 var(--acc-deep),
-    3px 3px 0 #8a6300,
-    4px 4px 0 #6e4f00,
-    6px 6px 0 #3a2a00,
-    10px 12px 26px rgba(0,0,0,.7);
+  font-family:'Fraunces',serif;
+  font-size:clamp(50px,8vw,104px);font-weight:600;line-height:.96;letter-spacing:-2px;
+  margin:18px 0 18px;color:#fff;
+  text-shadow:0 2px 30px rgba(20,12,4,.45);
 }
-.hero__title .l2{color:var(--acc);
-  text-shadow:
-    1px 1px 0 #8a6300,2px 2px 0 #6e4f00,3px 3px 0 #4d3700,
-    4px 4px 0 #2e2100,6px 6px 0 #1a1300,10px 12px 26px rgba(0,0,0,.7);
-}
-/* glitch layers */
-.glitch{position:relative}
-.glitch::before,.glitch::after{
-  content:attr(data-text);position:absolute;inset:0;
-  text-transform:uppercase;overflow:hidden;
-}
-.glitch::before{color:var(--acc);text-shadow:none;left:2px;
-  clip-path:inset(0 0 0 0);animation:glitchTop 4.2s steps(2,end) infinite}
-.glitch::after{color:#7fd8ff;text-shadow:none;left:-2px;mix-blend-mode:screen;
-  animation:glitchBot 3.4s steps(2,end) infinite}
-@keyframes glitchTop{
-  0%,92%,100%{clip-path:inset(100% 0 0 0)}
-  93%{clip-path:inset(0 0 62% 0);transform:translate(-3px,0)}
-  95%{clip-path:inset(20% 0 40% 0);transform:translate(3px,0)}
-  97%{clip-path:inset(46% 0 18% 0);transform:translate(-2px,0)}
-}
-@keyframes glitchBot{
-  0%,90%,100%{clip-path:inset(0 0 100% 0)}
-  91%{clip-path:inset(58% 0 12% 0);transform:translate(3px,0)}
-  94%{clip-path:inset(30% 0 44% 0);transform:translate(-3px,0)}
-}
-
-.hero__tag{
-  font-size:clamp(16px,2.4vw,21px);font-weight:700;letter-spacing:0;
-  color:var(--fg);margin:18px 0 14px;line-height:1.3;
-}
-.hero__tag .mark{color:var(--acc)}
-.hero__lede{font-size:15px;color:var(--fg-dim);max-width:480px;margin-bottom:30px;line-height:1.7}
+.hero__title .it{font-style:italic;font-weight:600;color:#f6b681;display:inline-block}
+.hero__lede{font-size:clamp(15px,1.7vw,18px);color:rgba(255,247,235,.92);max-width:480px;margin-bottom:32px;line-height:1.65;text-shadow:0 1px 16px rgba(20,12,4,.4)}
+.hero__lede b{color:#fff;font-weight:600}
 .hero__cta{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
-.hero__trust{margin-top:26px;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--fg-faint);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.hero__trust b{color:var(--fg-dim);font-weight:400}
+.hero__cta .btn--ghost{background:rgba(251,250,245,.92);border-color:transparent}
+.hero__trust{margin-top:30px;font-size:12px;letter-spacing:.3px;color:rgba(255,247,235,.82);display:flex;gap:10px;align-items:center;flex-wrap:wrap;text-transform:uppercase;font-weight:600}
+.hero__trust .sep{opacity:.5}
 
-/* ---- floating phone device ---- */
-.hero__device{
-  perspective:1400px;display:flex;justify-content:center;align-items:center;
-  will-change:transform;
-}
-.device{
-  width:300px;max-width:78vw;aspect-ratio:9/19;
-  border-radius:42px;
-  border:2px solid var(--line-2);
-  background:linear-gradient(160deg,#1c1a16,#0c0b09);
-  box-shadow:
-    0 0 0 8px #050505,
-    24px 40px 70px rgba(0,0,0,.7),
-    0 0 70px rgba(255,184,0,.12);
-  padding:12px;position:relative;
-  transform:rotateY(-17deg) rotateX(7deg);
+.scrollcue{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);z-index:5;display:flex;flex-direction:column;align-items:center;gap:8px;color:rgba(255,247,235,.8);font-size:10.5px;letter-spacing:2.5px;text-transform:uppercase;font-weight:600}
+.scrollcue .mouse{width:22px;height:34px;border:1.5px solid rgba(255,247,235,.6);border-radius:12px;position:relative}
+.scrollcue .mouse::after{content:"";position:absolute;top:6px;left:50%;width:3px;height:6px;border-radius:2px;background:rgba(255,247,235,.85);transform:translateX(-50%);animation:wheel 1.6s var(--ease) infinite}
+@keyframes wheel{0%{opacity:0;transform:translate(-50%,0)}40%{opacity:1}100%{opacity:0;transform:translate(-50%,12px)}}
+
+/* ── floating phone (hero) ── */
+.hero__device{perspective:1600px;display:flex;justify-content:center;align-items:center;position:relative}
+.hero__device .phone{animation:floaty 7s ease-in-out infinite;transform:rotateY(-16deg) rotateX(6deg)}
+@keyframes floaty{0%,100%{translate:0 -10px}50%{translate:0 12px}}
+
+/* ============================================================
+   PHONE MOCKUP (shared — recreates the real app UI)
+   ============================================================ */
+.phone{
+  width:300px;max-width:80vw;aspect-ratio:9/19.3;
+  border-radius:46px;padding:11px;position:relative;
+  background:linear-gradient(160deg,#2c2824,#15120f);
+  box-shadow:0 0 0 2px rgba(255,255,255,.04), var(--sh-xl);
   transform-style:preserve-3d;
-  animation:floaty 6s ease-in-out infinite;
 }
-@keyframes floaty{0%,100%{translate:0 -8px}50%{translate:0 10px}}
-.device::before{ /* notch */
-  content:"";position:absolute;top:20px;left:50%;transform:translateX(-50%);
-  width:96px;height:7px;border-radius:99px;background:#050505;z-index:5}
-.screen{
-  width:100%;height:100%;border-radius:32px;overflow:hidden;
-  background:radial-gradient(120% 70% at 50% 0%,#1a1712,#0a0908);
-  border:1px solid var(--line);
-  display:flex;flex-direction:column;
-  font-size:11px;
+.phone::before{content:"";position:absolute;top:17px;left:50%;transform:translateX(-50%);width:92px;height:24px;border-radius:99px;background:#15120f;z-index:6}
+.scr{
+  width:100%;height:100%;border-radius:36px;overflow:hidden;background:var(--cream);
+  display:flex;flex-direction:column;position:relative;color:var(--ink);
 }
-.scr-top{display:flex;justify-content:space-between;align-items:center;padding:26px 16px 10px;
-  font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--fg-dim);border-bottom:1px solid var(--line)}
-.scr-top b{color:var(--fg);font-size:11px;letter-spacing:1px}
-.scr-body{padding:14px;display:flex;flex-direction:column;gap:11px;flex:1}
-.scr-chips{display:flex;gap:6px;flex-wrap:wrap}
-.scr-chip{font-size:9px;padding:4px 9px;border:1px solid var(--line-2);color:var(--fg-dim);letter-spacing:1px;text-transform:uppercase}
-.scr-chip.on{background:var(--acc);color:#000;border-color:var(--acc);font-weight:700}
-.scr-card{
-  border:1.5px solid var(--line-2);background:var(--panel);
-  box-shadow:6px 6px 0 0 var(--acc-bronze);
-  padding:11px;position:relative;
-}
-.scr-card .ix{font-size:9px;color:var(--acc);letter-spacing:2px}
-.scr-card .nm{font-weight:700;font-size:13px;letter-spacing:.5px;text-transform:uppercase;margin:3px 0 2px}
-.scr-card .meta{font-size:9px;color:var(--fg-dim);letter-spacing:1px;text-transform:uppercase}
-.scr-pulse{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:9px;color:var(--live);letter-spacing:1px;text-transform:uppercase}
-.bars{display:inline-flex;gap:2px;align-items:flex-end;height:13px}
-.bars i{width:3px;background:var(--live);display:block;animation:eq 1.1s ease-in-out infinite}
-.bars i:nth-child(1){height:30%;animation-delay:0s}
-.bars i:nth-child(2){height:55%;animation-delay:.15s}
-.bars i:nth-child(3){height:80%;animation-delay:.3s}
-.bars i:nth-child(4){height:100%;animation-delay:.45s}
-@keyframes eq{0%,100%{transform:scaleY(.5)}50%{transform:scaleY(1)}}
-.scr-star{position:absolute;top:11px;right:11px;font-size:10px;color:var(--acc)}
-.scr-build{
-  margin-top:auto;background:var(--acc);color:#000;font-weight:700;
-  text-align:center;padding:11px;font-size:11px;letter-spacing:2px;text-transform:uppercase;
-  box-shadow:4px 4px 0 0 var(--acc-deep);
-}
-.scr-tabs{display:flex;justify-content:space-around;padding:11px 0;border-top:1px solid var(--line);font-size:15px;color:var(--fg-faint)}
-.scr-tabs .act{color:var(--acc)}
+.scr__status{display:flex;justify-content:space-between;align-items:center;padding:14px 20px 4px;font-size:11px;font-weight:600;color:var(--ink)}
+.scr__status .sig{display:flex;gap:4px;align-items:center}
+.scr__body{flex:1;overflow:hidden;padding:6px 16px 0;display:flex;flex-direction:column;gap:11px}
+.scr__eyebrow{font-size:8.5px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:var(--terra);margin-top:8px}
+.scr__h{font-family:'Fraunces',serif;font-size:23px;font-weight:600;line-height:1.05;letter-spacing:-.5px;color:var(--ink)}
+.scr__h .it{font-style:italic;color:var(--terra)}
+.scr__search{display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:10px 14px;font-size:11px;color:var(--ink-2);box-shadow:var(--sh-sm)}
+.scr__chips{display:flex;gap:6px;overflow:hidden}
+.scr__chip{font-size:9.5px;font-weight:600;padding:6px 11px;border-radius:999px;background:var(--surface);border:1px solid var(--border);color:var(--ink);white-space:nowrap;box-shadow:var(--sh-sm)}
+.scr__chip.on{background:var(--ink);color:var(--cream);border-color:var(--ink)}
+.scr__chip.terra{background:var(--terra);color:#fff;border-color:var(--terra)}
+.scr__row{display:flex;justify-content:space-between;align-items:center}
+.scr__see{font-size:10px;font-weight:600;color:var(--terra)}
+
+/* venue card inside phone */
+.vcard{border-radius:18px;overflow:hidden;background:var(--surface);box-shadow:var(--sh-md);border:1px solid var(--border)}
+.vcard__img{height:104px;position:relative;background-size:cover;background-position:center}
+.vcard__img::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 40%,rgba(18,12,6,.78))}
+.vcard__badge{position:absolute;top:9px;right:9px;z-index:2;display:flex;align-items:center;gap:4px;background:rgba(251,250,245,.94);border-radius:999px;padding:4px 9px;font-size:8.5px;font-weight:600;box-shadow:var(--sh-sm)}
+.vcard__badge .bd{width:5px;height:5px;border-radius:50%}
+.vcard__cap{position:absolute;left:12px;right:12px;bottom:9px;z-index:2}
+.vcard__cap .nm{font-family:'Fraunces',serif;font-size:15px;font-weight:600;color:#fff;letter-spacing:-.3px;line-height:1.1}
+.vcard__cap .mt{font-size:9px;color:rgba(255,255,255,.85);margin-top:2px}
+.vcard__foot{display:flex;justify-content:space-between;align-items:center;padding:9px 13px}
+.vcard__foot .l{font-size:9.5px;color:var(--ink-2)}
+.vcard__foot .r{font-size:10px;font-weight:700;color:var(--terra)}
+
+/* tab bar inside phone */
+.scr__tabs{margin:10px 12px;padding:11px 6px;background:var(--surface);border:1px solid var(--border);border-radius:26px;display:flex;justify-content:space-around;box-shadow:var(--sh-md)}
+.scr__tab{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:7.5px;font-weight:600;color:#9E8F82}
+.scr__tab svg{width:16px;height:16px}
+.scr__tab.on{color:var(--terra)}
+
+/* plan screen bits */
+.toggle{display:flex;background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:4px;box-shadow:var(--sh-sm)}
+.toggle div{flex:1;text-align:center;font-size:10px;font-weight:600;padding:8px;border-radius:999px;color:var(--ink-2)}
+.toggle div.on{background:var(--ink);color:var(--cream)}
+.lbl{font-family:'Fraunces',serif;font-size:15px;font-weight:600;color:var(--ink)}
+.budget{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:14px;box-shadow:var(--sh-sm)}
+.budget .amt{font-family:'Fraunces',serif;font-size:26px;font-weight:700;color:var(--ink)}
+.budget .track{height:5px;border-radius:9px;background:var(--border);margin-top:9px;position:relative}
+.budget .track::before{content:"";position:absolute;left:0;top:0;bottom:0;width:34%;background:var(--terra);border-radius:9px}
+.budget .track::after{content:"";position:absolute;left:32%;top:50%;width:15px;height:15px;border-radius:50%;background:var(--terra);transform:translateY(-50%);box-shadow:0 2px 6px rgba(201,110,63,.5)}
+.party{display:flex;gap:7px}
+.party div{flex:1;text-align:center;font-size:12px;font-weight:600;padding:11px 0;border-radius:13px;background:var(--surface);border:1px solid var(--border);color:var(--ink);box-shadow:var(--sh-sm)}
+.party div.on{background:var(--terra);color:#fff;border-color:var(--terra)}
+.scr__sticky{margin:0 12px 12px;background:var(--terra);color:#fff;border-radius:18px;text-align:center;padding:13px;box-shadow:0 10px 22px rgba(201,110,63,.4)}
+.scr__sticky .t{font-size:13px;font-weight:700}
+.scr__sticky .s{font-size:9px;opacity:.9;margin-top:1px}
+
+/* concierge bits */
+.bubble{background:var(--surface);border:1px solid var(--border);border-radius:18px;border-top-left-radius:6px;padding:11px 13px;font-size:10.5px;line-height:1.5;color:var(--ink);box-shadow:var(--sh-sm);max-width:88%}
+.bubble.me{align-self:flex-end;background:var(--terra);color:#fff;border:none;border-top-left-radius:18px;border-top-right-radius:6px}
+.cc-chips{display:flex;flex-wrap:wrap;gap:6px}
+.cc-chip{font-size:9.5px;font-weight:600;padding:7px 11px;border-radius:999px;border:1px solid var(--terra);color:var(--terra);background:transparent}
+.cc-input{margin:auto 0 0;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:9px 9px 9px 15px;box-shadow:var(--sh-md)}
+.cc-input span{font-size:10.5px;color:var(--ink-3)}
+.cc-input .send{width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--cream);display:grid;place-items:center;font-size:13px}
 
 /* ============================================================
-   GENERIC SECTION HEADER
+   STAT STRIP
    ============================================================ */
-.shead{margin-bottom:clamp(36px,5vw,60px);max-width:720px}
-.shead h2{
-  font-size:clamp(30px,5vw,52px);font-weight:700;line-height:1;letter-spacing:-1.5px;
-  text-transform:uppercase;margin-top:16px;
-}
-.shead p{color:var(--fg-dim);margin-top:16px;font-size:15px;max-width:560px;line-height:1.7}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:clamp(16px,3vw,40px);border-top:1px solid var(--border);border-bottom:1px solid var(--border);padding:clamp(34px,5vw,52px) clamp(20px,6vw,72px);max-width:var(--maxw);margin:0 auto}
+.stat-b{text-align:center}
+.stat-b .n{font-family:'Fraunces',serif;font-size:clamp(34px,5vw,54px);font-weight:600;color:var(--ink);letter-spacing:-1px;line-height:1}
+.stat-b .n .terra{color:var(--terra)}
+.stat-b .l{font-size:11.5px;letter-spacing:1.5px;text-transform:uppercase;color:var(--ink-2);margin-top:10px;font-weight:600}
+@media(max-width:680px){.stats{grid-template-columns:1fr 1fr;gap:30px}}
 
 /* ============================================================
-   WHAT IT DOES — feature tiles
+   SECTION HEADER
    ============================================================ */
-.features{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(18px,2.5vw,30px)}
+.shead{margin-bottom:clamp(40px,5vw,64px);max-width:660px}
+.shead h2{font-family:'Fraunces',serif;font-size:clamp(32px,5.2vw,58px);font-weight:600;line-height:1.02;letter-spacing:-1.4px;margin-top:16px;color:var(--ink)}
+.shead h2 .it{font-style:italic;color:var(--terra)}
+.shead p{color:var(--ink-2);margin-top:18px;font-size:16px;max-width:560px;line-height:1.7}
+.shead.center{margin-left:auto;margin-right:auto;text-align:center}
+.shead.center .eyebrow{justify-content:center}
+
+/* ============================================================
+   FEATURES
+   ============================================================ */
+.features{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(18px,2.4vw,26px)}
 .tile{
-  position:relative;background:var(--panel);
-  border:1.5px solid var(--line-2);
-  box-shadow:9px 9px 0 0 var(--acc-bronze);
-  padding:30px 26px 34px;
-  transition:transform .3s var(--spring),box-shadow .3s var(--ease),border-color .3s;
-  transform-style:preserve-3d;will-change:transform;
+  position:relative;background:var(--surface);border:1px solid var(--border);border-radius:24px;
+  padding:30px 28px 32px;box-shadow:var(--sh-md);overflow:hidden;
+  transition:box-shadow .4s var(--ease),border-color .3s;transform-style:preserve-3d;will-change:transform;
 }
-.tile:hover{border-color:var(--line-acc);box-shadow:14px 14px 0 0 rgba(255,184,0,.18)}
-.tile__idx{font-size:13px;letter-spacing:3px;color:var(--acc);font-weight:700}
-.tile__icon{margin:20px 0 18px;width:48px;height:48px;color:var(--acc)}
-.tile__icon svg{width:100%;height:100%}
-.tile h3{font-size:22px;font-weight:700;text-transform:uppercase;letter-spacing:-.5px;line-height:1.05}
-.tile .role{font-size:11px;letter-spacing:3px;text-transform:uppercase;color:var(--fg-faint);margin-top:6px}
-.tile p{color:var(--fg-dim);font-size:14px;margin-top:14px;line-height:1.65}
-.tile__corner{position:absolute;top:14px;right:16px;font-size:11px;color:var(--fg-faint);letter-spacing:1px}
+.tile:hover{box-shadow:var(--sh-lg);border-color:var(--border-2)}
+.tile__glow{position:absolute;width:200px;height:200px;border-radius:50%;top:-90px;right:-70px;background:radial-gradient(circle,var(--terra-soft),transparent 70%);pointer-events:none}
+.tile__icon{width:50px;height:50px;border-radius:15px;display:grid;place-items:center;background:linear-gradient(150deg,var(--terra),var(--gold));color:#fff;box-shadow:0 10px 22px rgba(201,110,63,.3);margin-bottom:22px}
+.tile__icon svg{width:24px;height:24px}
+.tile .role{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--terra);font-weight:700}
+.tile h3{font-family:'Fraunces',serif;font-size:25px;font-weight:600;letter-spacing:-.5px;line-height:1.05;margin-top:7px;color:var(--ink)}
+.tile p{color:var(--ink-2);font-size:14.5px;margin-top:13px;line-height:1.65}
+.tile__corner{display:inline-flex;margin-top:18px;font-size:11px;letter-spacing:.5px;color:var(--ink);font-weight:600;background:var(--cream-2);border:1px solid var(--border);padding:5px 11px;border-radius:999px}
 
 /* ============================================================
-   MARQUEE
+   FOOD SHOWCASE (cinematic 3D renders)
    ============================================================ */
-.marquee{
-  border-top:1.5px solid var(--line-2);border-bottom:1.5px solid var(--line-2);
-  background:var(--acc);color:#0a0a0a;
-  overflow:hidden;white-space:nowrap;padding:14px 0;
-}
-.marquee__track{display:inline-flex;gap:0;animation:scroll 28s linear infinite}
-.marquee:hover .marquee__track{animation-play-state:paused}
-.marquee__track span{font-weight:700;font-size:14px;letter-spacing:3px;text-transform:uppercase;padding:0 26px;display:inline-flex;align-items:center;gap:26px}
-.marquee__track span::after{content:"✦";color:rgba(0,0,0,.45);font-size:11px}
-@keyframes scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.food{padding:clamp(60px,8vw,110px) 0;overflow:hidden;position:relative}
+.food .shead{padding:0 clamp(20px,6vw,72px)}
+.foodrow{display:flex;gap:26px;width:max-content;padding:14px 0}
+.foodrow.a{animation:slideL 46s linear infinite}
+.foodrow.b{animation:slideR 52s linear infinite;margin-top:6px}
+.food:hover .foodrow{animation-play-state:paused}
+@keyframes slideL{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@keyframes slideR{from{transform:translateX(-50%)}to{transform:translateX(0)}}
+.fitem{width:clamp(150px,18vw,220px);aspect-ratio:1;border-radius:26px;overflow:hidden;flex:none;position:relative;
+  background:radial-gradient(120% 100% at 50% 20%,var(--surface),var(--cream-2));box-shadow:var(--sh-md);border:1px solid var(--border)}
+.fitem img{width:100%;height:100%;object-fit:cover;transition:transform .6s var(--ease);filter:saturate(1.04)}
+.fitem:hover img{transform:scale(1.08)}
+.fitem .tag{position:absolute;left:12px;bottom:11px;background:rgba(251,250,245,.92);backdrop-filter:blur(4px);font-size:11px;font-weight:600;color:var(--ink);padding:5px 11px;border-radius:999px;box-shadow:var(--sh-sm)}
+.food__fade{position:absolute;top:0;bottom:0;width:14vw;max-width:160px;z-index:3;pointer-events:none}
+.food__fade.l{left:0;background:linear-gradient(90deg,var(--cream),transparent)}
+.food__fade.r{right:0;background:linear-gradient(270deg,var(--cream),transparent)}
 
 /* ============================================================
-   AI TERMINAL DEMO (signature)
+   EXPERIENCE (big phones)
    ============================================================ */
-.demo{position:relative}
-.demo__inner{display:grid;grid-template-columns:.9fr 1.1fr;gap:clamp(28px,4vw,56px);align-items:center}
-.demo__copy h2{font-size:clamp(30px,5vw,52px);font-weight:700;line-height:1;letter-spacing:-1.5px;text-transform:uppercase;margin:16px 0}
-.demo__copy p{color:var(--fg-dim);font-size:15px;line-height:1.7;max-width:420px;margin-bottom:22px}
-.demo__list{list-style:none;display:flex;flex-direction:column;gap:12px;margin-bottom:8px}
-.demo__list li{font-size:13px;color:var(--fg);display:flex;gap:12px;align-items:flex-start}
-.demo__list li b{color:var(--acc)}
-.demo__list .k{color:var(--acc);font-weight:700;flex-shrink:0}
+.exp{display:flex;flex-direction:column;gap:clamp(80px,11vw,150px)}
+.exp__row{display:grid;grid-template-columns:1fr 1fr;gap:clamp(30px,6vw,90px);align-items:center}
+.exp__row.flip .exp__text{order:2}
+.exp__text .eyebrow{margin-bottom:14px}
+.exp__text h3{font-family:'Fraunces',serif;font-size:clamp(28px,3.6vw,44px);font-weight:600;letter-spacing:-1px;line-height:1.05;color:var(--ink)}
+.exp__text h3 .it{font-style:italic;color:var(--terra)}
+.exp__text p{color:var(--ink-2);font-size:16px;line-height:1.7;margin-top:18px;max-width:440px}
+.exp__list{list-style:none;margin-top:22px;display:flex;flex-direction:column;gap:12px}
+.exp__list li{display:flex;gap:12px;align-items:flex-start;font-size:14.5px;color:var(--ink)}
+.exp__list .ck{flex:none;width:22px;height:22px;border-radius:50%;background:var(--terra-soft);color:var(--terra);display:grid;place-items:center;font-size:12px;font-weight:700;margin-top:1px}
+.exp__phone{display:flex;justify-content:center;perspective:1600px}
+.exp__phone .phone{will-change:transform}
 
-.term{
-  background:#0c0b09;border:1.5px solid var(--line-2);
-  box-shadow:12px 12px 0 0 var(--acc-bronze),0 30px 60px rgba(0,0,0,.5);
-  border-radius:6px;overflow:hidden;
+/* ============================================================
+   ITINERARY DEMO
+   ============================================================ */
+.compose__inner{display:grid;grid-template-columns:.92fr 1.08fr;gap:clamp(30px,5vw,70px);align-items:center}
+.compose__copy h2{font-family:'Fraunces',serif;font-size:clamp(30px,4.6vw,52px);font-weight:600;letter-spacing:-1.3px;line-height:1.04;margin:16px 0;color:var(--ink)}
+.compose__copy h2 .it{font-style:italic;color:var(--terra)}
+.compose__copy p{color:var(--ink-2);font-size:16px;line-height:1.7;max-width:430px}
+.ticket{
+  background:var(--surface);border:1px solid var(--border);border-radius:26px;box-shadow:var(--sh-lg);
+  overflow:hidden;position:relative;
 }
-.term__bar{display:flex;align-items:center;gap:8px;padding:11px 14px;background:#141210;border-bottom:1px solid var(--line)}
-.term__bar i{width:11px;height:11px;border-radius:50%;background:#3a352c;display:block}
-.term__bar i:nth-child(1){background:#ff5f56}.term__bar i:nth-child(2){background:#ffbd2e}.term__bar i:nth-child(3){background:#27c93f}
-.term__bar span{margin-left:8px;font-size:11px;color:var(--fg-faint);letter-spacing:1px}
-.term__body{padding:18px 20px;min-height:380px;font-size:13px;line-height:1.85;white-space:pre-wrap;word-break:break-word}
-.term__body .ln{display:block}
-.t-dim{color:var(--fg-faint)}
-.t-cmd{color:var(--fg)}
-.t-flag{color:#7fd8ff}
-.t-str{color:var(--acc)}
-.t-amber{color:var(--acc);font-weight:700}
-.t-live{color:var(--live)}
-.t-h{color:var(--fg);font-weight:700;letter-spacing:1px}
-.t-cur{display:inline-block;width:9px;height:16px;background:var(--acc);vertical-align:-3px;margin-left:2px;animation:blink 1s steps(1) infinite}
-@keyframes blink{50%{opacity:0}}
-.term__replay{display:inline-flex;align-items:center;gap:8px;margin-top:4px;background:none;border:1px solid var(--line-2);color:var(--fg-dim);font-family:inherit;font-size:11px;letter-spacing:2px;text-transform:uppercase;padding:9px 14px;cursor:pointer;transition:.2s}
-.term__replay:hover{border-color:var(--acc);color:var(--acc)}
+.ticket__top{padding:20px 24px;border-bottom:1px dashed var(--border-2);display:flex;justify-content:space-between;align-items:center;background:linear-gradient(180deg,var(--cream-2),transparent)}
+.ticket__top .q{font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:var(--terra);font-weight:700}
+.ticket__top .h{font-family:'Fraunces',serif;font-size:22px;font-weight:600;color:var(--ink);margin-top:3px;letter-spacing:-.4px}
+.ticket__live{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:600;color:var(--live)}
+.ticket__body{padding:8px 24px 18px}
+.step{display:flex;gap:16px;padding:16px 0;border-bottom:1px solid var(--border);opacity:0;transform:translateY(12px);transition:opacity .5s var(--ease),transform .5s var(--spring)}
+.step.in{opacity:1;transform:none}
+.step:last-child{border-bottom:none}
+.step__time{flex:none;width:62px}
+.step__time .t{font-family:'Fraunces',serif;font-size:17px;font-weight:700;color:var(--ink)}
+.step__time .k{font-size:9px;letter-spacing:1px;text-transform:uppercase;color:var(--ink-3);font-weight:600;margin-top:2px}
+.step__dotline{flex:none;display:flex;flex-direction:column;align-items:center;padding-top:5px}
+.step__dotline .d{width:11px;height:11px;border-radius:50%;background:var(--terra);box-shadow:0 0 0 4px var(--terra-soft)}
+.step__dotline .ln{flex:1;width:2px;background:var(--border-2);margin-top:4px;min-height:18px}
+.step:last-child .ln{display:none}
+.step__main .nm{font-size:15px;font-weight:600;color:var(--ink)}
+.step__main .ds{font-size:12.5px;color:var(--ink-2);margin-top:3px;line-height:1.5}
+.step__main .pulse{display:inline-flex;align-items:center;gap:6px;margin-top:7px;font-size:11px;font-weight:600;color:var(--busy)}
+.bars{display:inline-flex;gap:2px;align-items:flex-end;height:12px}
+.bars i{width:3px;background:var(--busy);display:block;border-radius:1px;animation:eq 1.1s ease-in-out infinite}
+.bars i:nth-child(1){height:35%;animation-delay:0s}.bars i:nth-child(2){height:62%;animation-delay:.15s}.bars i:nth-child(3){height:90%;animation-delay:.3s}.bars i:nth-child(4){height:55%;animation-delay:.45s}
+@keyframes eq{0%,100%{transform:scaleY(.55)}50%{transform:scaleY(1)}}
+.ticket__foot{display:flex;justify-content:space-between;align-items:center;padding:16px 24px;background:var(--cream-2);border-top:1px dashed var(--border-2)}
+.ticket__foot .tot{font-size:12.5px;color:var(--ink-2)}
+.ticket__foot .tot b{font-family:'Fraunces',serif;font-size:18px;color:var(--ink);font-weight:700}
+.ticket__foot .save{font-size:12px;font-weight:700;color:var(--terra);display:inline-flex;gap:6px;align-items:center}
+.ticket__notch{position:absolute;width:26px;height:26px;border-radius:50%;background:var(--cream);top:50%;}
+.replaybtn{margin-top:20px;display:inline-flex;align-items:center;gap:8px;background:transparent;border:1px solid var(--border-2);color:var(--ink-2);font-family:inherit;font-size:12.5px;font-weight:600;padding:10px 16px;border-radius:999px;cursor:pointer;transition:.2s}
+.replaybtn:hover{border-color:var(--terra);color:var(--terra)}
 
 /* ============================================================
    PRICING
    ============================================================ */
-.pricing__grid{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(18px,2.5vw,26px);align-items:stretch}
-.plan{
-  position:relative;background:var(--panel);
-  border:1.5px solid var(--line-2);
-  box-shadow:8px 8px 0 0 var(--acc-bronze);
-  padding:30px 26px;display:flex;flex-direction:column;
-  transition:transform .3s var(--spring),box-shadow .3s var(--ease),border-color .3s;
-}
-.plan:hover{transform:translateY(-8px);border-color:var(--line-acc);box-shadow:12px 18px 0 0 rgba(255,184,0,.15),0 0 50px rgba(255,184,0,.1)}
-.plan--feat{
-  border-color:var(--acc);
-  box-shadow:10px 10px 0 0 var(--acc);
-  background:linear-gradient(180deg,rgba(255,184,0,.06),var(--panel) 40%);
-}
-.plan--feat:hover{box-shadow:6px 6px 0 0 var(--acc),0 0 60px rgba(255,184,0,.2);transform:translateY(-8px)}
-.plan__badge{position:absolute;top:-12px;right:20px;background:var(--acc);color:#000;font-size:10px;font-weight:700;letter-spacing:2px;text-transform:uppercase;padding:5px 11px}
-.plan__name{font-size:13px;letter-spacing:3px;text-transform:uppercase;color:var(--acc);font-weight:700}
-.plan__tag{font-size:12px;color:var(--fg-dim);margin-top:8px;min-height:34px;line-height:1.4}
-.plan__price{font-size:46px;font-weight:700;letter-spacing:-2px;margin:18px 0 2px;display:flex;align-items:baseline;gap:4px}
-.plan__price .per{font-size:13px;color:var(--fg-dim);font-weight:400;letter-spacing:0}
-.plan__sub{font-size:11px;color:var(--fg-faint);letter-spacing:1px;text-transform:uppercase;min-height:16px}
-.plan__feats{list-style:none;margin:22px 0 26px;display:flex;flex-direction:column;gap:11px;flex:1}
-.plan__feats li{font-size:13px;color:var(--fg);display:flex;gap:10px;align-items:flex-start;line-height:1.4}
-.plan__feats li::before{content:"▸";color:var(--acc);flex-shrink:0}
-.plan__feats li.off{color:var(--fg-faint)}
-.plan__feats li.off::before{content:"·";color:var(--fg-faint)}
+.pricing__grid{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(18px,2.4vw,24px);align-items:stretch}
+.plan{position:relative;background:var(--surface);border:1px solid var(--border);border-radius:26px;padding:32px 28px;display:flex;flex-direction:column;box-shadow:var(--sh-md);transition:transform .35s var(--spring),box-shadow .35s var(--ease)}
+.plan:hover{transform:translateY(-8px);box-shadow:var(--sh-lg)}
+.plan--feat{background:linear-gradient(180deg,#fff,var(--surface));border:1.5px solid var(--terra);box-shadow:0 24px 60px rgba(201,110,63,.22)}
+.plan--feat:hover{box-shadow:0 30px 70px rgba(201,110,63,.3)}
+.plan__badge{position:absolute;top:-13px;left:50%;transform:translateX(-50%);background:var(--terra);color:#fff;font-size:10.5px;font-weight:700;letter-spacing:1px;text-transform:uppercase;padding:6px 14px;border-radius:999px;box-shadow:0 8px 18px rgba(201,110,63,.4)}
+.plan__name{font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--terra);font-weight:700}
+.plan__tag{font-size:13px;color:var(--ink-2);margin-top:9px;min-height:38px;line-height:1.45}
+.plan__price{font-family:'Fraunces',serif;font-size:50px;font-weight:700;letter-spacing:-2px;margin:14px 0 2px;display:flex;align-items:baseline;gap:5px;color:var(--ink)}
+.plan__price .per{font-family:'Inter';font-size:14px;color:var(--ink-2);font-weight:500;letter-spacing:0}
+.plan__sub{font-size:11.5px;color:var(--ink-3);letter-spacing:.5px;text-transform:uppercase;font-weight:600;min-height:16px}
+.plan__feats{list-style:none;margin:24px 0 28px;display:flex;flex-direction:column;gap:13px;flex:1}
+.plan__feats li{font-size:13.5px;color:var(--ink);display:flex;gap:11px;align-items:flex-start;line-height:1.45}
+.plan__feats li .ck{flex:none;width:19px;height:19px;border-radius:50%;background:var(--terra-soft);color:var(--terra);display:grid;place-items:center;font-size:10px;font-weight:800;margin-top:1px}
+.plan__feats li.off{color:var(--ink-3)}
+.plan__feats li.off .ck{background:var(--cream-2);color:var(--ink-3)}
 .plan .btn{width:100%;justify-content:center}
-.pay-row{margin-top:34px;text-align:center;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--fg-faint)}
-.pay-row b{color:var(--fg-dim);font-weight:400}
+.pay-row{margin-top:36px;text-align:center;font-size:12px;letter-spacing:.4px;color:var(--ink-2)}
+.pay-row b{color:var(--ink);font-weight:600}
 
 /* ============================================================
    FINAL CTA
    ============================================================ */
-.final{position:relative;text-align:center;overflow:hidden;border-top:1.5px solid var(--line-2);background:#070706}
-.final__particles{position:absolute;inset:0;z-index:0}
+.final{position:relative;text-align:center;overflow:hidden;color:#fff;padding:clamp(110px,16vw,200px) clamp(20px,6vw,72px)}
+.final__media{position:absolute;inset:0;z-index:-3}
+.final__media img{width:100%;height:100%;object-fit:cover;object-position:center 60%;animation:kenburns 30s ease-in-out infinite alternate}
+.final__media::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(30,20,10,.7),rgba(40,26,14,.5)),radial-gradient(80% 80% at 50% 30%,rgba(40,26,14,.2),rgba(20,12,4,.7))}
+.final__particles{position:absolute;inset:0;z-index:-2}
 .final .wrap{position:relative;z-index:1}
-.final__big{
-  font-size:clamp(58px,15vw,180px);font-weight:700;line-height:.82;letter-spacing:-4px;
-  text-transform:uppercase;color:var(--fg);
-  animation:floaty 7s ease-in-out infinite;
-  text-shadow:
-    1px 1px 0 var(--acc-deep),2px 2px 0 var(--acc-deep),
-    4px 4px 0 #8a6300,6px 6px 0 #6e4f00,8px 8px 0 #4d3700,
-    11px 11px 0 #2e2100,14px 14px 0 #1a1300,
-    18px 24px 40px rgba(0,0,0,.8);
-}
-.final__big .o{color:var(--acc)}
-.final p{color:var(--fg-dim);font-size:16px;margin:26px auto 30px;max-width:440px;line-height:1.6}
-.final__note{margin-top:22px;font-size:11px;letter-spacing:3px;text-transform:uppercase;color:var(--fg-faint)}
+.final__big{font-family:'Fraunces',serif;font-size:clamp(60px,15vw,168px);font-weight:600;line-height:.92;letter-spacing:-3px;color:#fff;animation:floaty 8s ease-in-out infinite;text-shadow:0 10px 50px rgba(0,0,0,.4)}
+.final__big .it{font-style:italic;color:#f6b681}
+.final p{color:rgba(255,247,235,.92);font-size:17px;margin:26px auto 32px;max-width:460px;line-height:1.6}
+.final__note{margin-top:24px;font-size:11.5px;letter-spacing:2px;text-transform:uppercase;color:rgba(255,247,235,.7);font-weight:600}
+.final__cta{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}
 
 /* ============================================================
    FOOTER
    ============================================================ */
-.footer{border-top:1px solid var(--line);padding:56px clamp(20px,6vw,72px) 40px;background:var(--bg)}
-.footer__grid{display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr;gap:30px;max-width:var(--maxw);margin:0 auto}
-.footer__brand .brand{font-size:18px;margin-bottom:14px}
-.footer__brand p{font-size:12px;color:var(--fg-dim);max-width:240px;line-height:1.6}
-.footer__brand .made{margin-top:14px;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--fg-faint)}
-.footer h4{font-size:11px;letter-spacing:3px;text-transform:uppercase;color:var(--fg-faint);margin-bottom:16px}
+.footer{padding:64px clamp(20px,6vw,72px) 40px;background:var(--cream)}
+.footer__grid{display:grid;grid-template-columns:1.6fr 1fr 1fr 1fr;gap:34px;max-width:var(--maxw);margin:0 auto}
+.footer__brand .brand{font-size:22px;margin-bottom:14px}
+.footer__brand p{font-size:13.5px;color:var(--ink-2);max-width:260px;line-height:1.65}
+.footer__brand .made{margin-top:16px;font-size:11.5px;letter-spacing:1px;text-transform:uppercase;color:var(--ink-3);font-weight:600}
+.footer h4{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--ink-3);margin-bottom:16px;font-weight:700}
 .footer ul{list-style:none;display:flex;flex-direction:column;gap:11px}
-.footer ul a{font-size:13px;color:var(--fg-dim);transition:color .2s}
-.footer ul a:hover{color:var(--acc)}
-.footer__base{max-width:var(--maxw);margin:40px auto 0;padding-top:22px;border-top:1px solid var(--line);
-  display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;
-  font-size:11px;letter-spacing:1px;color:var(--fg-faint)}
+.footer ul a{font-size:14px;color:var(--ink-2);transition:color .2s}
+.footer ul a:hover{color:var(--terra)}
+.footer__base{max-width:var(--maxw);margin:44px auto 0;padding-top:24px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--ink-3)}
 
 /* ============================================================
    SCROLL REVEAL
    ============================================================ */
-.reveal{opacity:0;transform:translateY(34px);transition:opacity .7s var(--ease),transform .7s var(--spring)}
+.reveal{opacity:0;transform:translateY(36px);transition:opacity .8s var(--ease),transform .8s var(--spring)}
 .reveal.in{opacity:1;transform:none}
-.reveal[data-d="1"]{transition-delay:.08s}
-.reveal[data-d="2"]{transition-delay:.16s}
-.reveal[data-d="3"]{transition-delay:.24s}
+.reveal[data-d="1"]{transition-delay:.09s}.reveal[data-d="2"]{transition-delay:.18s}.reveal[data-d="3"]{transition-delay:.27s}
 
 /* ============================================================
    RESPONSIVE
    ============================================================ */
-@media(max-width:900px){
-  .hero{grid-template-columns:1fr;text-align:left;padding-top:120px;gap:50px}
-  .hero__device{order:2}
+/* ── large tablet ≤980px ── */
+@media(max-width:980px){
+  .hero{grid-template-columns:1fr;gap:40px;padding-top:clamp(110px,16vh,140px)}
+  .hero__device{order:2;margin-top:0}
+  .hero__copy{color:#fff;max-width:100%}
+  .hero__lede{max-width:100%}
   .nav__links{display:none}
-  .features,.pricing__grid{grid-template-columns:1fr}
-  .demo__inner{grid-template-columns:1fr}
-  .footer__grid{grid-template-columns:1fr 1fr}
-  .device{transform:rotateY(-10deg) rotateX(4deg)}
-}
-@media(max-width:560px){
-  .topbar .hide-sm{display:none}
-  .footer__grid{grid-template-columns:1fr}
-  .footer__base{flex-direction:column;align-items:flex-start}
-  .hero__cta{flex-direction:column;align-items:stretch}
-  .hero__cta .btn{justify-content:center}
-  .nav__cta .btn--ghost{display:none}
+  /* 2-col features — better use of tablet space than immediate 1-col */
+  .features{grid-template-columns:1fr 1fr}
+  .pricing__grid{grid-template-columns:1fr}
+  /* surface featured pricing card first in single-column layout */
+  .plan--feat{order:-1}
+  .compose__inner{grid-template-columns:1fr}
+  .compose__copy p{max-width:100%}
+  .exp__row{grid-template-columns:1fr;gap:36px}
+  .exp__row.flip .exp__text{order:0}
+  .exp__phone{justify-content:center}
+  .footer__grid{grid-template-columns:1fr 1fr;gap:24px}
+  .final__big{font-size:clamp(60px,12vw,140px)}
 }
 
-/* ============================================================
-   REDUCED MOTION
-   ============================================================ */
+/* ── features 1-col below 600px ── */
+@media(max-width:600px){.features{grid-template-columns:1fr}}
+
+/* ── mobile ≤560px ── */
+@media(max-width:560px){
+  /* topbar */
+  .topbar .hide-sm{display:none}
+  .topbar{font-size:9.5px;letter-spacing:1px;padding:5px 14px}
+
+  /* nav */
+  .nav{padding:10px 14px}
+  .nav.scrolled{padding-top:8px;padding-bottom:8px}
+  .brand{font-size:16px;gap:7px}
+  .nav__cta .btn--ghost{display:none}
+  .nav__cta .btn--solid{font-size:12.5px;padding:8px 14px}
+
+  /* hero — hide phone, darken scrim across full portrait width */
+  .hero{padding-top:100px;min-height:auto}
+  .hero__device{display:none}
+  .hero__scrim{background:
+    linear-gradient(180deg,rgba(28,18,8,.65) 0%,rgba(28,18,8,.32) 45%,transparent 72%),
+    linear-gradient(0deg,var(--cream) 1%,rgba(244,241,234,.55) 16%,transparent 32%)}
+  .hero__title{font-size:clamp(42px,12vw,68px);letter-spacing:-1.5px}
+  .hero__lede{font-size:15px;margin-bottom:24px}
+  .hero__cta{flex-direction:column;align-items:stretch;width:100%;gap:10px}
+  .hero__cta .btn{justify-content:center;width:100%}
+  .hero__trust{font-size:11px;gap:6px}
+  .scrollcue{display:none}
+
+  /* sections */
+  .section{padding:clamp(56px,10vw,80px) clamp(14px,5vw,28px)}
+  .shead h2{letter-spacing:-.8px}
+  .shead p{font-size:15px}
+
+  /* pricing */
+  .plan{padding:24px 20px}
+  .plan__price{font-size:44px}
+
+  /* food marquee */
+  .fitem{width:clamp(120px,38vw,170px)}
+  .fitem .tag{font-size:10px;padding:4px 9px}
+
+  /* experience phones */
+  .exp__phone .phone{width:clamp(220px,70vw,270px)}
+
+  /* compose */
+  .replaybtn{width:100%;justify-content:center}
+
+  /* final CTA: stack full-width buttons */
+  .final{padding:clamp(76px,13vw,140px) clamp(14px,5vw,28px)}
+  .final__big{font-size:clamp(48px,15vw,110px);letter-spacing:-2px}
+  .final p{font-size:15px;margin:18px auto 22px}
+  .final__cta{flex-direction:column;align-items:center;gap:10px}
+  .final__cta .btn{width:100%;max-width:310px;justify-content:center}
+
+  /* footer */
+  .footer__grid{grid-template-columns:1fr}
+  .footer{padding:46px clamp(14px,5vw,28px) 30px}
+  .footer__base{flex-direction:column;align-items:flex-start;gap:8px;font-size:11.5px}
+}
+
+/* ── very small mobile ≤380px ── */
+@media(max-width:380px){
+  .topbar{font-size:9px;padding:5px 12px}
+  .hero{padding-top:94px}
+  .hero__title{font-size:clamp(36px,11vw,54px)}
+  .hero__lede{font-size:14px}
+  .btn--lg{padding:14px 20px;font-size:14px}
+  .btn--sm{padding:8px 12px;font-size:12px}
+  .stats{padding:26px 12px}
+  .stat-b .n{font-size:clamp(26px,8.5vw,42px)}
+  .section{padding:50px 12px}
+  .shead h2{font-size:clamp(24px,8vw,36px)}
+  .plan{padding:20px 14px}
+  .plan__price{font-size:38px}
+  .footer{padding:36px 12px 24px}
+}
+
 @media(prefers-reduced-motion:reduce){
-  *,*::before,*::after{
-    animation-duration:.001ms!important;animation-iteration-count:1!important;
-    transition-duration:.001ms!important;scroll-behavior:auto!important
-  }
+  *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
   .reveal{opacity:1;transform:none}
+  .step{opacity:1;transform:none}
+  .hero__media video,.hero__media img,.final__media img{animation:none;transform:scale(1.05)}
 }
 </style>
 </head>
 <body>
+<div class="grain" aria-hidden="true"></div>
 
-<!-- ====================== STATUS BAR ====================== -->
+<!-- ====================== TOP STRIP ====================== -->
 <div class="topbar">
-  <div class="stat"><span class="dot"></span> WE OUTSIDE OS · v1.0</div>
-  <div class="stat hide-sm">SIGNAL: STRONG · 256 SPOTS LIVE</div>
-  <div class="stat">HARARE, ZW · <span id="clock">--:--:--</span></div>
+  <div class="stat"><span class="dot"></span> WE OUTSIDE · LIVE</div>
+  <div class="stat hide-sm">256 SPOTS · 5 AREAS · UPDATED TONIGHT</div>
+  <div class="stat">HARARE, ZW · <span id="clock">--:--</span></div>
 </div>
 
 <!-- ====================== NAV ====================== -->
 <nav class="nav" id="nav">
-  <a class="brand" href="#top"><span class="glyph">◢</span> WE OUTSIDE</a>
+  <a class="brand" href="#top"><span class="glyph">W</span> We Outside</a>
   <div class="nav__links">
     <a href="#what">What it does</a>
-    <a href="#demo">The plan</a>
+    <a href="#experience">The app</a>
+    <a href="#compose">The plan</a>
     <a href="#pricing">Pricing</a>
   </div>
   <div class="nav__cta">
-    <a class="btn btn--ghost btn--sm" href="#" data-cta="try">Try it</a>
-    <a class="btn btn--solid btn--sm" href="#" data-cta="get">Get app</a>
+    <a class="btn btn--ghost btn--sm" href="#" data-cta="try">Try in browser</a>
+    <a class="btn btn--solid btn--sm" href="#" data-cta="get">Open the app</a>
   </div>
 </nav>
 
@@ -566,146 +624,242 @@ body::before{
 
 <!-- ====================== HERO ====================== -->
 <header class="hero">
-  <video class="hero__video" id="heroVideo" autoplay muted loop playsinline preload="auto" poster="media/hero.png" aria-hidden="true">
-    <source src="media/hero.mp4" type="video/mp4" />
-  </video>
-  <div class="hero__scrim"></div>
-  <div class="hero__bg"></div>
-  <div class="hero__grid" id="heroGrid"></div>
+  <div class="hero__media">
+    <video id="heroVideo" autoplay muted loop playsinline preload="auto" poster="media/hero.png" aria-hidden="true">
+      <source src="media/hero.mp4?v=2" type="video/mp4" />
+    </video>
+  </div>
+  <div class="hero__sun" aria-hidden="true"></div>
+  <div class="hero__scrim" aria-hidden="true"></div>
 
   <div class="hero__copy">
-    <span class="eyebrow"><span class="idx">[ 00 ]</span> Venue discovery + AI date planning</span>
-    <h1 class="hero__title">
-      <span class="glitch" data-text="WE">WE</span><br/>
-      <span class="l2 glitch" data-text="OUTSIDE">OUTSIDE</span>
-    </h1>
-    <p class="hero__tag">The city moves fast. <span class="mark">We move faster.</span></p>
+    <span class="eyebrow"><span class="idx">[ 00 ]</span> Venue discovery + AI night planning</span>
+    <h1 class="hero__title">Your city,<br/><span class="it">planned beautifully.</span></h1>
     <p class="hero__lede">
-      Discover every spot in Harare, let the AI build your whole night in seconds, and roll out the door.
-      No group-chat chaos. No "so where do you wanna go?" loop. <span class="amber">Ndeipi?</span> We already know.
+      Discover every spot in Harare, let the AI compose your whole night in seconds, and pull up.
+      No group-chat chaos. No "so where do we go?" loop. <b>Where to tonight?</b> We already know.
     </p>
     <div class="hero__cta">
-      <a class="btn btn--solid" href="#" data-cta="get" id="magnet">Get the app <span class="os" id="osHint">↓</span></a>
-      <a class="btn btn--ghost" href="#" data-cta="try">Try in browser →</a>
+      <a class="btn btn--solid btn--lg" href="#" data-cta="get" id="magnet">Open the app <span class="os" id="osHint">↓</span></a>
+      <a class="btn btn--ghost btn--lg" href="#experience">See how it works ↓</a>
     </div>
-    <a class="hero__seelink" href="#demo">↓ See it work first</a>
     <div class="hero__trust">
-      <b>FREE TO START</b> · <b>NO CARD</b> · <b>BUILT IN HARARE 🇿🇼</b>
+      <span>Free to start</span><span class="sep">·</span><span>No card</span><span class="sep">·</span><span>Built in Harare 🇿🇼</span>
     </div>
   </div>
 
-  <div class="hero__device" id="device">
-    <div class="device">
-      <div class="screen">
-        <div class="scr-top"><b>WE OUTSIDE</b><span><span class="dot" style="display:inline-block;vertical-align:middle"></span> LIVE</span></div>
-        <div class="scr-body">
-          <div class="scr-chips">
-            <span class="scr-chip on">Tonight</span>
-            <span class="scr-chip">Chill</span>
-            <span class="scr-chip">$$</span>
-            <span class="scr-chip">Eastlea</span>
+  <!-- floating phone: the real Home screen -->
+  <div class="hero__device" id="heroDevice">
+    <div class="phone" id="heroPhone">
+      <div class="scr">
+        <div class="scr__status"><span>9:41</span><span class="sig"><span class="dot"></span> Live</span></div>
+        <div class="scr__body">
+          <div class="scr__eyebrow">Late night · Harare</div>
+          <div class="scr__h">Good evening.<br/><span class="it">Where to tonight?</span></div>
+          <div class="scr__search">🔍 Search restaurants, bars, vibes…</div>
+          <div class="scr__chips">
+            <span class="scr__chip on">For tonight</span>
+            <span class="scr__chip">Date night</span>
+            <span class="scr__chip">Rooftops</span>
           </div>
-          <div class="scr-card">
-            <span class="scr-star">★ 4.8</span>
-            <div class="ix">[01] ROOFTOP BAR</div>
-            <div class="nm">Amanzi Lounge</div>
-            <div class="meta">Eastlea · sundowners · open till 02:00</div>
-            <div class="scr-pulse">
-              <span class="bars"><i></i><i></i><i></i><i></i></span>
-              LIVE PULSE · FILLING UP
+          <div class="scr__row"><span class="lbl" style="font-size:14px">Tonight's picks</span><span class="scr__see">See all</span></div>
+          <div class="vcard">
+            <div class="vcard__img" style="background-image:url('media/hero-city.png')">
+              <span class="vcard__badge"><span class="bd" style="background:var(--busy)"></span> Filling up</span>
+              <span class="vcard__cap"><span class="nm">Amanzi Lounge</span><span class="mt">Rooftop · Eastlea, Harare</span></span>
             </div>
+            <div class="vcard__foot"><span class="l">Rooftop · $$</span><span class="r">★ 4.8</span></div>
           </div>
-          <div class="scr-card" style="box-shadow:6px 6px 0 0 var(--acc-bronze)">
-            <span class="scr-star">★ 4.6</span>
-            <div class="ix">[02] DINNER</div>
-            <div class="nm">Café Nush</div>
-            <div class="meta">Sharing plates · candlelit · best time: now</div>
-          </div>
-          <div class="scr-build">✦ Build my night</div>
         </div>
-        <div class="scr-tabs"><span class="act">⌂</span><span>◎</span><span>✦</span><span>◍</span><span>⊙</span></div>
+        <div class="scr__tabs">
+          <span class="scr__tab on">${HOME_ICON}<span>Home</span></span>
+          <span class="scr__tab">${MAP_ICON}<span>Map</span></span>
+          <span class="scr__tab">${PLAN_ICON}<span>Plan</span></span>
+          <span class="scr__tab">${CHAT_ICON}<span>Concierge</span></span>
+          <span class="scr__tab">${YOU_ICON}<span>You</span></span>
+        </div>
       </div>
     </div>
   </div>
+
+  <a class="scrollcue" href="#stats" aria-label="Scroll down"><span class="mouse"></span>Scroll</a>
 </header>
+
+<!-- ====================== STATS ====================== -->
+<section class="stats" id="stats">
+  <div class="stat-b reveal"><div class="n" data-count="256" data-suffix="+">0</div><div class="l">Spots mapped</div></div>
+  <div class="stat-b reveal" data-d="1"><div class="n">~3<span class="terra">s</span></div><div class="l">To a full night</div></div>
+  <div class="stat-b reveal" data-d="2"><div class="n" data-count="5">0</div><div class="l">Areas of Harare</div></div>
+  <div class="stat-b reveal" data-d="3"><div class="n">24<span class="terra">/7</span></div><div class="l">AI concierge</div></div>
+</section>
 
 <!-- ====================== WHAT IT DOES ====================== -->
 <section class="section" id="what">
   <div class="wrap">
     <div class="shead reveal">
       <span class="eyebrow"><span class="idx">[ 01 ]</span> What it does</span>
-      <h2>Three taps from<br/>couch to outside.</h2>
-      <p>We took everything you fight about before a night out and handed it to the AI. You just pick the vibe.</p>
+      <h2>Three taps from couch<br/>to <span class="it">outside.</span></h2>
+      <p>Everything you argue about before a night out — handed to the AI. You just pick the vibe.</p>
     </div>
-
     <div class="features">
       <article class="tile reveal" data-d="1">
-        <div class="tile__idx">[ 01 ]</div>
-        <div class="tile__icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 10c0 6-9 12-9 12s-9-6-9-12a9 9 0 0 1 18 0Z"/><circle cx="12" cy="10" r="3"/>
-          </svg>
-        </div>
+        <div class="tile__glow"></div>
+        <div class="tile__icon">${MAP_ICON}</div>
         <div class="role">Discover</div>
         <h3>Find your spot</h3>
-        <p>Every rooftop, hidden braai, and late-night plug in the city — mapped, rated, and showing a live pulse so you know it's moving before you leave.</p>
+        <p>Every rooftop, hidden braai, and late-night plug in the city — mapped, rated, and showing live occupancy so you know it's moving before you leave.</p>
         <span class="tile__corner">256+ venues</span>
       </article>
-
       <article class="tile reveal" data-d="2">
-        <div class="tile__idx">[ 02 ]</div>
-        <div class="tile__icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M5 3v4M3 5h4M6 17v4M4 19h4"/><path d="M13 3l2.5 6.5L22 12l-6.5 2.5L13 21l-2.5-6.5L4 12l6.5-2.5L13 3Z"/>
-          </svg>
-        </div>
+        <div class="tile__glow"></div>
+        <div class="tile__icon">${PLAN_ICON}</div>
         <div class="role">Plan</div>
-        <h3>AI builds the night</h3>
-        <p>Tell it the vibe, the budget, the area. Get a full night — sundowners to nightcap, with taxi fares figured out — in seconds. Don't like it? Regenerate.</p>
-        <span class="tile__corner">~3 sec</span>
+        <h3>Compose the night</h3>
+        <p>Tell it the meal, the budget, the crew. Get a full evening — sundowners to nightcap, with the taxi home costed in — in seconds. Don't love it? Regenerate.</p>
+        <span class="tile__corner">~3 seconds</span>
       </article>
-
       <article class="tile reveal" data-d="3">
-        <div class="tile__idx">[ 03 ]</div>
-        <div class="tile__icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/><path d="M8 9h8M8 13h5"/>
-          </svg>
-        </div>
+        <div class="tile__glow"></div>
+        <div class="tile__icon">${CHAT_ICON}</div>
         <div class="role">Concierge</div>
-        <h3>Ask anything</h3>
-        <p>Chat with the concierge like it's the friend who knows every spot. "Where's quiet but not dead on a Tuesday?" It's got an answer, and a route.</p>
-        <span class="tile__corner">24/7</span>
+        <h3>Talk your way in</h3>
+        <p>Chat with Tari like the friend who knows every spot. "Somewhere quiet but not dead on a Tuesday?" It understands first, then plans around you.</p>
+        <span class="tile__corner">Meet Tari</span>
       </article>
     </div>
   </div>
 </section>
 
-<!-- ====================== MARQUEE ====================== -->
-<div class="marquee" aria-hidden="true">
-  <div class="marquee__track" id="mq">
-    <span>256+ Venues mapped</span><span>AI plans in seconds</span><span>Built for Zim 🇿🇼</span><span>Live pulse on every spot</span><span>Pay with EcoCash</span><span>Ndeipi? We know</span><span>Taxi fares built in</span><span>Harare · Bulawayo · Vic Falls</span>
+<!-- ====================== FOOD SHOWCASE ====================== -->
+<section class="food" aria-label="A taste of what's out there">
+  <div class="shead center reveal">
+    <span class="eyebrow"><span class="idx">[ 02 ]</span> A taste of the city</span>
+    <h2>Every craving,<br/><span class="it">already mapped.</span></h2>
+    <p>From sadza and stew to sushi and slow-pour coffee — whatever you're hungry for tonight, there's a spot, a menu, and a price that fits.</p>
   </div>
-</div>
+  <div class="food__fade l"></div>
+  <div class="food__fade r"></div>
+  <div class="foodrow a" id="foodA"></div>
+  <div class="foodrow b" id="foodB"></div>
+</section>
 
-<!-- ====================== AI TERMINAL DEMO ====================== -->
-<section class="section demo" id="demo">
-  <div class="wrap demo__inner">
-    <div class="demo__copy reveal">
-      <span class="eyebrow"><span class="idx">[ 02 ]</span> Watch it think</span>
-      <h2>Your night,<br/>compiled.</h2>
-      <p>This is the actual move: one line in, a whole night out. Live busyness, best timing, and the taxi home — all costed before you stand up.</p>
-      <ul class="demo__list">
-        <li><span class="k">▸</span> <span>Reads <b>live pulse</b> so it never sends you to a dead room.</span></li>
-        <li><span class="k">▸</span> <span>Times each stop with <b>best-time-to-visit</b> data.</span></li>
-        <li><span class="k">▸</span> <span>Costs the <b>taxi home</b> so the budget actually holds.</span></li>
-        <li><span class="k">▸</span> <span>Save it, then <b>share the plan</b> with the crew.</span></li>
+<!-- ====================== EXPERIENCE (phones) ====================== -->
+<section class="section" id="experience">
+  <div class="wrap">
+    <div class="shead center reveal">
+      <span class="eyebrow"><span class="idx">[ 03 ]</span> The app</span>
+      <h2>The whole night,<br/><span class="it">in your pocket.</span></h2>
+      <p>Discover, compose, and chat your way to the perfect evening — all in one warm, beautiful place.</p>
+    </div>
+
+    <div class="exp" style="margin-top:20px">
+      <!-- Plan -->
+      <div class="exp__row reveal">
+        <div class="exp__text">
+          <span class="eyebrow"><span class="idx">[ Plan ]</span> Compose your evening</span>
+          <h3>Set the vibe.<br/>Get the <span class="it">whole night.</span></h3>
+          <p>Pick a meal or plan the full night, set a budget, choose your crew, and the AI builds a costed itinerary that actually fits Harare.</p>
+          <ul class="exp__list">
+            <li><span class="ck">✓</span> Just-a-meal or plan-the-night modes</li>
+            <li><span class="ck">✓</span> Budget slider + party size, your call</li>
+            <li><span class="ck">✓</span> Cuisines &amp; countries, your taste</li>
+          </ul>
+        </div>
+        <div class="exp__phone"><div class="phone tilt">
+          <div class="scr">
+            <div class="scr__status"><span>9:41</span><span class="sig"><span class="dot"></span> Live</span></div>
+            <div class="scr__body">
+              <div class="scr__eyebrow">Plan your night</div>
+              <div class="scr__h">Compose<br/><span class="it">your evening.</span></div>
+              <div class="toggle"><div>Just a meal</div><div class="on">Plan the night</div></div>
+              <span class="lbl">What meal?</span>
+              <div class="scr__chips"><span class="scr__chip">Lunch</span><span class="scr__chip on">Dinner</span><span class="scr__chip">Drinks</span></div>
+              <span class="lbl">Set the budget</span>
+              <div class="budget"><div class="amt">$30</div><div class="track"></div></div>
+              <span class="lbl">Party size</span>
+              <div class="party"><div>1</div><div class="on">2</div><div>3</div><div>4</div></div>
+            </div>
+            <div class="scr__sticky"><div class="t">✦ Find a spot</div><div class="s">Best match for your meal, budget &amp; crew</div></div>
+          </div>
+        </div></div>
+      </div>
+
+      <!-- Concierge -->
+      <div class="exp__row flip reveal">
+        <div class="exp__text">
+          <span class="eyebrow"><span class="idx">[ Concierge ]</span> Meet Tari</span>
+          <h3>Talk your <span class="it">way in.</span></h3>
+          <p>Tari is your We Outside concierge. Chat it through — the occasion, the crew, the budget — and it understands first, then plans the night around you.</p>
+          <ul class="exp__list">
+            <li><span class="ck">✓</span> Natural, multi-turn conversation</li>
+            <li><span class="ck">✓</span> Real venues, real menus, real prices</li>
+            <li><span class="ck">✓</span> "Surprise me — you're the expert"</li>
+          </ul>
+        </div>
+        <div class="exp__phone"><div class="phone tilt">
+          <div class="scr">
+            <div class="scr__status"><span>9:41</span><span class="sig"><span class="dot"></span> Live</span></div>
+            <div class="scr__body">
+              <div class="scr__eyebrow">✦ AI Concierge · Tari</div>
+              <div class="scr__h">Talk your <span class="it">way in</span></div>
+              <p style="font-size:10px;color:var(--ink-2);margin-top:-4px">Chat it through — I'll understand first, then plan around you.</p>
+              <div class="bubble">Hey, I'm Tari — your We Outside concierge. So… what's the occasion, and who's it for?</div>
+              <div class="bubble me">Date night, just the two of us 🙂</div>
+              <div class="bubble">Love that. Cozy and intimate, or lively and social? And roughly what's the budget per person?</div>
+              <div class="cc-chips"><span class="cc-chip">Date night</span><span class="cc-chip">Surprise me</span></div>
+              <div class="cc-input"><span>Tell Tari what you're planning…</span><span class="send">↑</span></div>
+            </div>
+          </div>
+        </div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ====================== COMPOSE / ITINERARY DEMO ====================== -->
+<section class="section" id="compose">
+  <div class="wrap compose__inner">
+    <div class="compose__copy reveal">
+      <span class="eyebrow"><span class="idx">[ 04 ]</span> Watch it compose</span>
+      <h2>One line in.<br/>A whole <span class="it">night out.</span></h2>
+      <p style="margin-bottom:22px">This is the move: tell it what you want, and get a full evening back — live busyness, best timing, and the taxi home, all costed before you stand up.</p>
+      <ul class="exp__list">
+        <li><span class="ck">✓</span> Reads <b>live occupancy</b> — never sends you to a dead room</li>
+        <li><span class="ck">✓</span> Times each stop with <b>best-time-to-visit</b> data</li>
+        <li><span class="ck">✓</span> Costs the <b>taxi home</b> so the budget holds</li>
+        <li><span class="ck">✓</span> Save it, then <b>share with the crew</b></li>
       </ul>
     </div>
 
-    <div class="term reveal" data-d="1" id="term">
-      <div class="term__bar"><i></i><i></i><i></i><span>concierge — we-outside</span></div>
-      <div class="term__body" id="termBody"></div>
+    <div class="reveal" data-d="1">
+      <div class="ticket" id="ticket">
+        <div class="ticket__top">
+          <div><div class="q">Date night · cozy · under $40 · Eastlea</div><div class="h">Your night, composed</div></div>
+          <div class="ticket__live"><span class="dot"></span> Live</div>
+        </div>
+        <div class="ticket__body" id="ticketBody">
+          <div class="step" data-step>
+            <div class="step__time"><div class="t">19:30</div><div class="k">Sundowners</div></div>
+            <div class="step__dotline"><div class="d"></div><div class="ln"></div></div>
+            <div class="step__main"><div class="nm">Amanzi Lounge</div><div class="ds">Rooftop, low-key — catch the last of the light.</div><div class="pulse"><span class="bars"><i></i><i></i><i></i><i></i></span> Filling up</div></div>
+          </div>
+          <div class="step" data-step>
+            <div class="step__time"><div class="t">20:45</div><div class="k">Dinner</div></div>
+            <div class="step__dotline"><div class="d"></div><div class="ln"></div></div>
+            <div class="step__main"><div class="nm">Café Nush</div><div class="ds">Sharing plates, candlelit — best time to pull up: now.</div></div>
+          </div>
+          <div class="step" data-step>
+            <div class="step__time"><div class="t">22:00</div><div class="k">Nightcap</div></div>
+            <div class="step__dotline"><div class="d"></div><div class="ln"></div></div>
+            <div class="step__main"><div class="nm">Tin Roof</div><div class="ds">Afro-house — no cover before 22:00.</div></div>
+          </div>
+        </div>
+        <div class="ticket__foot">
+          <div class="tot">Night + taxi home ≈ <b>$38</b></div>
+          <div class="save">✦ Save &amp; share</div>
+        </div>
+      </div>
+      <button class="replaybtn" id="replay">↻ Compose it again</button>
     </div>
   </div>
 </section>
@@ -713,80 +867,76 @@ body::before{
 <!-- ====================== PRICING ====================== -->
 <section class="section" id="pricing">
   <div class="wrap">
-    <div class="shead reveal">
-      <span class="eyebrow"><span class="idx">[ 03 ]</span> Pick your pass</span>
-      <h2>Start free.<br/>Upgrade when you're out more.</h2>
-      <p>No lock-in. Pay how you already pay — EcoCash, InnBucks, OneMoney, or card.</p>
+    <div class="shead center reveal">
+      <span class="eyebrow"><span class="idx">[ 05 ]</span> Pick your pass</span>
+      <h2>Start free. Upgrade<br/>when you're <span class="it">out more.</span></h2>
+      <p>No lock-in. Pay how you already pay — EcoCash, InnBucks, OneMoney, Paynow, or card.</p>
     </div>
-
     <div class="pricing__grid">
-      <!-- Explorer -->
+      <!-- Free Trial -->
       <article class="plan reveal" data-d="1">
-        <div class="plan__name">Explorer</div>
-        <div class="plan__tag">Always free. No card needed.</div>
+        <div class="plan__name">Free Trial</div>
+        <div class="plan__tag">Taste the magic. No card needed.</div>
         <div class="plan__price">$0</div>
         <div class="plan__sub">Forever</div>
         <ul class="plan__feats">
-          <li>Full live map of the city</li>
-          <li>2 AI night plans / month</li>
-          <li>Save up to 5 spots</li>
-          <li class="off">Unlimited AI planning</li>
-          <li class="off">Share plans with the crew</li>
+          <li><span class="ck">✓</span> Full live map of the city</li>
+          <li><span class="ck">✓</span> 3 AI credits — a plan or a chat</li>
+          <li><span class="ck">✓</span> Save up to 5 spots</li>
+          <li class="off"><span class="ck">–</span> Unlimited AI plans</li>
+          <li class="off"><span class="ck">–</span> AI concierge chat</li>
         </ul>
         <a class="btn btn--ghost" href="#" data-cta="try">Start free</a>
       </article>
 
-      <!-- Vibe Pass (featured) -->
+      <!-- Monthly (featured) -->
       <article class="plan plan--feat reveal" data-d="2">
         <div class="plan__badge">Most popular</div>
-        <div class="plan__name">Vibe Pass</div>
-        <div class="plan__tag">Unlimited AI planning &amp; full city access.</div>
+        <div class="plan__name">Monthly</div>
+        <div class="plan__tag">Unlimited plans + your personal AI concierge.</div>
         <div class="plan__price">$2.99<span class="per">/mo</span></div>
         <div class="plan__sub">$24.99/yr — save 30%</div>
         <ul class="plan__feats">
-          <li>Everything in Explorer</li>
-          <li><b style="color:var(--acc)">Unlimited</b> AI night plans</li>
-          <li>Unlimited saved spots</li>
-          <li>Live pulse + best time to visit</li>
-          <li>Taxi-fare estimates</li>
-          <li>Share plans · XP &amp; badges</li>
+          <li><span class="ck">✓</span> <b>Unlimited</b> AI night plans</li>
+          <li><span class="ck">✓</span> <b>Full</b> AI concierge — chat with Tari</li>
+          <li><span class="ck">✓</span> Live occupancy + best time to visit</li>
+          <li><span class="ck">✓</span> Taxi-fare estimates</li>
+          <li><span class="ck">✓</span> Unlimited saves · share plans · XP</li>
         </ul>
-        <a class="btn btn--solid" href="#" data-cta="try">Get the pass</a>
+        <a class="btn btn--solid" href="#" data-cta="get">Get Monthly</a>
       </article>
 
-      <!-- Spot Partner -->
+      <!-- Weekly -->
       <article class="plan reveal" data-d="3">
-        <div class="plan__name">Spot Partner</div>
-        <div class="plan__tag">Get your venue discovered by the AI.</div>
-        <div class="plan__price">$19.99<span class="per">/mo</span></div>
-        <div class="plan__sub">For venues &amp; bars</div>
+        <div class="plan__name">Weekly</div>
+        <div class="plan__tag">Out this weekend? Unlimited plans, billed weekly.</div>
+        <div class="plan__price">$0.99<span class="per">/wk</span></div>
+        <div class="plan__sub">Cancel anytime</div>
         <ul class="plan__feats">
-          <li>Get listed &amp; AI-recommended</li>
-          <li>Verified badge + featured placement</li>
-          <li>Menu &amp; photo management</li>
-          <li>Push promos to nearby users</li>
-          <li>Occupancy analytics + reports</li>
+          <li><span class="ck">✓</span> <b>Unlimited</b> instant night plans</li>
+          <li><span class="ck">✓</span> Live occupancy + best time to visit</li>
+          <li><span class="ck">✓</span> Taxi-fare estimates</li>
+          <li><span class="ck">✓</span> Unlimited saves · share plans</li>
+          <li class="off"><span class="ck">–</span> AI concierge chat</li>
         </ul>
-        <a class="btn btn--ghost" href="#" data-cta="try">List your venue</a>
+        <a class="btn btn--ghost" href="#" data-cta="get">Go Weekly</a>
       </article>
     </div>
-
     <p class="pay-row reveal">Pay with <b>EcoCash · InnBucks · OneMoney · Paynow · Visa / Mastercard</b></p>
   </div>
 </section>
 
 <!-- ====================== FINAL CTA ====================== -->
-<section class="section final">
-  <canvas class="final__particles" id="embers"></canvas>
+<section class="final">
+  <div class="final__media"><img src="media/hero-city.png" alt="" aria-hidden="true" /></div>
+  <canvas class="final__particles" id="embers" aria-hidden="true"></canvas>
   <div class="wrap">
-    <div class="reveal">
-      <span class="eyebrow" style="justify-content:center;display:flex"><span class="idx">[ 04 ]</span> Last call</span>
-    </div>
-    <h2 class="final__big reveal" data-d="1">GET<br/>OUTSIDE</h2>
+    <div class="reveal"><span class="eyebrow" style="justify-content:center;color:#ffd9a8"><span class="idx" style="color:rgba(255,255,255,.6)">[ 06 ]</span> Last call</span></div>
+    <h2 class="final__big reveal" data-d="1">Get <span class="it">outside.</span></h2>
     <p class="reveal" data-d="2">The city's already moving. Your next night out is one tap away — no planning headache required.</p>
-    <div class="reveal" data-d="2" style="display:flex;gap:14px;justify-content:center;flex-wrap:wrap">
-      <a class="btn btn--solid" href="#" data-cta="get" style="font-size:15px;padding:16px 30px">Get the app ↓</a>
-      <a class="btn btn--ghost" href="#" data-cta="try" style="font-size:15px;padding:16px 30px">Try in browser →</a>
+    <div class="reveal final__cta" data-d="2">
+      <a class="btn btn--solid btn--lg" href="#" data-cta="get">Open the app ↓</a>
+      <a class="btn btn--ghost btn--lg" href="#" data-cta="try">Try in browser →</a>
     </div>
     <p class="final__note reveal" data-d="3">Free to start · Harare-built · 🇿🇼</p>
   </div>
@@ -798,26 +948,17 @@ body::before{
 <footer class="footer">
   <div class="footer__grid">
     <div class="footer__brand">
-      <div class="brand"><span class="glyph">◢</span> WE OUTSIDE</div>
-      <p>Venue discovery and AI date planning for Zimbabwe. Find the spot, build the night, pull up.</p>
+      <div class="brand"><span class="glyph">W</span> We Outside</div>
+      <p>Venue discovery and AI night planning for Zimbabwe. Find the spot, compose the night, pull up.</p>
       <div class="made">Made in Harare 🇿🇼</div>
     </div>
-    <div>
-      <h4>App</h4>
-      <ul><li><a href="#what">Discover</a></li><li><a href="#demo">Plan</a></li><li><a href="#what">Concierge</a></li><li><a href="#">Live map</a></li></ul>
-    </div>
-    <div>
-      <h4>Company</h4>
-      <ul><li><a href="#">About</a></li><li><a href="#pricing">For venues</a></li><li><a href="#pricing">Pricing</a></li><li><a href="#">Contact</a></li></ul>
-    </div>
-    <div>
-      <h4>Legal</h4>
-      <ul><li><a href="#">Privacy</a></li><li><a href="#">Terms</a></li><li><a href="#">Cookies</a></li></ul>
-    </div>
+    <div><h4>App</h4><ul><li><a href="#what">Discover</a></li><li><a href="#compose">Plan</a></li><li><a href="#experience">Concierge</a></li><li><a href="#" data-cta="try">Live map</a></li></ul></div>
+    <div><h4>Company</h4><ul><li><a href="#what">About</a></li><li><a href="#pricing">Pricing</a></li><li><a href="#pricing">For venues</a></li><li><a href="#">Contact</a></li></ul></div>
+    <div><h4>Legal</h4><ul><li><a href="#">Privacy</a></li><li><a href="#">Terms</a></li><li><a href="#">Cookies</a></li></ul></div>
   </div>
   <div class="footer__base">
     <span>© 2026 We Outside. All rights reserved.</span>
-    <span>EcoCash · InnBucks · OneMoney · Paynow · Visa/MC</span>
+    <span>EcoCash · InnBucks · OneMoney · Paynow · Visa / MC</span>
   </div>
 </footer>
 
@@ -827,268 +968,183 @@ body::before{
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var finePointer = window.matchMedia('(hover:hover) and (pointer:fine)').matches;
 
+  /* ---------- inject inline SVG icons (placeholders in markup) ---------- */
+  var ICONS = {
+    HOME_ICON:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>',
+    MAP_ICON:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3 4 5v16l5-2 6 2 5-2V3l-5 2-6-2Z"/><path d="M9 3v16M15 5v16"/></svg>',
+    PLAN_ICON:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9l-4.7 1.8L12 15l-1.8-4.2L5.5 9l4.7-1.3L12 3Z"/><path d="M19 14l.8 2.2L22 17l-2.2.8L19 20l-.8-2.2L16 17l2.2-.8L19 14Z"/></svg>',
+    CHAT_ICON:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/><path d="M8 10h8M8 13.5h5"/></svg>',
+    YOU_ICON:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>'
+  };
+  document.body.innerHTML = document.body.innerHTML.replace(/\$\{(\w+)\}/g, function(m,k){ return ICONS[k]||m; });
+
   /* ---------- Harare clock (UTC+2, no DST) ---------- */
   var clockEl = document.getElementById('clock');
   function tick(){
-    var now = new Date();
-    var utc = now.getTime() + now.getTimezoneOffset()*60000;
-    var h = new Date(utc + 2*3600000);
-    var p = function(n){return (n<10?'0':'')+n;};
-    clockEl.textContent = p(h.getHours())+':'+p(h.getMinutes())+':'+p(h.getSeconds());
+    var now=new Date(), utc=now.getTime()+now.getTimezoneOffset()*60000, h=new Date(utc+2*3600000);
+    var p=function(n){return(n<10?'0':'')+n;};
+    if(clockEl) clockEl.textContent=p(h.getHours())+':'+p(h.getMinutes());
   }
-  tick(); setInterval(tick,1000);
+  tick(); setInterval(tick,1000*30);
 
   /* ---------- Nav background on scroll ---------- */
-  var nav = document.getElementById('nav');
-  function onScrollNav(){ nav.classList.toggle('scrolled', window.scrollY > 40); }
+  var nav=document.getElementById('nav');
+  function onScrollNav(){ if(nav) nav.classList.toggle('scrolled', window.scrollY>30); }
   onScrollNav();
 
   /* ---------- Scroll reveal ---------- */
-  var io = new IntersectionObserver(function(entries){
-    entries.forEach(function(e){
-      if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); }
-    });
-  },{threshold:0.16});
+  var io=new IntersectionObserver(function(es){
+    es.forEach(function(e){ if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); } });
+  },{threshold:0.14});
   document.querySelectorAll('.reveal').forEach(function(el){ io.observe(el); });
 
-  /* ---------- Parallax (device + hero grid) ---------- */
-  var device = document.getElementById('device');
-  var heroGrid = document.getElementById('heroGrid');
-  var ticking = false;
-  function parallax(){
-    var y = window.scrollY;
-    if(!reduce){
-      if(device) device.style.transform = 'translateY('+(y*0.06)+'px)';
-      if(heroGrid) heroGrid.style.transform = 'translateY('+(y*0.18)+'px)';
-    }
-    ticking = false;
+  /* ---------- Count-up stats ---------- */
+  function countUp(el){
+    var target=+el.getAttribute('data-count'), suffix=el.getAttribute('data-suffix')||'', t0=null, dur=1300;
+    function step(ts){ if(!t0)t0=ts; var p=Math.min((ts-t0)/dur,1); var e=1-Math.pow(1-p,3);
+      el.textContent=Math.round(target*e)+suffix; if(p<1) requestAnimationFrame(step); }
+    requestAnimationFrame(step);
   }
-  window.addEventListener('scroll', function(){
-    onScrollNav();
-    if(!ticking){ ticking = true; requestAnimationFrame(parallax); }
-  }, {passive:true});
+  var cio=new IntersectionObserver(function(es){
+    es.forEach(function(e){ if(e.isIntersecting){ countUp(e.target); cio.unobserve(e.target); } });
+  },{threshold:0.6});
+  document.querySelectorAll('[data-count]').forEach(function(el){ if(reduce){el.textContent=el.getAttribute('data-count')+(el.getAttribute('data-suffix')||'');} else cio.observe(el); });
 
-  /* ---------- Tilt feature tiles ---------- */
+  /* ---------- Parallax (hero phone + media) ---------- */
+  var heroPhone=document.getElementById('heroPhone');
+  var heroVideo=document.getElementById('heroVideo');
+  var ticking=false;
+  function parallax(){
+    var y=window.scrollY;
+    if(!reduce){
+      if(heroPhone) heroPhone.style.transform='rotateY(-16deg) rotateX(6deg) translateY('+(y*0.05)+'px)';
+    }
+    ticking=false;
+  }
+  window.addEventListener('scroll',function(){ onScrollNav(); if(!ticking){ticking=true;requestAnimationFrame(parallax);} },{passive:true});
+
+  /* ---------- 3D tilt (feature tiles + showcase phones) ---------- */
   if(finePointer && !reduce){
-    document.querySelectorAll('.tile').forEach(function(card){
-      card.addEventListener('mousemove', function(ev){
-        var r = card.getBoundingClientRect();
-        var px = (ev.clientX - r.left)/r.width - .5;
-        var py = (ev.clientY - r.top)/r.height - .5;
-        card.style.transform = 'perspective(800px) rotateY('+(px*8)+'deg) rotateX('+(-py*8)+'deg) translateY(-4px)';
+    document.querySelectorAll('.tile, .phone.tilt').forEach(function(card){
+      var amt = card.classList.contains('phone') ? 7 : 8;
+      card.addEventListener('mousemove',function(ev){
+        var r=card.getBoundingClientRect(), px=(ev.clientX-r.left)/r.width-.5, py=(ev.clientY-r.top)/r.height-.5;
+        card.style.transform='perspective(1000px) rotateY('+(px*amt)+'deg) rotateX('+(-py*amt)+'deg) translateY(-4px)';
       });
-      card.addEventListener('mouseleave', function(){ card.style.transform=''; });
+      card.addEventListener('mouseleave',function(){ card.style.transform=''; });
     });
   }
 
   /* ---------- Magnetic CTA ---------- */
   if(finePointer && !reduce){
-    var mag = document.getElementById('magnet');
-    if(mag){
-      var R = 80;
-      mag.addEventListener('mousemove', function(ev){
-        var r = mag.getBoundingClientRect();
-        var dx = ev.clientX - (r.left + r.width/2);
-        var dy = ev.clientY - (r.top + r.height/2);
-        mag.style.transform = 'translate('+(dx*0.3)+'px,'+(dy*0.4)+'px)';
+    var mag=document.getElementById('magnet');
+    if(mag){ mag.addEventListener('mousemove',function(ev){
+        var r=mag.getBoundingClientRect(), dx=ev.clientX-(r.left+r.width/2), dy=ev.clientY-(r.top+r.height/2);
+        mag.style.transform='translate('+(dx*0.25)+'px,'+(dy*0.35)+'px)';
       });
-      mag.addEventListener('mouseleave', function(){ mag.style.transform=''; });
+      mag.addEventListener('mouseleave',function(){ mag.style.transform=''; });
     }
   }
 
-  /* ---------- Seamless marquee (duplicate content) ---------- */
-  var mq = document.getElementById('mq');
-  if(mq){ mq.innerHTML += mq.innerHTML; }
-
-  /* ---------- AI terminal typewriter ---------- */
-  // Each line = array of {t:text, c:cssClass}
-  var SCRIPT = [
-    [{t:'> ',c:'t-dim'},{t:'we outside ',c:'t-cmd'},{t:'--plan ',c:'t-flag'},{t:'"date night · chill · under $40 · eastlea"',c:'t-str'}],
-    [{t:'',c:''}],
-    [{t:'[ curating vibe ',c:'t-dim'},{t:'•••••••••••••',c:'t-amber'},{t:' done ]',c:'t-dim'}],
-    [{t:'',c:''}],
-    [{t:'WE FOUND YOUR NIGHT ↓',c:'t-h'}],
-    [{t:'',c:''}],
-    [{t:'[01] 19:30 · SUNDOWNERS',c:'t-amber'}],
-    [{t:'     Amanzi Lounge ',c:'t-cmd'},{t:'— rooftop, low-key',c:'t-dim'}],
-    [{t:'     live pulse: ',c:'t-dim'},{t:'▁▃▅ filling up',c:'t-live'}],
-    [{t:'',c:''}],
-    [{t:'[02] 20:45 · DINNER',c:'t-amber'}],
-    [{t:'     Café Nush ',c:'t-cmd'},{t:'— sharing plates, candlelit',c:'t-dim'}],
-    [{t:'     best time to pull up: ',c:'t-dim'},{t:'now',c:'t-live'}],
-    [{t:'',c:''}],
-    [{t:'[03] 22:00 · NIGHTCAP',c:'t-amber'}],
-    [{t:'     Tin Roof ',c:'t-cmd'},{t:'— afro-house, no cover before 22:00',c:'t-dim'}],
-    [{t:'',c:''}],
-    [{t:'taxi back to yours ≈ ',c:'t-dim'},{t:'$6 · 14 min',c:'t-str'}],
-    [{t:'plan saved. ',c:'t-dim'},{t:'share it? [y/n]',c:'t-cmd'}]
+  /* ---------- Food marquees (build from renders, duplicate for seamless loop) ---------- */
+  var FOODS=[
+    ['pizza','Wood-fired pizza'],['steak','Grilled steak'],['sushi','Sushi & maki'],['pasta','Fresh pasta'],
+    ['burger','Smash burgers'],['noodles','Ramen & noodles'],['desserts','Desserts'],['coffee','Slow-pour coffee'],
+    ['salads','Garden salads'],['chicken','Fried chicken'],['wraps','Wraps & rolls']
   ];
-
-  var body = document.getElementById('termBody');
-  var cursor = document.createElement('span');
-  cursor.className = 't-cur';
-  var started = false;
-
-  function sleep(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
-
-  async function run(){
-    body.innerHTML = '';
-    body.appendChild(cursor);
-    if(reduce){
-      // Render instantly for reduced-motion users
-      SCRIPT.forEach(function(line){
-        var ln = document.createElement('span'); ln.className='ln';
-        line.forEach(function(seg){
-          var s=document.createElement('span'); s.className=seg.c; s.textContent=seg.t; ln.appendChild(s);
-        });
-        body.insertBefore(ln, cursor);
-      });
-      return;
-    }
-    for(var i=0;i<SCRIPT.length;i++){
-      var line = SCRIPT[i];
-      var ln = document.createElement('span'); ln.className='ln';
-      body.insertBefore(ln, cursor);
-      for(var j=0;j<line.length;j++){
-        var seg = line[j];
-        var s = document.createElement('span'); s.className = seg.c; ln.appendChild(s);
-        for(var k=0;k<seg.t.length;k++){
-          s.textContent += seg.t[k];
-          // vary speed: punctuation/spaces a touch slower, headers snappy
-          await sleep(line.length===1 && line[0].t==='' ? 0 : 12);
-        }
-      }
-      await sleep(line.length===1 && line[0].t==='' ? 90 : 180);
-    }
+  function buildRow(el, list){
+    if(!el) return;
+    var html=list.map(function(f){
+      return '<figure class="fitem"><img src="media/food/food-'+f[0]+'.png" alt="'+f[1]+'" loading="lazy"/><figcaption class="tag">'+f[1]+'</figcaption></figure>';
+    }).join('');
+    el.innerHTML=html+html; // duplicate for seamless marquee
   }
+  buildRow(document.getElementById('foodA'), FOODS);
+  buildRow(document.getElementById('foodB'), FOODS.slice().reverse());
 
-  // Start when terminal scrolls into view (once)
-  var term = document.getElementById('term');
-  var tio = new IntersectionObserver(function(entries){
-    entries.forEach(function(e){
-      if(e.isIntersecting && !started){ started = true; run(); }
-    });
-  },{threshold:0.35});
-  if(term) tio.observe(term);
+  /* ---------- Itinerary builder (sequential reveal) ---------- */
+  var ticket=document.getElementById('ticket');
+  var steps=ticket?ticket.querySelectorAll('[data-step]'):[];
+  function composeNight(){
+    steps.forEach(function(s){ s.classList.remove('in'); });
+    if(reduce){ steps.forEach(function(s){ s.classList.add('in'); }); return; }
+    steps.forEach(function(s,i){ setTimeout(function(){ s.classList.add('in'); }, 350+i*520); });
+  }
+  var started=false;
+  if(ticket){
+    var tio=new IntersectionObserver(function(es){
+      es.forEach(function(e){ if(e.isIntersecting && !started){ started=true; composeNight(); } });
+    },{threshold:0.4});
+    tio.observe(ticket);
+  }
+  var replay=document.getElementById('replay');
+  if(replay) replay.addEventListener('click', composeNight);
 
-  // Replay button
-  var replay = document.createElement('button');
-  replay.className = 'term__replay';
-  replay.textContent = '↻ Run it again';
-  replay.addEventListener('click', function(){ run(); });
-  if(term){ term.appendChild(replay); }
-
-  /* ---------- Ember particle field (final CTA) ---------- */
-  var canvas = document.getElementById('embers');
+  /* ---------- Ember / bokeh particles (final CTA) ---------- */
+  var canvas=document.getElementById('embers');
   if(canvas && !reduce){
-    var ctx = canvas.getContext('2d');
-    var parts = [];
-    function resize(){
-      var rect = canvas.parentElement.getBoundingClientRect();
-      canvas.width = rect.width; canvas.height = rect.height;
-    }
-    function seed(){
-      parts = [];
-      var n = Math.min(70, Math.floor(canvas.width/16));
-      for(var i=0;i<n;i++){
-        parts.push({
-          x:Math.random()*canvas.width,
-          y:Math.random()*canvas.height,
-          r:Math.random()*1.8+0.4,
-          s:Math.random()*0.5+0.15,
-          a:Math.random()*0.5+0.1
-        });
-      }
-    }
-    function draw(){
-      ctx.clearRect(0,0,canvas.width,canvas.height);
-      for(var i=0;i<parts.length;i++){
-        var p=parts[i];
-        p.y -= p.s; p.x += Math.sin(p.y*0.02)*0.3;
-        if(p.y < -5){ p.y = canvas.height+5; p.x = Math.random()*canvas.width; }
-        ctx.beginPath();
-        ctx.fillStyle = 'rgba(255,184,0,'+p.a+')';
-        ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
-        ctx.fill();
-      }
-      requestAnimationFrame(draw);
-    }
+    var ctx=canvas.getContext('2d'), parts=[];
+    function resize(){ var r=canvas.parentElement.getBoundingClientRect(); canvas.width=r.width; canvas.height=r.height; }
+    function seed(){ parts=[]; var n=Math.min(60,Math.floor(canvas.width/18));
+      for(var i=0;i<n;i++){ parts.push({x:Math.random()*canvas.width,y:Math.random()*canvas.height,r:Math.random()*2.2+0.5,s:Math.random()*0.45+0.12,a:Math.random()*0.5+0.15}); } }
+    function draw(){ ctx.clearRect(0,0,canvas.width,canvas.height);
+      for(var i=0;i<parts.length;i++){ var p=parts[i]; p.y-=p.s; p.x+=Math.sin(p.y*0.015)*0.3;
+        if(p.y<-6){ p.y=canvas.height+6; p.x=Math.random()*canvas.width; }
+        ctx.beginPath(); ctx.fillStyle='rgba(255,201,138,'+p.a+')'; ctx.arc(p.x,p.y,p.r,0,Math.PI*2); ctx.fill(); }
+      requestAnimationFrame(draw); }
     resize(); seed(); draw();
-    window.addEventListener('resize', function(){ resize(); seed(); });
+    window.addEventListener('resize',function(){ resize(); seed(); });
   }
 
-  /* ---------- App links + platform-aware "Get app" ---------- */
-  // ⚙️  Azure-deployed: android + desktop serve the direct APK from /downloads/.
-  //     Set webApp and ios when those are ready to go live.
-  var LINKS = {
-    webApp:  '#',                              // "Try it"  → hosted web app (coming soon)
-    android: './downloads/we-outside.apk',     // "Get app" → direct APK download
-    ios:     '#',                              // "Get app" → App Store (coming soon)
-    desktop: './downloads/we-outside.apk'      // "Get app" on desktop → same APK (sideload)
+  /* ---------- App links + platform-aware "Open the app" ---------- */
+  // ⚙️  When stores go live, set ios here. webApp points to the expo web app.
+  //     android + desktop currently serve the direct APK from /downloads/.
+  var LINKS={
+    webApp:'http://localhost:8081/onboarding', // "Try in browser" → expo web app onboarding
+    android:'./downloads/we-outside.apk',      // "Open the app"   → direct APK download
+    ios:'#',                                   // "Open the app"   → App Store (coming soon)
+    desktop:'./downloads/we-outside.apk'       // desktop → same APK (sideload)
   };
-  function platform(){
-    var ua = navigator.userAgent || '';
+  function platform(){ var ua=navigator.userAgent||'';
     if(/android/i.test(ua)) return 'android';
-    if(/iphone|ipad|ipod/i.test(ua) || (/Macintosh/.test(ua) && 'ontouchend' in document)) return 'ios';
-    return 'desktop';
-  }
-  function ctaTarget(kind){ return kind === 'try' ? LINKS.webApp : LINKS[platform()]; }
+    if(/iphone|ipad|ipod/i.test(ua)||(/Macintosh/.test(ua)&&'ontouchend' in document)) return 'ios';
+    return 'desktop'; }
+  function ctaTarget(kind){ return kind==='try'?LINKS.webApp:LINKS[platform()]; }
 
-  // Reflect detected platform on the hero "Get app" button
-  var osHint = document.getElementById('osHint');
-  if(osHint){
-    var pf = platform();
-    // Android + desktop both serve the APK; iOS shows coming soon
-    osHint.textContent = pf === 'ios' ? '· iOS coming soon' : '· ANDROID';
-  }
+  var osHint=document.getElementById('osHint');
+  if(osHint){ var pf=platform(); osHint.textContent = pf==='ios' ? '· iOS soon' : '↓'; }
 
-  // Graceful pre-launch toast for iOS (APK not available there)
-  var toastEl = null, toastTimer = null;
+  var toastEl=null,toastTimer=null;
   function toast(msg){
-    if(!toastEl){ toastEl = document.createElement('div'); toastEl.className = 'toast'; toastEl.setAttribute('role','status'); document.body.appendChild(toastEl); }
-    toastEl.textContent = msg;
-    void toastEl.offsetWidth;
-    toastEl.classList.add('show');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(function(){ toastEl.classList.remove('show'); }, 3200);
+    if(!toastEl){ toastEl=document.createElement('div'); toastEl.className='toast'; toastEl.setAttribute('role','status'); document.body.appendChild(toastEl); }
+    toastEl.textContent=msg; void toastEl.offsetWidth; toastEl.classList.add('show');
+    clearTimeout(toastTimer); toastTimer=setTimeout(function(){ toastEl.classList.remove('show'); },3400);
   }
-
-  // Wire every CTA (nav, hero, pricing, final)
   document.querySelectorAll('[data-cta]').forEach(function(el){
-    var kind = el.getAttribute('data-cta');
-    var url = ctaTarget(kind);
-    if(url && url !== '#'){
-      el.setAttribute('href', url);
-      // APK download: same tab is fine, no target=_blank needed
-      el.setAttribute('rel','noopener');
+    var kind=el.getAttribute('data-cta'), url=ctaTarget(kind);
+    if(url && url!=='#'){
+      el.setAttribute('href',url);
+      el.setAttribute('rel','noopener noreferrer');
+      if(kind==='try') el.setAttribute('target','_blank');
     }
-    el.addEventListener('click', function(e){
-      var u = ctaTarget(kind);
-      if(!u || u === '#'){
-        e.preventDefault();
-        toast(kind === 'get'
-          ? (platform() === 'ios' ? 'iOS app coming soon 🍎 Android APK available now 🇿🇼' : 'Dropping soon on Android 🇿🇼')
-          : 'Web app launching soon 🇿🇼');
+    el.addEventListener('click',function(e){
+      var u=ctaTarget(kind);
+      if(!u||u==='#'){ e.preventDefault();
+        toast(platform()==='ios'?'iOS app coming soon 🍎  Android APK is live now 🇿🇼':'Dropping soon on Android 🇿🇼');
       }
     });
   });
 
   /* ---------- Hero video: respect reduced-motion, pause off-screen ---------- */
-  var heroVideo = document.getElementById('heroVideo');
   if(heroVideo){
-    if(reduce){
-      heroVideo.removeAttribute('autoplay');
-      heroVideo.pause();           // poster (media/hero.png) stays visible
-    } else {
-      var tryPlay = function(){ var pr = heroVideo.play(); if(pr && pr.catch) pr.catch(function(){}); };
-      if(heroVideo.readyState >= 2) tryPlay(); else heroVideo.addEventListener('canplay', tryPlay, {once:true});
-      var hvio = new IntersectionObserver(function(es){
-        es.forEach(function(en){ if(en.isIntersecting) tryPlay(); else heroVideo.pause(); });
-      },{threshold:0.05});
+    if(reduce){ heroVideo.removeAttribute('autoplay'); heroVideo.pause(); }
+    else{
+      var tryPlay=function(){ var pr=heroVideo.play(); if(pr&&pr.catch) pr.catch(function(){}); };
+      if(heroVideo.readyState>=2) tryPlay(); else heroVideo.addEventListener('canplay',tryPlay,{once:true});
+      var hvio=new IntersectionObserver(function(es){ es.forEach(function(en){ if(en.isIntersecting) tryPlay(); else heroVideo.pause(); }); },{threshold:0.05});
       hvio.observe(heroVideo);
     }
   }
-
 })();
 </script>
 </body>

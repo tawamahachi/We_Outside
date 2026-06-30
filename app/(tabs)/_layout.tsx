@@ -1,14 +1,18 @@
 import { Tabs } from 'expo-router';
 import { Home, Map, Sparkles, MessageSquare, User } from 'lucide-react-native';
-import { Platform } from 'react-native';
+import { Platform, useWindowDimensions } from 'react-native';
 import { useTheme } from '@/context/ThemeContext';
-import { sans } from '@/lib/design';
+import { sans, DESKTOP_BREAKPOINT } from '@/lib/design';
 
 const TERRACOTTA = '#C96E3F';
 const WARM_GRAY = '#9E8F82';
+const TAB_MAX_W = 540;
 
 export default function TabLayout() {
   const { colors } = useTheme();
+  const { width } = useWindowDimensions();
+  const isDesktop = Platform.OS === 'web' && width >= DESKTOP_BREAKPOINT;
+  const tabMarginH = isDesktop ? Math.max(16, (width - TAB_MAX_W) / 2) : 16;
 
   const renderIcon =
     (Icon: typeof Home) =>
@@ -27,7 +31,7 @@ export default function TabLayout() {
         tabBarStyle: {
           backgroundColor: colors.surface,
           borderRadius: 28,
-          marginHorizontal: 16,
+          marginHorizontal: tabMarginH,
           marginBottom: Platform.OS === 'ios' ? 24 : 16,
           height: 68,
           position: 'absolute',
