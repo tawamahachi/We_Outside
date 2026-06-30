@@ -1096,23 +1096,12 @@ body::before{
     window.addEventListener('resize',function(){ resize(); seed(); });
   }
 
-  /* ---------- App links + platform-aware "Open the app" ---------- */
-  // ⚙️  When stores go live, set ios here. webApp points to the expo web app.
-  //     android + desktop currently serve the direct APK from /downloads/.
-  var LINKS={
-    webApp:'https://app.weoutside.co.zw/onboarding', // "Try in browser" → expo web app onboarding
-    android:'./downloads/we-outside.apk',      // "Open the app"   → direct APK download
-    ios:'#',                                   // "Open the app"   → App Store (coming soon)
-    desktop:'./downloads/we-outside.apk'       // desktop → same APK (sideload)
-  };
-  function platform(){ var ua=navigator.userAgent||'';
-    if(/android/i.test(ua)) return 'android';
-    if(/iphone|ipad|ipod/i.test(ua)||(/Macintosh/.test(ua)&&'ontouchend' in document)) return 'ios';
-    return 'desktop'; }
-  function ctaTarget(kind){ return kind==='try'?LINKS.webApp:LINKS[platform()]; }
+  /* ---------- App links — all platforms point to web app ---------- */
+  var APP_URL='https://app.weoutside.co.zw/onboarding';
+  function ctaTarget(){ return APP_URL; }
 
   var osHint=document.getElementById('osHint');
-  if(osHint){ var pf=platform(); osHint.textContent = pf==='ios' ? '· iOS soon' : '↓'; }
+  if(osHint){ osHint.textContent='↓'; }
 
   var toastEl=null,toastTimer=null;
   function toast(msg){
@@ -1121,18 +1110,9 @@ body::before{
     clearTimeout(toastTimer); toastTimer=setTimeout(function(){ toastEl.classList.remove('show'); },3400);
   }
   document.querySelectorAll('[data-cta]').forEach(function(el){
-    var kind=el.getAttribute('data-cta'), url=ctaTarget(kind);
-    if(url && url!=='#'){
-      el.setAttribute('href',url);
-      el.setAttribute('rel','noopener noreferrer');
-      if(kind==='try') el.setAttribute('target','_blank');
-    }
-    el.addEventListener('click',function(e){
-      var u=ctaTarget(kind);
-      if(!u||u==='#'){ e.preventDefault();
-        toast(platform()==='ios'?'iOS app coming soon 🍎  Android APK is live now 🇿🇼':'Dropping soon on Android 🇿🇼');
-      }
-    });
+    el.setAttribute('href', APP_URL);
+    el.setAttribute('rel','noopener noreferrer');
+    el.setAttribute('target','_blank');
   });
 
   /* ---------- Hero video: respect reduced-motion, pause off-screen ---------- */
