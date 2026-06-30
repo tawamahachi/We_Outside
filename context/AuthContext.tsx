@@ -117,8 +117,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const redirectTo = AuthSession.makeRedirectUri({
         scheme: "harare-vibe",
-        path: "auth/callback",
+        path: Platform.OS === "web" ? "" : "auth/callback",
       });
+
+      if (Platform.OS === "web") {
+        const { error } = await supabase.auth.signInWithOAuth({
+          provider: "google",
+          options: {
+            redirectTo,
+            // On web, let Supabase handle the redirect naturally to avoid popup blockers
+          },
+        });
+        if (error) {
+          console.warn("OAuth error:", error?.message);
+          setAuthLoading(false);
+        }
+        return;
+      }
 
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: "google",
