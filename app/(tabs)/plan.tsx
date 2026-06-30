@@ -947,27 +947,23 @@ export default function PlanScreen() {
           </DesktopContainer>
         </ScrollView>
 
-        {/* Compose footer — layout flow so it never blocks scroll */}
+        {/* Compose button — floating above the tab bar */}
         <View
           style={{
-            padding: 16,
-            paddingBottom: Platform.OS === "ios" ? 96 : 88,
-            backgroundColor: colors.surface,
-            borderTopWidth: 1,
-            borderTopColor: colors.border,
-            ...SOFT_SHADOW,
-            shadowOffset: { width: 0, height: -6 },
-          }}
+            position: "absolute",
+            bottom: Platform.OS === "ios" ? 120 : 100,
+            left: 0,
+            right: 0,
+            alignItems: "center",
+            pointerEvents: "box-none",
+          } as any}
         >
           <Pressable
             onPress={handleCompose}
-            style={{ backgroundColor: colors.accent, borderRadius: RADIUS.xl, paddingVertical: 18, alignItems: "center", ...SOFT_SHADOW_SM, shadowColor: colors.accent, shadowOpacity: 0.4 }}
+            style={{ backgroundColor: colors.accent, borderRadius: RADIUS.xxl, paddingVertical: 11, paddingHorizontal: 0, width: 340, alignItems: "center", ...SOFT_SHADOW_SM, shadowColor: colors.accent, shadowOpacity: 0.5 }}
           >
-            <Text style={{ fontFamily: serif, fontSize: 18, fontWeight: "600", color: "#FFFFFF", letterSpacing: 0.2 }}>
+            <Text style={{ fontFamily: serif, fontSize: 15, fontWeight: "600", color: "#FFFFFF", letterSpacing: 0.2 }}>
               {planMode === "meal" ? "Find a spot" : "Compose my evening"}
-            </Text>
-            <Text style={{ fontFamily: sans, fontSize: 11.5, color: "rgba(255,255,255,0.85)", marginTop: 3 }}>
-              {planMode === "meal" ? "Best match for your meal, budget and crew" : "A full night out, built in seconds"}
             </Text>
           </Pressable>
         </View>
