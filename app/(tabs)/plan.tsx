@@ -10,7 +10,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { ArrowLeft, MessageCircleMore, RefreshCw, Share2, Sparkles } from "lucide-react-native";
+import { ArrowLeft, MessageCircleMore, RefreshCw, Sparkles } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   FadeIn,
@@ -1287,7 +1287,7 @@ export default function PlanScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ConfettiBurst runKey={confettiKey} />
-      <ScrollView contentContainerStyle={{ paddingBottom: 190 }} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={{ paddingBottom: 140 }} showsVerticalScrollIndicator={false}>
         <DesktopContainer>
         <View style={{ paddingHorizontal: 20, paddingTop: 60, marginBottom: 18 }}>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
@@ -1332,6 +1332,10 @@ export default function PlanScreen() {
               stops={selectedPlan.itinerary}
               people={lastGenParamsRef.current.people}
               onCopySplit={handleCopySplit}
+              onSave={() => handleSavePlan(false)}
+              onShare={() => handleSavePlan(true)}
+              saving={saving}
+              saved={!!savedPlan}
             />
           )}
         </View>
@@ -1438,53 +1442,14 @@ export default function PlanScreen() {
             </View>
           ) : null}
         </View>
-        </DesktopContainer>
-      </ScrollView>
 
-      <View
-        style={{
-          position: "absolute",
-          bottom: Platform.OS === "ios" ? 96 : 88,
-          left: 0,
-          right: 0,
-          padding: 16,
-          paddingBottom: 16,
-          backgroundColor: colors.surface,
-          borderTopWidth: 1,
-          borderTopColor: colors.border,
-          gap: 8,
-          ...SOFT_SHADOW,
-          shadowOffset: { width: 0, height: -6 },
-        }}
-      >
-        <View style={{ flexDirection: "row", gap: 10 }}>
-          <AnimatedPressable
-            onPress={() => handleSavePlan(false)}
-            style={{ flex: 1, backgroundColor: colors.accent, borderRadius: RADIUS.soft, paddingVertical: 16, alignItems: "center", opacity: saving ? 0.7 : 1 }}
-          >
-            <Text style={{ fontFamily: sans, fontSize: 13.5, fontWeight: "700", color: "#FFFFFF" }}>
-              {saving ? "Saving…" : savedPlan ? "Saved ✓" : "Save plan"}
-            </Text>
-          </AnimatedPressable>
-          <AnimatedPressable
-            onPress={() => handleSavePlan(true)}
-            style={{ flex: 1, backgroundColor: colors.background, borderRadius: RADIUS.soft, paddingVertical: 16, alignItems: "center", borderWidth: 1, borderColor: colors.border, opacity: saving ? 0.7 : 1 }}
-          >
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <Share2 size={15} color={colors.accent} />
-              <Text style={{ fontFamily: sans, fontSize: 13.5, fontWeight: "700", color: colors.textPrimary }}>
-                Share link
-              </Text>
-            </View>
-          </AnimatedPressable>
-        </View>
-
-        <Pressable onPress={() => router.push("/profile")} style={{ alignItems: "center", paddingVertical: 4 }}>
+        <Pressable onPress={() => router.push("/profile")} style={{ alignItems: "center", paddingVertical: 4, marginTop: 30 }}>
           <Text style={{ fontFamily: sans, fontSize: 12.5, color: colors.textSecondary }}>
             Open My Plans
           </Text>
         </Pressable>
-      </View>
+        </DesktopContainer>
+      </ScrollView>
 
       <PaywallModal
         visible={paywallFeature !== null}

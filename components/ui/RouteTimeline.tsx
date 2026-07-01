@@ -1,5 +1,5 @@
 import { View, Text } from "react-native";
-import { Copy, MapPin } from "lucide-react-native";
+import { Bookmark, BookmarkCheck, Copy, MapPin, Share2 } from "lucide-react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { useTheme } from "@/context/ThemeContext";
 import { serif, sans, RADIUS } from "@/lib/design";
@@ -14,6 +14,11 @@ interface RouteTimelineProps {
   stops: ItineraryItem[];
   people?: number;
   onCopySplit?: (location: string, combo: MealOption) => void;
+  /** Save/share actions for the whole plan, surfaced on the first stop card. */
+  onSave?: () => void;
+  onShare?: () => void;
+  saving?: boolean;
+  saved?: boolean;
 }
 
 /**
@@ -22,7 +27,7 @@ interface RouteTimelineProps {
  * budget meter, role/activity badge, and meal combos with over-budget items
  * stamped. Golden Hour styling — serif venues, soft cards, warm rails.
  */
-export function RouteTimeline({ stops, people = 2, onCopySplit }: RouteTimelineProps) {
+export function RouteTimeline({ stops, people = 2, onCopySplit, onSave, onShare, saving, saved }: RouteTimelineProps) {
   const { colors } = useTheme();
 
   return (
@@ -94,17 +99,67 @@ export function RouteTimeline({ stops, people = 2, onCopySplit }: RouteTimelineP
                   <Text style={{ fontFamily: sans, fontSize: 12, fontWeight: "700", color: colors.textSecondary, letterSpacing: 0.5 }}>
                     {stop.time}
                   </Text>
-                  <View
-                    style={{
-                      backgroundColor: nodeColor + "20",
-                      borderRadius: RADIUS.pill,
-                      paddingHorizontal: 10,
-                      paddingVertical: 4,
-                    }}
-                  >
-                    <Text style={{ fontFamily: sans, fontSize: 10, fontWeight: "700", color: isActivity ? "#56745d" : colors.accent }}>
-                      {isActivity ? "Activity" : "Food stop"}
-                    </Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    {index === 0 && (onSave || onShare) ? (
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                        {onSave ? (
+                          <PressableScale
+                            onPress={onSave}
+                            disabled={saving}
+                            hitSlop={6}
+                            style={{
+                              width: 26,
+                              height: 26,
+                              borderRadius: 13,
+                              alignItems: "center",
+                              justifyContent: "center",
+                              backgroundColor: saved ? colors.accent : colors.background,
+                              borderWidth: saved ? 0 : 1,
+                              borderColor: colors.border,
+                              opacity: saving ? 0.6 : 1,
+                            }}
+                          >
+                            {saved ? (
+                              <BookmarkCheck size={12} color="#FFFFFF" />
+                            ) : (
+                              <Bookmark size={12} color={colors.textPrimary} />
+                            )}
+                          </PressableScale>
+                        ) : null}
+                        {onShare ? (
+                          <PressableScale
+                            onPress={onShare}
+                            disabled={saving}
+                            hitSlop={6}
+                            style={{
+                              width: 26,
+                              height: 26,
+                              borderRadius: 13,
+                              alignItems: "center",
+                              justifyContent: "center",
+                              backgroundColor: colors.background,
+                              borderWidth: 1,
+                              borderColor: colors.border,
+                              opacity: saving ? 0.6 : 1,
+                            }}
+                          >
+                            <Share2 size={12} color={colors.textPrimary} />
+                          </PressableScale>
+                        ) : null}
+                      </View>
+                    ) : null}
+                    <View
+                      style={{
+                        backgroundColor: nodeColor + "20",
+                        borderRadius: RADIUS.pill,
+                        paddingHorizontal: 10,
+                        paddingVertical: 4,
+                      }}
+                    >
+                      <Text style={{ fontFamily: sans, fontSize: 10, fontWeight: "700", color: isActivity ? "#56745d" : colors.accent }}>
+                        {isActivity ? "Activity" : "Food stop"}
+                      </Text>
+                    </View>
                   </View>
                 </View>
 
