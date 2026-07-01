@@ -1,10 +1,13 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View, Text, ScrollView, TextInput, TouchableOpacity,
   ActivityIndicator, Modal, Alert, Platform,
 } from 'react-native';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { useTheme } from '@/context/ThemeContext';
@@ -19,7 +22,7 @@ import { WebSafeSlider } from '@/components/WebSafeSlider';
 import {
   ChevronLeft, Plus, Pencil, Trash2, X, Check,
   Save, MapPin, Flame, ChevronDown, ChevronUp,
-  Eye, EyeOff, Upload,
+  Eye, EyeOff, Upload, Download, AlertCircle, FileSpreadsheet,
 } from 'lucide-react-native';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -46,6 +49,63 @@ type MenuItem = {
 };
 
 type Section = 'INFO' | 'BRANCHES' | 'MENU' | 'PHOTOS' | 'PULSE';
+
+// ── CSV row shape (matches the per-restaurant template) ─────────────────────
+type MenuCsvRow = {
+  menu_section: string;
+  item_name: string;
+  item_description: string;
+  item_price: string;
+};
+type MenuCsvResult = { row: number; status: 'ok' | 'error'; message?: string };
+
+const MENU_CSV_HEADERS = 'menu_section,item_name,item_description,item_price';
+const MENU_CSV_EXAMPLE =
+  'Mains,Grilled Chicken,Herb-marinated grilled chicken breast,12.50\n' +
+  'Drinks,Sparkling Water,500ml bottle,2.00\n' +
+  'Starters,Spring Rolls,Crispy veggie spring rolls x4,6.00';
+
+function parseMenuCsv(text: string): MenuCsvRow[] {
+  const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+  const rows: MenuCsvRow[] = [];
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line) continue;
+    const cols: string[] = [];
+    let cur = '';
+    let inQuote = false;
+    for (let c = 0; c < line.length; c++) {
+      const ch = line[c];
+      if (ch === '"') { inQuote = !inQuote; }
+      else if (ch === ',' && !inQuote) { cols.push(cur); cur = ''; }
+      else { cur += ch; }
+    }
+    cols.push(cur);
+    if (cols.length < 2) continue;
+    rows.push({
+      menu_section: cols[0]?.trim() ?? '',
+      item_name: cols[1]?.trim() ?? '',
+      item_description: cols[2]?.trim() ?? '',
+      item_price: cols[3]?.trim() ?? '',
+    });
+  }
+  return rows;
+}
+
+async function downloadMenuCsvTemplate() {
+  const content = `${MENU_CSV_HEADERS}\n${MENU_CSV_EXAMPLE}\n`;
+  if (Platform.OS === 'web') {
+    const blob = new Blob([content], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'menu_upload_template.csv'; a.click();
+    URL.revokeObjectURL(url);
+  } else {
+    const path = FileSystem.cacheDirectory + 'menu_upload_template.csv';
+    await FileSystem.writeAsStringAsync(path, content, { encoding: FileSystem.EncodingType.UTF8 });
+    if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(path, { mimeType: 'text/csv' });
+  }
+}
 
 const CUISINE_KEYS = Object.keys(CUISINE_COUNTRY);
 const ACTIVITY_KEYS = Object.keys(ACTIVITY_REGEXES);
@@ -139,6 +199,14 @@ export default function AdminRestaurantDetail() {
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [itemForm, setItemForm] = useState({ name: '', price: '', description: '', item_type: 'main', category_id: '' });
   const [itemSaving, setItemSaving] = useState(false);
+
+  // ── CSV bulk upload state ──
+  const [csvModal, setCsvModal] = useState(false);
+  const [csvRows, setCsvRows] = useState<MenuCsvRow[]>([]);
+  const [csvFileName, setCsvFileName] = useState('');
+  const [csvUploading, setCsvUploading] = useState(false);
+  const [csvResults, setCsvResults] = useState<MenuCsvResult[]>([]);
+  const webCsvInputRef = useRef<HTMLInputElement | null>(null);
 
   // ── PHOTOS section state ──
   const [moderatingId, setModeratingId] = useState<string | null>(null);
@@ -381,6 +449,110 @@ export default function AdminRestaurantDetail() {
     };
     if (Platform.OS === 'web') { if (window.confirm('Delete this menu item?')) doIt(); }
     else Alert.alert('Delete Item', 'Delete this menu item?', [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: doIt }]);
+  }
+
+  // ── CSV bulk upload handlers ─────────────────────────────────────────────────
+
+  function openCsvModal() {
+    setCsvRows([]); setCsvResults([]); setCsvFileName('');
+    setCsvModal(true);
+  }
+
+  async function pickMenuCsvFile() {
+    setCsvResults([]);
+    if (Platform.OS === 'web') {
+      if (!webCsvInputRef.current) {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = '.csv,text/csv';
+        input.style.display = 'none';
+        document.body.appendChild(input);
+        webCsvInputRef.current = input;
+      }
+      webCsvInputRef.current.onchange = async (e: any) => {
+        const file: File = e.target.files?.[0];
+        if (!file) return;
+        const text = await file.text();
+        setCsvFileName(file.name);
+        setCsvRows(parseMenuCsv(text));
+      };
+      webCsvInputRef.current.click();
+    } else {
+      const result = await DocumentPicker.getDocumentAsync({ type: ['text/csv', 'text/plain', 'text/comma-separated-values'] });
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
+      const text = await FileSystem.readAsStringAsync(asset.uri, { encoding: FileSystem.EncodingType.UTF8 });
+      setCsvFileName(asset.name);
+      setCsvRows(parseMenuCsv(text));
+    }
+  }
+
+  async function runMenuCsvUpload() {
+    if (!csvRows.length || !restaurantId) return;
+    setCsvUploading(true);
+    setCsvResults([]);
+    const results: MenuCsvResult[] = [];
+
+    // Cache: category name (lowercase) → id, seeded with what's already loaded
+    const categoryCache: Record<string, string> = {};
+    categories.forEach(c => { categoryCache[c.name.toLowerCase()] = c.id; });
+
+    for (let i = 0; i < csvRows.length; i++) {
+      const row = csvRows[i];
+      const rowNum = i + 2; // 1-indexed + header
+      try {
+        if (!row.menu_section) { results.push({ row: rowNum, status: 'error', message: 'menu_section is required.' }); continue; }
+        if (!row.item_name) { results.push({ row: rowNum, status: 'error', message: 'item_name is required.' }); continue; }
+
+        const catKey = row.menu_section.toLowerCase();
+        if (!categoryCache[catKey]) {
+          const { data: upsertedCat, error: catErr } = await (supabase as any)
+            .from('menu_categories')
+            .upsert(
+              [{ restaurant_id: restaurantId, name: row.menu_section }],
+              { onConflict: 'restaurant_id,name', ignoreDuplicates: true }
+            )
+            .select('id')
+            .single();
+
+          if (catErr || !upsertedCat) {
+            const { data: fallbackCat } = await (supabase as any)
+              .from('menu_categories')
+              .select('id')
+              .eq('restaurant_id', restaurantId)
+              .ilike('name', row.menu_section)
+              .maybeSingle();
+            if (fallbackCat) {
+              categoryCache[catKey] = fallbackCat.id;
+            } else {
+              throw new Error(`Category create failed: ${catErr?.message ?? 'unknown error'}`);
+            }
+          } else {
+            categoryCache[catKey] = upsertedCat.id;
+          }
+        }
+        const categoryId = categoryCache[catKey];
+
+        const price = row.item_price ? parseFloat(row.item_price) : null;
+        const { error: itemErr } = await (supabase as any).from('menu_items').insert([{
+          restaurant_id: restaurantId,
+          category_id: categoryId,
+          name: row.item_name,
+          description: row.item_description || null,
+          price: isNaN(price as number) ? null : price,
+          item_type: 'main',
+        }] as any);
+        if (itemErr) throw new Error(itemErr.message);
+
+        results.push({ row: rowNum, status: 'ok' });
+      } catch (err: any) {
+        results.push({ row: rowNum, status: 'error', message: err.message });
+      }
+    }
+
+    setCsvResults(results);
+    setCsvUploading(false);
+    if (results.some(r => r.status === 'ok')) await fetchAll();
   }
 
   // ── PHOTOS handlers ─────────────────────────────────────────────────────────
@@ -724,7 +896,14 @@ export default function AdminRestaurantDetail() {
         {/* ── MENU ─────────────────────────────────────────────────────────── */}
         {activeSection === 'MENU' && (
           <View>
-            <SectionTitle colors={colors}>Menu</SectionTitle>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <SectionTitle colors={colors}>Menu</SectionTitle>
+              <TouchableOpacity onPress={openCsvModal}
+                style={{ backgroundColor: colors.accent + '18', borderColor: colors.accent, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <FileSpreadsheet size={14} color={colors.accent} />
+                <Text style={{ color: colors.accent, fontWeight: '700', fontSize: 13 }}>Bulk CSV</Text>
+              </TouchableOpacity>
+            </View>
 
             {/* Add category */}
             <View style={{ flexDirection: 'row', marginBottom: 16, gap: 8 }}>
@@ -1037,6 +1216,115 @@ export default function AdminRestaurantDetail() {
               <TouchableOpacity onPress={saveItem} disabled={itemSaving} style={{ backgroundColor: colors.accent, borderRadius: 14, padding: 16, alignItems: 'center' }}>
                 {itemSaving ? <ActivityIndicator color={colors.background} /> : <Text style={{ color: colors.background, fontWeight: '800', fontSize: 16 }}>{editingItemId ? 'Save Changes' : 'Add Item'}</Text>}
               </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ── CSV Bulk Upload Modal ────────────────────────────────────────────── */}
+      <Modal visible={csvModal} animationType="slide" transparent onRequestClose={() => setCsvModal(false)}>
+        <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.5)' }}>
+          <View style={{ backgroundColor: colors.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, paddingBottom: 40, maxHeight: '88%' }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+              <Text style={{ color: colors.textPrimary, fontSize: 20, fontWeight: '800' }}>Bulk CSV Upload</Text>
+              <TouchableOpacity onPress={() => setCsvModal(false)}><X size={22} color={colors.textSecondary} /></TouchableOpacity>
+            </View>
+
+            <ScrollView showsVerticalScrollIndicator={false}>
+              {/* Step 1: Template */}
+              <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 16, marginBottom: 14 }}>
+                <Text style={{ color: colors.textPrimary, fontWeight: '700', fontSize: 15, marginBottom: 6 }}>Step 1 — Download Template</Text>
+                <Text style={{ color: colors.textSemi, fontSize: 12, lineHeight: 18, marginBottom: 12 }}>
+                  Columns:{' '}
+                  <Text style={{ color: colors.accent, fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace', fontSize: 11 }}>
+                    menu_section, item_name, item_description, item_price
+                  </Text>
+                  {'\n'}menu_section is created automatically if it doesn't exist. item_price is optional.
+                </Text>
+                <TouchableOpacity onPress={downloadMenuCsvTemplate}
+                  style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accent + '18', borderColor: colors.accent, borderWidth: 1, borderRadius: 10, paddingVertical: 10 }}>
+                  <Download size={15} color={colors.accent} style={{ marginRight: 6 }} />
+                  <Text style={{ color: colors.accent, fontWeight: '700', fontSize: 13 }}>Download Template CSV</Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* Step 2: Pick file */}
+              <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 16, marginBottom: 14 }}>
+                <Text style={{ color: colors.textPrimary, fontWeight: '700', fontSize: 15, marginBottom: 10 }}>Step 2 — Select Your CSV File</Text>
+                <TouchableOpacity onPress={pickMenuCsvFile}
+                  style={{ borderStyle: 'dashed', borderWidth: 2, borderColor: colors.border, borderRadius: 10, paddingVertical: 22, alignItems: 'center', backgroundColor: colors.surface }}>
+                  <Upload size={22} color={colors.textSecondary} style={{ marginBottom: 8 }} />
+                  <Text style={{ color: colors.textSecondary, fontWeight: '600', fontSize: 13 }}>
+                    {csvFileName || 'Tap to choose a CSV file'}
+                  </Text>
+                  {csvRows.length > 0 && (
+                    <Text style={{ color: colors.accent, fontWeight: '700', marginTop: 6, fontSize: 12 }}>
+                      {csvRows.length} item{csvRows.length !== 1 ? 's' : ''} parsed ✓
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+
+              {/* Preview */}
+              {csvRows.length > 0 && csvResults.length === 0 && (
+                <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 16, marginBottom: 14 }}>
+                  <Text style={{ color: colors.textPrimary, fontWeight: '700', fontSize: 15, marginBottom: 10 }}>
+                    Preview ({Math.min(csvRows.length, 5)} of {csvRows.length})
+                  </Text>
+                  {csvRows.slice(0, 5).map((r, idx) => (
+                    <View key={idx} style={{ paddingVertical: 6, borderBottomWidth: idx < Math.min(csvRows.length, 5) - 1 ? 1 : 0, borderBottomColor: colors.border }}>
+                      <Text style={{ color: colors.textPrimary, fontWeight: '600', fontSize: 13 }}>{r.item_name}</Text>
+                      <Text style={{ color: colors.textSecondary, fontSize: 11, marginTop: 2 }}>
+                        {r.menu_section}{r.item_price ? `  ·  $${r.item_price}` : ''}
+                      </Text>
+                    </View>
+                  ))}
+                  {csvRows.length > 5 && (
+                    <Text style={{ color: colors.textSemi, fontSize: 11, marginTop: 6, fontStyle: 'italic' }}>
+                      ...and {csvRows.length - 5} more rows
+                    </Text>
+                  )}
+                </View>
+              )}
+
+              {/* Step 3: Upload */}
+              {csvRows.length > 0 && (
+                <TouchableOpacity onPress={runMenuCsvUpload} disabled={csvUploading}
+                  style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accent, borderRadius: 12, paddingVertical: 14, marginBottom: 14 }}>
+                  {csvUploading ? <ActivityIndicator color={colors.background} /> : <>
+                    <Upload size={15} color={colors.background} style={{ marginRight: 8 }} />
+                    <Text style={{ color: colors.background, fontWeight: '800', fontSize: 15 }}>Upload {csvRows.length} Item{csvRows.length !== 1 ? 's' : ''}</Text>
+                  </>}
+                </TouchableOpacity>
+              )}
+
+              {/* Results */}
+              {csvResults.length > 0 && (
+                <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 16 }}>
+                  <View style={{ flexDirection: 'row', gap: 10, marginBottom: 14 }}>
+                    <View style={{ flex: 1, backgroundColor: '#22c55e18', borderColor: '#22c55e', borderWidth: 1, borderRadius: 10, padding: 10, alignItems: 'center' }}>
+                      <Text style={{ color: '#22c55e', fontSize: 20, fontWeight: '800' }}>{csvResults.filter(r => r.status === 'ok').length}</Text>
+                      <Text style={{ color: '#22c55e', fontSize: 11, fontWeight: '600' }}>Inserted</Text>
+                    </View>
+                    <View style={{ flex: 1, backgroundColor: '#ef444418', borderColor: '#ef4444', borderWidth: 1, borderRadius: 10, padding: 10, alignItems: 'center' }}>
+                      <Text style={{ color: '#ef4444', fontSize: 20, fontWeight: '800' }}>{csvResults.filter(r => r.status === 'error').length}</Text>
+                      <Text style={{ color: '#ef4444', fontSize: 11, fontWeight: '600' }}>Failed</Text>
+                    </View>
+                  </View>
+                  {csvResults.filter(r => r.status === 'error').map((r, idx) => (
+                    <View key={idx} style={{ flexDirection: 'row', alignItems: 'flex-start', marginBottom: 8, gap: 8 }}>
+                      <AlertCircle size={14} color="#ef4444" />
+                      <Text style={{ color: '#ef4444', fontSize: 12, flex: 1 }}>Row {r.row}: {r.message}</Text>
+                    </View>
+                  ))}
+                  {csvResults.every(r => r.status === 'ok') && (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <Check size={16} color="#22c55e" />
+                      <Text style={{ color: '#22c55e', fontWeight: '600', fontSize: 13 }}>All items uploaded successfully!</Text>
+                    </View>
+                  )}
+                </View>
+              )}
             </ScrollView>
           </View>
         </View>
