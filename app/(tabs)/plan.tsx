@@ -1444,11 +1444,11 @@ export default function PlanScreen() {
       <View
         style={{
           position: "absolute",
-          bottom: 0,
+          bottom: Platform.OS === "ios" ? 96 : 88,
           left: 0,
           right: 0,
           padding: 16,
-          paddingBottom: 26,
+          paddingBottom: 16,
           backgroundColor: colors.surface,
           borderTopWidth: 1,
           borderTopColor: colors.border,

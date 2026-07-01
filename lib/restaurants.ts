@@ -858,26 +858,75 @@ async function getMenuItemsForPlan(
   }));
 }
 
+// ─── Variety helpers ─────────────────────────────────────────────────────────
+// The planner is otherwise fully deterministic: identical inputs produced the
+// identical top-ranked venues and the identical menu combos on every prompt —
+// so a fresh "plan my night" always opened with the same spots and the same
+// meals. These helpers inject controlled randomness so each prompt feels fresh
+// while still honouring the ranking (relevance) and per-stop budgets. Pass a
+// custom `rng` (e.g. a seeded generator) in tests for reproducibility.
+
+/** How many of the top-ranked venues are eligible to be sampled for a stop. */
+const TOP_SAMPLE_WINDOW = 6;
+
+/** Fisher–Yates copy — never mutates the input. */
+function shuffled<T>(arr: T[], rng: () => number): T[] {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/**
+ * Pick an index into a score-sorted list, biased toward the front so the best
+ * matches still surface most often but every prompt varies. Linear decay across
+ * the top `TOP_SAMPLE_WINDOW`: the #1 spot is `window`× as likely as the last
+ * one in the window; venues past the window are never picked (relevance floor).
+ */
+function weightedTopIndex(count: number, rng: () => number): number {
+  if (count <= 1) return 0;
+  const window = Math.min(count, TOP_SAMPLE_WINDOW);
+  const totalWeight = (window * (window + 1)) / 2; // window + (window-1) + … + 1
+  let r = rng() * totalWeight;
+  for (let i = 0; i < window; i++) {
+    r -= window - i;
+    if (r < 0) return i;
+  }
+  return 0;
+}
+
 /**
  * Build a single balanced meal combo.
  * 1 main + 1 starter/side + 1 drink, fitting within stopBudget.
+ *
+ * Each candidate pool is shuffled so the combo isn't the same fixed pick every
+ * time the same venue recurs — the price/budget constraints still apply.
  */
 function buildMealCombo(
   allItems: PlanMenuItem[],
   stopBudget: number,
   exclude: Set<string>,
+  rng: () => number = Math.random,
 ): PlanMenuItem[] | null {
-  const mains = allItems.filter(
-    (i) => i.type === "main" && !exclude.has(i.name),
+  const mains = shuffled(
+    allItems.filter((i) => i.type === "main" && !exclude.has(i.name)),
+    rng,
   );
-  const starters = allItems.filter(
-    (i) => (i.type === "starter" || i.type === "side") && !exclude.has(i.name),
+  const starters = shuffled(
+    allItems.filter(
+      (i) => (i.type === "starter" || i.type === "side") && !exclude.has(i.name),
+    ),
+    rng,
   );
-  const drinks = allItems.filter(
-    (i) => i.type === "drink" && !exclude.has(i.name),
+  const drinks = shuffled(
+    allItems.filter((i) => i.type === "drink" && !exclude.has(i.name)),
+    rng,
   );
-  const desserts = allItems.filter(
-    (i) => i.type === "dessert" && !exclude.has(i.name),
+  const desserts = shuffled(
+    allItems.filter((i) => i.type === "dessert" && !exclude.has(i.name)),
+    rng,
   );
   const food = allItems.filter(
     (i) => i.type !== "drink" && !exclude.has(i.name),
@@ -1084,20 +1133,34 @@ export function buildStopCombos(
   items: PlanMenuItem[],
   stopBudget: number,
   usedItems: Set<string>,
+  rng: () => number = Math.random,
 ): MealOption[] {
   const out: MealOption[] = [];
   const usedMains = new Set<string>(); // within-stop floor for the small-menu fallback
   for (let s = 0; s < 3; s++) {
     // Prefer a combo that repeats no dish at all; if the menu is too small for
     // that, accept one that at least uses a main we haven't used here yet.
-    let combo = buildMealCombo(items, stopBudget, usedItems);
-    if (!combo) combo = buildMealCombo(items, stopBudget, usedMains);
+    let combo = buildMealCombo(items, stopBudget, usedItems, rng);
+    if (!combo) combo = buildMealCombo(items, stopBudget, usedMains, rng);
     if (!combo) break;
     if (combo[0]) usedMains.add(combo[0].name);
     for (const it of combo) usedItems.add(it.name); // track EVERY dish, not just the main
     out.push(toMealOption(combo, stopBudget, SET_LABELS[s]));
   }
   return out;
+}
+
+/**
+ * How far below the best score a venue may still be sampled. Kept below the
+ * cuisine-match bonus (100) so randomised variety never crosses a category gap:
+ * an on-cuisine spot is never swapped for an off-cuisine one while matches
+ * remain. Wide enough that venues differing only by vibe/rating/budget mix in.
+ */
+const RELEVANCE_BAND = 80;
+
+interface ScoredVenue {
+  venue: RestaurantListItem;
+  score: number;
 }
 
 /** Rank food venues for a stop. Cuisine match is the top signal; variant tunes the rest. */
@@ -1110,7 +1173,7 @@ function rankFoodCandidates(
     variant: ItineraryVariant;
     chosen: Set<string>;
   },
-): RestaurantListItem[] {
+): ScoredVenue[] {
   const { vibe, cuisines, stopBudget, variant, chosen } = opts;
   const score = (r: RestaurantListItem): number => {
     let s = 0;
@@ -1124,7 +1187,32 @@ function rankFoodCandidates(
   };
   const fresh = pool.filter((r) => !chosen.has(r.id));
   const base = fresh.length ? fresh : pool; // allow reuse only when exhausted
-  return [...base].sort((a, b) => score(b) - score(a));
+  return base
+    .map((r) => ({ venue: r, score: score(r) }))
+    .sort((a, b) => b.score - a.score);
+}
+
+/**
+ * Sample a venue from the front of a score-sorted list. Eligible venues are
+ * those within both `TOP_SAMPLE_WINDOW` positions and `RELEVANCE_BAND` points of
+ * the best match — so every prompt varies among comparable spots without ever
+ * dropping to an off-cuisine (or otherwise clearly worse) venue.
+ */
+function sampleRankedVenue(
+  ranked: ScoredVenue[],
+  rng: () => number,
+): RestaurantListItem | undefined {
+  if (ranked.length === 0) return undefined;
+  const best = ranked[0].score;
+  let window = 0;
+  while (
+    window < ranked.length &&
+    window < TOP_SAMPLE_WINDOW &&
+    ranked[window].score >= best - RELEVANCE_BAND
+  ) {
+    window += 1;
+  }
+  return ranked[weightedTopIndex(window, rng)].venue;
 }
 
 export interface RawItineraryStop {
@@ -1149,6 +1237,7 @@ export interface RawItineraryPlan {
 export function assignItineraryVenues(
   pool: RestaurantListItem[],
   criteria: ItineraryCriteria,
+  rng: () => number = Math.random,
 ): RawItineraryPlan[] {
   const { budget, vibe = "", cuisines = [], activities = [], stops = 3, excludedVenueNames = [] } = criteria;
 
@@ -1189,7 +1278,9 @@ export function assignItineraryVenues(
         variant,
         chosen,
       });
-      const pick = ranked[0];
+      // Sample from the top of the ranked list instead of always taking #1, so
+      // repeat prompts surface different (still on-cuisine, on-budget) venues.
+      const pick = sampleRankedVenue(ranked, rng);
       if (!pick) continue;
       const reused = chosen.has(pick.id);
       chosen.add(pick.id);
@@ -1205,7 +1296,10 @@ export function assignItineraryVenues(
 
     if (hasActivityStop) {
       const fresh = activityPool.filter((r) => !chosen.has(r.id));
-      const pick = (fresh.length ? fresh : activityPool).sort((a, b) => b.rating - a.rating)[0];
+      const ranked = (fresh.length ? fresh : activityPool)
+        .slice()
+        .sort((a, b) => b.rating - a.rating);
+      const pick = ranked[weightedTopIndex(ranked.length, rng)];
       if (pick) {
         const reused = chosen.has(pick.id);
         chosen.add(pick.id);
@@ -1266,7 +1360,9 @@ export async function selectItineraryVenues(
     title: VARIANT_COPY[variant].title,
     tagline: VARIANT_COPY[variant].tagline,
     stops: rawStops.map((s): ItineraryStopPlan => {
-      const items = s.isActivity ? [] : menus.get(s.restaurant.id) ?? [];
+      // Shuffle the menu so the AI payload (and the deterministic fallback) see a
+      // varied item order — a recurring venue then yields different combos too.
+      const items = s.isActivity ? [] : shuffled(menus.get(s.restaurant.id) ?? [], Math.random);
       const usedItems = usedItemsByVenue.get(s.restaurant.id) ?? new Set<string>();
       usedItemsByVenue.set(s.restaurant.id, usedItems);
       return {

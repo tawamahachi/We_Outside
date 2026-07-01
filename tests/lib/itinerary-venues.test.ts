@@ -1,0 +1,111 @@
+import { describe, expect, it, vi } from "vitest";
+
+// lib/restaurants.ts pulls in the Supabase client and AsyncStorage at module
+// load — neither resolves under the plain node test environment. The venue
+// assignment under test is pure, so stub those modules to import it safely.
+vi.mock("@react-native-async-storage/async-storage", () => ({
+  default: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() },
+}));
+vi.mock("../../lib/supabase", () => ({ supabase: {} }));
+
+import {
+  assignItineraryVenues,
+  type RestaurantListItem,
+} from "../../lib/restaurants";
+
+/** Small deterministic PRNG so the "variety" assertions never flake. */
+function mulberry32(seed: number): () => number {
+  return function () {
+    seed |= 0;
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+let idSeq = 0;
+function venue(over: Partial<RestaurantListItem> = {}): RestaurantListItem {
+  idSeq += 1;
+  return {
+    id: `v${idSeq}`,
+    name: `Venue ${idSeq}`,
+    slug: `venue-${idSeq}`,
+    location: "Harare",
+    description: "",
+    rating: 4,
+    priceLevel: "$$",
+    image: "",
+    trending: false,
+    estimatedTaxi: 5,
+    costPerPerson: 12,
+    vibes: [],
+    cuisines: [],
+    activities: [],
+    country: "Zimbabwe",
+    menuItemCount: 8,
+    ...over,
+  };
+}
+
+/** First food venue id of the "balanced" plan — the spot the user sees first. */
+function firstBalancedVenueId(
+  pool: RestaurantListItem[],
+  rng: () => number,
+): string | undefined {
+  const plans = assignItineraryVenues(pool, { budget: 90, stops: 3 }, rng);
+  const balanced = plans.find((p) => p.variant === "balanced");
+  return balanced?.stops.find((s) => !s.isActivity)?.restaurant.id;
+}
+
+describe("assignItineraryVenues · variety", () => {
+  it("does NOT always open with the same venue across prompts", () => {
+    // 15 near-equivalent venues — the old argmax always returned the same #1.
+    const pool = Array.from({ length: 15 }, (_, i) =>
+      venue({ rating: 4 + (i % 3) * 0.1 }),
+    );
+
+    const firsts = new Set<string>();
+    for (let seed = 1; seed <= 40; seed++) {
+      firsts.add(firstBalancedVenueId(pool, mulberry32(seed))!);
+    }
+    // Different prompts surface different first spots (the reported bug).
+    expect(firsts.size).toBeGreaterThanOrEqual(3);
+  });
+
+  it("is reproducible for a fixed rng (rng === () => 0 always takes the top pick)", () => {
+    const pool = Array.from({ length: 12 }, () => venue());
+    const a = assignItineraryVenues(pool, { budget: 90, stops: 3 }, () => 0);
+    const b = assignItineraryVenues(pool, { budget: 90, stops: 3 }, () => 0);
+    const ids = (p: typeof a) =>
+      p.flatMap((v) => v.stops.map((s) => s.restaurant.id));
+    expect(ids(a)).toEqual(ids(b));
+  });
+});
+
+describe("assignItineraryVenues · relevance is preserved", () => {
+  it("keeps honouring the cuisine filter while randomising within it", () => {
+    // Plenty of italian venues (more than the 9 slots needed) plus some sushi.
+    const italian = Array.from({ length: 12 }, () =>
+      venue({ cuisines: ["italian"] }),
+    );
+    const sushi = Array.from({ length: 6 }, () =>
+      venue({ cuisines: ["japanese"], rating: 5 }), // higher rating, wrong cuisine
+    );
+    const pool = [...italian, ...sushi];
+
+    for (let seed = 1; seed <= 30; seed++) {
+      const plans = assignItineraryVenues(
+        pool,
+        { budget: 90, stops: 3, cuisines: ["italian"] },
+        mulberry32(seed),
+      );
+      const pickedCuisines = plans.flatMap((p) =>
+        p.stops.filter((s) => !s.isActivity).map((s) => s.restaurant.cuisines),
+      );
+      // Cuisine match (+100) dominates rating, so every stop stays italian even
+      // though the sushi spots are rated higher.
+      for (const c of pickedCuisines) expect(c).toContain("italian");
+    }
+  });
+});
