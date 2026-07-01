@@ -1,13 +1,16 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
 import { isValidNewPassword } from "@/lib/auth-validation";
+import { serif, sans } from "@/lib/design";
+import { AdminCard, Btn, Field, useAdminTheme } from "@/components/admin/ui";
 import { KeyRound, Shield } from "lucide-react-native";
 
 export default function SetAdminPasswordScreen() {
   const { colors } = useTheme();
+  const admin = useAdminTheme();
   const router = useRouter();
   const { user, authLoading, setNewPassword } = useAuth();
 
@@ -50,7 +53,7 @@ export default function SetAdminPasswordScreen() {
           justifyContent: "center",
         }}
       >
-        <ActivityIndicator size="large" color={colors.accent} />
+        <ActivityIndicator size="large" color={admin.green} />
       </View>
     );
   }
@@ -66,62 +69,46 @@ export default function SetAdminPasswordScreen() {
           padding: 24,
         }}
       >
-        <View
-          style={{
-            width: 64,
-            height: 64,
-            borderWidth: 1,
-            borderColor: "#ef4444",
-            alignItems: "center",
-            justifyContent: "center",
-            marginBottom: 18,
-          }}
-        >
-          <Shield size={28} color="#ef4444" />
-        </View>
-        <Text
-          style={{
-            color: colors.textPrimary,
-            fontSize: 24,
-            fontWeight: "800",
-            marginBottom: 8,
-            textAlign: "center",
-          }}
-        >
-          Link Invalid or Expired
-        </Text>
-        <Text
-          style={{
-            color: colors.textSecondary,
-            fontSize: 14,
-            textAlign: "center",
-            lineHeight: 22,
-            marginBottom: 20,
-            maxWidth: 420,
-          }}
-        >
-          Ask the admin who invited you to resend the invite from the Team tab.
-        </Text>
-        <Pressable
-          onPress={() => router.replace("/admin" as any)}
-          style={{
-            paddingHorizontal: 20,
-            paddingVertical: 12,
-            borderWidth: 1,
-            borderColor: colors.textPrimary,
-          }}
-        >
-          <Text
+        <AdminCard style={{ width: "100%", maxWidth: 420, padding: 24, alignItems: "center" }} stripe={admin.danger}>
+          <View
             style={{
-              color: colors.textPrimary,
-              fontSize: 13,
-              fontWeight: "800",
-              letterSpacing: 1,
+              width: 52,
+              height: 52,
+              borderRadius: 26,
+              backgroundColor: admin.danger + "16",
+              alignItems: "center",
+              justifyContent: "center",
+              marginBottom: 14,
             }}
           >
-            BACK TO SIGN IN
+            <Shield size={24} color={admin.danger} />
+          </View>
+          <Text
+            style={{
+              fontFamily: serif,
+              color: colors.textPrimary,
+              fontSize: 21,
+              fontWeight: "700",
+              marginBottom: 8,
+              textAlign: "center",
+            }}
+          >
+            Link invalid or expired
           </Text>
-        </Pressable>
+          <Text
+            style={{
+              fontFamily: sans,
+              color: colors.textSecondary,
+              fontSize: 13,
+              textAlign: "center",
+              lineHeight: 20,
+              marginBottom: 20,
+            }}
+          >
+            Ask the admin who invited you to resend the invite from the Team tab.
+          </Text>
+          <Btn label="Back to sign in" kind="ghost" onPress={() => router.replace("/admin" as any)} />
+        </AdminCard>
       </View>
     );
   }
@@ -136,114 +123,90 @@ export default function SetAdminPasswordScreen() {
         padding: 24,
       }}
     >
-      <View
-        style={{
-          width: 64,
-          height: 64,
-          borderWidth: 1,
-          borderColor: colors.textPrimary,
-          alignItems: "center",
-          justifyContent: "center",
-          marginBottom: 18,
-        }}
-      >
-        <KeyRound size={28} color={colors.textPrimary} />
-      </View>
-      <Text
-        style={{
-          color: colors.textPrimary,
-          fontSize: 24,
-          fontWeight: "800",
-          marginBottom: 8,
-        }}
-      >
-        Set Your Admin Password
-      </Text>
-      <Text
-        style={{
-          color: colors.textSecondary,
-          fontSize: 14,
-          textAlign: "center",
-          lineHeight: 22,
-          marginBottom: 20,
-          maxWidth: 420,
-        }}
-      >
-        Choose a password to finish activating your admin account.
-      </Text>
-
-      <View style={{ width: "100%", maxWidth: 320, gap: 10 }}>
-        <TextInput
-          value={password}
-          onChangeText={setPassword}
-          placeholder="New password"
-          placeholderTextColor={colors.textSecondary}
-          secureTextEntry
-          editable={!submitting}
-          style={{
-            borderWidth: 1,
-            borderColor: colors.border,
-            color: colors.textPrimary,
-            paddingHorizontal: 14,
-            paddingVertical: 12,
-            fontSize: 14,
-          }}
-        />
-        <TextInput
-          value={confirmPassword}
-          onChangeText={setConfirmPassword}
-          placeholder="Confirm password"
-          placeholderTextColor={colors.textSecondary}
-          secureTextEntry
-          editable={!submitting}
-          style={{
-            borderWidth: 1,
-            borderColor: colors.border,
-            color: colors.textPrimary,
-            paddingHorizontal: 14,
-            paddingVertical: 12,
-            fontSize: 14,
-          }}
-        />
-
-        {error && (
-          <Text style={{ color: "#ef4444", fontSize: 13, textAlign: "center" }}>
-            {error}
+      <View style={{ width: "100%", maxWidth: 400 }}>
+        <View style={{ alignItems: "center", marginBottom: 24 }}>
+          <View
+            style={{
+              width: 56,
+              height: 56,
+              borderRadius: 18,
+              backgroundColor: admin.green,
+              alignItems: "center",
+              justifyContent: "center",
+              marginBottom: 14,
+            }}
+          >
+            <KeyRound size={26} color="#F4F1EA" />
+          </View>
+          <Text
+            style={{
+              fontFamily: serif,
+              color: colors.textPrimary,
+              fontSize: 26,
+              fontWeight: "700",
+              letterSpacing: -0.4,
+              textAlign: "center",
+            }}
+          >
+            Set your admin password
           </Text>
-        )}
+          <Text
+            style={{
+              fontFamily: sans,
+              color: colors.textSecondary,
+              fontSize: 13,
+              textAlign: "center",
+              lineHeight: 20,
+              marginTop: 6,
+            }}
+          >
+            Choose a password to finish activating your admin account.
+          </Text>
+        </View>
 
-        <Pressable
-          onPress={handleSubmit}
-          disabled={submitting || !password || !confirmPassword}
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 8,
-            backgroundColor: colors.textPrimary,
-            paddingHorizontal: 20,
-            paddingVertical: 12,
-            borderWidth: 1,
-            borderColor: colors.textPrimary,
-            opacity: submitting || !password || !confirmPassword ? 0.6 : 1,
-            marginTop: 4,
-          }}
-        >
-          {submitting ? (
-            <ActivityIndicator size="small" color={colors.background} />
-          ) : (
-            <Text
+        <AdminCard style={{ padding: 24 }}>
+          <Field
+            label="New password"
+            value={password}
+            onChangeText={setPassword}
+            placeholder="At least 8 characters"
+            secureTextEntry
+            editable={!submitting}
+            containerStyle={{ marginBottom: 14 }}
+          />
+          <Field
+            label="Confirm password"
+            value={confirmPassword}
+            onChangeText={setConfirmPassword}
+            placeholder="Repeat the password"
+            secureTextEntry
+            editable={!submitting}
+            containerStyle={{ marginBottom: 16 }}
+          />
+
+          {error && (
+            <View
               style={{
-                color: colors.background,
-                fontSize: 13,
-                fontWeight: "800",
-                letterSpacing: 1,
+                backgroundColor: admin.danger + "16",
+                borderRadius: 12,
+                paddingHorizontal: 12,
+                paddingVertical: 10,
+                marginBottom: 14,
               }}
             >
-              SET PASSWORD
-            </Text>
+              <Text style={{ fontFamily: sans, color: admin.danger, fontSize: 13, fontWeight: "600", textAlign: "center" }}>
+                {error}
+              </Text>
+            </View>
           )}
-        </Pressable>
+
+          <Btn
+            label="Set password"
+            onPress={handleSubmit}
+            loading={submitting}
+            disabled={!password || !confirmPassword}
+          />
+        </AdminCard>
       </View>
     </View>
   );

@@ -457,8 +457,8 @@ function Step3Branch({
             onPress={() => setBranchStatus(s)}
             style={{
               flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: 10,
-              backgroundColor: branchStatus === s ? (s === 'Open' ? '#22c55e' : '#ef4444') : colors.surface,
-              borderColor: branchStatus === s ? (s === 'Open' ? '#22c55e' : '#ef4444') : colors.border,
+              backgroundColor: branchStatus === s ? (s === 'Open' ? '#3E7C4F' : '#B4532E') : colors.surface,
+              borderColor: branchStatus === s ? (s === 'Open' ? '#3E7C4F' : '#B4532E') : colors.border,
               borderWidth: 1,
             }}
           >
@@ -601,7 +601,7 @@ function Step4Menu({
               {csvFileName ? csvFileName : 'Tap to select CSV file'}
             </Text>
             {csvRows.length > 0 && (
-              <Text style={{ color: '#22c55e', fontWeight: '700', fontSize: 12 }}>
+              <Text style={{ color: '#3E7C4F', fontWeight: '700', fontSize: 12 }}>
                 ✓ {csvRows.length} row{csvRows.length !== 1 ? 's' : ''} parsed
               </Text>
             )}
@@ -613,7 +613,7 @@ function Step4Menu({
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>PREVIEW (first 5 rows)</Text>
                 <TouchableOpacity onPress={() => { setCsvRows([]); setCsvFileName(''); }}>
-                  <Text style={{ color: '#ef4444', fontSize: 12, fontWeight: '700' }}>Clear</Text>
+                  <Text style={{ color: '#B4532E', fontSize: 12, fontWeight: '700' }}>Clear</Text>
                 </TouchableOpacity>
               </View>
               {csvRows.slice(0, 5).map((row: WizardCsvRow, i: number) => (
@@ -692,7 +692,7 @@ function Step4Menu({
                           )}
                         </View>
                         <TouchableOpacity onPress={() => removeManualItem(globalIdx)} style={{ padding: 4 }}>
-                          <Trash2 size={14} color="#ef4444" />
+                          <Trash2 size={14} color="#B4532E" />
                         </TouchableOpacity>
                       </View>
                     );

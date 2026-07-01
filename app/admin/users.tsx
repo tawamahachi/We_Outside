@@ -6,6 +6,8 @@ import {
 import { supabase } from '@/lib/supabase';
 import { useTheme } from '@/context/ThemeContext';
 import { TIERS, type TierKey } from '@/lib/subscription-tiers';
+import { serif, sans, SOFT_SHADOW_SM } from '@/lib/design';
+import { EmptyState, LoadingState, useAdminTheme } from '@/components/admin/ui';
 import { X, ChevronRight, User } from 'lucide-react-native';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -32,10 +34,11 @@ type PaymentRow = {
 
 const ALL_TIERS: TierKey[] = ['explorer', 'weekly_pass', 'vibe_pass'];
 
+// Warm Golden Hour tier palette: neutral taupe / sage-info / terracotta.
 const TIER_COLORS: Record<TierKey, { bg: string; text: string; border: string }> = {
-  explorer:    { bg: '#64748b20', text: '#94a3b8', border: '#64748b' },
-  weekly_pass: { bg: '#0ea5e920', text: '#38bdf8', border: '#0ea5e9' },
-  vibe_pass:   { bg: '#7c3aed20', text: '#a78bfa', border: '#7c3aed' },
+  explorer:    { bg: '#6A625820', text: '#6A6258', border: '#9E8F82' },
+  weekly_pass: { bg: '#5A769920', text: '#5A7699', border: '#5A7699' },
+  vibe_pass:   { bg: '#C96E3F20', text: '#C96E3F', border: '#C96E3F' },
 };
 
 const TIER_LABELS: Record<TierKey, string> = {
@@ -47,8 +50,8 @@ const TIER_LABELS: Record<TierKey, string> = {
 function TierBadge({ tier }: { tier: TierKey }) {
   const c = TIER_COLORS[tier];
   return (
-    <View style={{ backgroundColor: c.bg, borderColor: c.border, borderWidth: 1, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 }}>
-      <Text style={{ color: c.text, fontWeight: '700', fontSize: 11 }}>{TIER_LABELS[tier]}</Text>
+    <View style={{ backgroundColor: c.bg, borderColor: c.border, borderWidth: 1, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 }}>
+      <Text style={{ fontFamily: sans, color: c.text, fontWeight: '700', fontSize: 11 }}>{TIER_LABELS[tier]}</Text>
     </View>
   );
 }
@@ -56,8 +59,8 @@ function TierBadge({ tier }: { tier: TierKey }) {
 function StatusBadge({ status }: { status: string }) {
   const isActive = status === 'active';
   return (
-    <View style={{ backgroundColor: isActive ? '#22c55e20' : '#ef444420', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 }}>
-      <Text style={{ color: isActive ? '#22c55e' : '#ef4444', fontWeight: '700', fontSize: 11 }}>{status.toUpperCase()}</Text>
+    <View style={{ backgroundColor: isActive ? '#3E7C4F20' : '#B4532E20', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 }}>
+      <Text style={{ fontFamily: sans, color: isActive ? '#3E7C4F' : '#B4532E', fontWeight: '700', fontSize: 11 }}>{status.toUpperCase()}</Text>
     </View>
   );
 }
@@ -68,6 +71,7 @@ function StatusBadge({ status }: { status: string }) {
 
 export default function AdminUsers() {
   const { colors } = useTheme();
+  const admin = useAdminTheme();
 
   const [loading, setLoading] = useState(true);
   const [users, setUsers] = useState<UserRow[]>([]);
@@ -232,7 +236,7 @@ export default function AdminUsers() {
 
   const renderUser = ({ item: u }: { item: UserRow }) => (
     <TouchableOpacity onPress={() => openUser(u)}
-      style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 14, padding: 14, marginBottom: 10, flexDirection: 'row', alignItems: 'center' }}>
+      style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 10, flexDirection: 'row', alignItems: 'center', ...SOFT_SHADOW_SM }}>
       {/* Avatar */}
       <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: TIER_COLORS[u.tier].bg, borderWidth: 1, borderColor: TIER_COLORS[u.tier].border, alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
         <Text style={{ color: TIER_COLORS[u.tier].text, fontWeight: '800', fontSize: 16 }}>
@@ -269,21 +273,21 @@ export default function AdminUsers() {
 
       {/* Stats header */}
       <View style={{ flexDirection: 'row', padding: 16, gap: 10 }}>
-        <View style={{ flex: 1, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 12, padding: 14, alignItems: 'center' }}>
-          <Text style={{ color: colors.textPrimary, fontSize: 28, fontWeight: '900' }}>{users.length}</Text>
-          <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '600', marginTop: 2 }}>Total Users</Text>
+        <View style={{ flex: 1, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 16, padding: 14, alignItems: 'center', ...SOFT_SHADOW_SM }}>
+          <Text style={{ fontFamily: serif, color: colors.textPrimary, fontSize: 28, fontWeight: '700' }}>{users.length}</Text>
+          <Text style={{ fontFamily: sans, color: colors.textSecondary, fontSize: 12, fontWeight: '600', marginTop: 2 }}>Total Users</Text>
         </View>
-        <View style={{ flex: 1, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 12, padding: 14, alignItems: 'center' }}>
-          <Text style={{ color: colors.accent, fontSize: 28, fontWeight: '900' }}>{paidCount}</Text>
-          <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '600', marginTop: 2 }}>Active Paid</Text>
+        <View style={{ flex: 1, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 16, padding: 14, alignItems: 'center', ...SOFT_SHADOW_SM }}>
+          <Text style={{ fontFamily: serif, color: admin.green, fontSize: 28, fontWeight: '700' }}>{paidCount}</Text>
+          <Text style={{ fontFamily: sans, color: colors.textSecondary, fontSize: 12, fontWeight: '600', marginTop: 2 }}>Active Paid</Text>
         </View>
       </View>
 
       {/* Search */}
       <View style={{ paddingHorizontal: 16, marginBottom: 10 }}>
         <TextInput value={search} onChangeText={setSearch}
-          style={{ backgroundColor: colors.surface, color: colors.textPrimary, borderColor: colors.border, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11, fontSize: 14 }}
-          placeholder="Search by email…" placeholderTextColor={colors.textSecondary} />
+          style={{ backgroundColor: colors.surface, color: colors.textPrimary, borderColor: colors.border, borderWidth: 1, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 11, fontSize: 14, fontFamily: sans }}
+          placeholder="Search by email…" placeholderTextColor={colors.textSemi} />
       </View>
 
       {/* Tier filter chips */}
@@ -304,18 +308,13 @@ export default function AdminUsers() {
 
       {/* List */}
       {loading ? (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <ActivityIndicator size="large" color={colors.accent} />
-          <Text style={{ color: colors.textSecondary, marginTop: 12, fontWeight: '600' }}>Loading users…</Text>
-        </View>
+        <LoadingState label="Loading users…" />
       ) : filtered.length === 0 ? (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 }}>
-          <User size={36} color={colors.textSecondary} style={{ marginBottom: 12 }} />
-          <Text style={{ color: colors.textSecondary, fontWeight: '700', fontSize: 16 }}>No users found</Text>
-          <Text style={{ color: colors.textSemi, fontSize: 13, marginTop: 6, textAlign: 'center' }}>
-            {search ? 'Try a different search.' : 'Users with subscriptions or payment submissions will appear here.'}
-          </Text>
-        </View>
+        <EmptyState
+          icon={<User size={36} color={colors.textSemi} />}
+          title="No users found"
+          message={search ? 'Try a different search.' : 'Users with subscriptions or payment submissions will appear here.'}
+        />
       ) : (
         <FlatList data={filtered} keyExtractor={u => u.user_id}
           renderItem={renderUser}
@@ -327,11 +326,11 @@ export default function AdminUsers() {
       {/* ── User detail modal ──────────────────────────────────────────────── */}
       <Modal visible={!!selectedUser} animationType="slide" transparent onRequestClose={() => setSelectedUser(null)}>
         <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.55)' }}>
-          <View style={{ backgroundColor: colors.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '90%' }}>
+          <View style={{ backgroundColor: colors.background, borderTopLeftRadius: 28, borderTopRightRadius: 28, maxHeight: '90%', width: '100%', maxWidth: 560, alignSelf: 'center' }}>
             {/* Modal header */}
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 20, borderBottomWidth: 1, borderBottomColor: colors.border }}>
               <View style={{ flex: 1 }}>
-                <Text style={{ color: colors.textPrimary, fontSize: 18, fontWeight: '800' }} numberOfLines={1}>
+                <Text style={{ fontFamily: serif, color: colors.textPrimary, fontSize: 19, fontWeight: '700' }} numberOfLines={1}>
                   {selectedUser?.email ?? selectedUser?.user_id ?? ''}
                 </Text>
                 <View style={{ flexDirection: 'row', gap: 6, marginTop: 6 }}>
@@ -380,9 +379,9 @@ export default function AdminUsers() {
                 Sets tier to active with a 30-day period starting now. Use for manual overrides and support adjustments.
               </Text>
               <TouchableOpacity onPress={saveTierAdjustment} disabled={saving || adjustingTier === selectedUser?.tier}
-                style={{ backgroundColor: adjustingTier !== selectedUser?.tier ? colors.textPrimary : colors.border, borderRadius: 12, padding: 14, alignItems: 'center', marginBottom: 28 }}>
-                {saving ? <ActivityIndicator color={colors.background} /> : (
-                  <Text style={{ color: colors.background, fontWeight: '800', fontSize: 15 }}>
+                style={{ backgroundColor: adjustingTier !== selectedUser?.tier ? admin.green : colors.border, borderRadius: 999, padding: 14, alignItems: 'center', marginBottom: 28 }}>
+                {saving ? <ActivityIndicator color="#FBFAF5" /> : (
+                  <Text style={{ fontFamily: sans, color: adjustingTier !== selectedUser?.tier ? '#FBFAF5' : colors.textSecondary, fontWeight: '800', fontSize: 15 }}>
                     {adjustingTier === selectedUser?.tier ? 'No Change' : `Set to ${TIER_LABELS[adjustingTier ?? 'explorer']}`}
                   </Text>
                 )}
@@ -409,8 +408,8 @@ export default function AdminUsers() {
                       {p.amount_usd != null && (
                         <Text style={{ color: colors.textPrimary, fontWeight: '800', fontSize: 14 }}>${p.amount_usd.toFixed(2)}</Text>
                       )}
-                      <View style={{ backgroundColor: p.status === 'approved' ? '#22c55e20' : p.status === 'pending' ? '#f59e0b20' : '#ef444420', borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3, marginTop: 4 }}>
-                        <Text style={{ color: p.status === 'approved' ? '#22c55e' : p.status === 'pending' ? '#f59e0b' : '#ef4444', fontSize: 11, fontWeight: '700' }}>
+                      <View style={{ backgroundColor: (p.status === 'approved' ? admin.ok : p.status === 'pending' ? admin.warn : admin.danger) + '20', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, marginTop: 4 }}>
+                        <Text style={{ fontFamily: sans, color: p.status === 'approved' ? admin.ok : p.status === 'pending' ? admin.warn : admin.danger, fontSize: 11, fontWeight: '700' }}>
                           {p.status.toUpperCase()}
                         </Text>
                       </View>

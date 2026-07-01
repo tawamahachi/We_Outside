@@ -12,17 +12,43 @@ import { supabase } from "./supabase";
 export interface RevenueMetrics {
   approved_total: number;
   approved_mtd: number;
+  /** v2 — previous calendar month's approved revenue, for the MoM delta. */
+  approved_prev_month?: number;
   approved_30d: number;
   pending_value: number;
+  /** v2 — all-time approved revenue keyed by payment method. */
+  by_method?: Record<string, number>;
+  /** v2 — all-time approved revenue keyed by tier. */
+  by_tier?: Record<string, number>;
+}
+
+export interface ExpiringSubscription {
+  email: string | null;
+  tier: string;
+  ends_on: string; // "YYYY-MM-DD"
+}
+
+export interface SignupDailyPoint {
+  day: string; // "YYYY-MM-DD"
+  count: number;
 }
 
 export interface SubscriberMetrics {
   total_users: number;
+  /** v2 — true registered-user count (auth.users). */
+  users_total?: number;
+  /** v2 — distinct users with at least one approved payment (funnel). */
+  ever_paid?: number;
   active_paid: number;
   /** Active/trialing counts keyed by tier, e.g. { explorer: 10, vibe_pass: 4 }. */
   by_tier: Record<string, number>;
   new_mtd: number;
   cancelled_mtd: number;
+  /** v2 — paid subs whose period ends within 7 days (renewal risk). */
+  expiring_7d?: number;
+  expiring_list?: ExpiringSubscription[];
+  /** v2 — signups per day, last 14 days, zero-filled. */
+  signups_daily?: SignupDailyPoint[];
 }
 
 export interface EngagementMetrics {
@@ -30,6 +56,17 @@ export interface EngagementMetrics {
   saved_plans_total: number;
   completed_plans: number;
   saved_plans_7d: number;
+  /** v2 */
+  reviews_total?: number;
+  avg_rating?: number | null;
+  saved_spots_total?: number;
+}
+
+export interface TopVenue {
+  name: string;
+  saves: number;
+  reviews: number;
+  avg_rating: number | null;
 }
 
 export interface PendingMetrics {
@@ -68,6 +105,8 @@ export interface DashboardMetrics {
   engagement: EngagementMetrics;
   pending: PendingMetrics;
   catalog: CatalogMetrics;
+  /** v2 — venues ranked by saves + reviews. */
+  top_venues?: TopVenue[];
   revenue_daily: RevenueDailyPoint[];
   recent_payments: RecentPayment[];
 }

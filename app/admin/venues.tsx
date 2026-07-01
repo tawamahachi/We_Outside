@@ -274,8 +274,8 @@ export default function AdminVenues() {
                     <TouchableOpacity onPress={() => openEditForm(venue)} style={{ backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, zIndex: 10 }} className="p-2.5 rounded-xl">
                       <View style={{ pointerEvents: 'none' }}><Pencil size={20} color={colors.accent} /></View>
                     </TouchableOpacity>
-                    <TouchableOpacity onPress={() => handleDelete(venue.id)} style={{ backgroundColor: '#ef444420', zIndex: 10 }} className="p-2.5 rounded-xl">
-                      <View style={{ pointerEvents: 'none' }}><Trash2 size={20} color="#ef4444" /></View>
+                    <TouchableOpacity onPress={() => handleDelete(venue.id)} style={{ backgroundColor: '#B4532E20', zIndex: 10 }} className="p-2.5 rounded-xl">
+                      <View style={{ pointerEvents: 'none' }}><Trash2 size={20} color="#B4532E" /></View>
                     </TouchableOpacity>
                   </View>
                 </View>

@@ -473,29 +473,29 @@ export default function AdminMenus() {
           <View style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 16, padding: 20, marginBottom: 24 }}>
             {/* Summary */}
             <View style={{ flexDirection: 'row', gap: 12, marginBottom: 16 }}>
-              <View style={{ flex: 1, backgroundColor: '#22c55e18', borderColor: '#22c55e', borderWidth: 1, borderRadius: 10, padding: 12, alignItems: 'center' }}>
-                <Text style={{ color: '#22c55e', fontSize: 24, fontWeight: '800' }}>{csvOk}</Text>
-                <Text style={{ color: '#22c55e', fontSize: 12, fontWeight: '600' }}>Inserted</Text>
+              <View style={{ flex: 1, backgroundColor: '#3E7C4F18', borderColor: '#3E7C4F', borderWidth: 1, borderRadius: 10, padding: 12, alignItems: 'center' }}>
+                <Text style={{ color: '#3E7C4F', fontSize: 24, fontWeight: '800' }}>{csvOk}</Text>
+                <Text style={{ color: '#3E7C4F', fontSize: 12, fontWeight: '600' }}>Inserted</Text>
               </View>
-              <View style={{ flex: 1, backgroundColor: '#ef444418', borderColor: '#ef4444', borderWidth: 1, borderRadius: 10, padding: 12, alignItems: 'center' }}>
-                <Text style={{ color: '#ef4444', fontSize: 24, fontWeight: '800' }}>{csvErrors}</Text>
-                <Text style={{ color: '#ef4444', fontSize: 12, fontWeight: '600' }}>Failed</Text>
+              <View style={{ flex: 1, backgroundColor: '#B4532E18', borderColor: '#B4532E', borderWidth: 1, borderRadius: 10, padding: 12, alignItems: 'center' }}>
+                <Text style={{ color: '#B4532E', fontSize: 24, fontWeight: '800' }}>{csvErrors}</Text>
+                <Text style={{ color: '#B4532E', fontSize: 12, fontWeight: '600' }}>Failed</Text>
               </View>
             </View>
 
             {/* Error details */}
             {csvResults.filter(r => r.status === 'error').map((r, idx) => (
               <View key={idx} style={{ flexDirection: 'row', alignItems: 'flex-start', marginBottom: 8, gap: 8 }}>
-                <View style={{ pointerEvents: 'none' }}><AlertCircle size={16} color="#ef4444" /></View>
-                <Text style={{ color: '#ef4444', fontSize: 13, flex: 1 }}>
+                <View style={{ pointerEvents: 'none' }}><AlertCircle size={16} color="#B4532E" /></View>
+                <Text style={{ color: '#B4532E', fontSize: 13, flex: 1 }}>
                   Row {r.row}: {r.message}
                 </Text>
               </View>
             ))}
             {csvOk > 0 && csvErrors === 0 && (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <View style={{ pointerEvents: 'none' }}><CheckCircle size={18} color="#22c55e" /></View>
-                <Text style={{ color: '#22c55e', fontWeight: '600' }}>All items uploaded successfully!</Text>
+                <View style={{ pointerEvents: 'none' }}><CheckCircle size={18} color="#3E7C4F" /></View>
+                <Text style={{ color: '#3E7C4F', fontWeight: '600' }}>All items uploaded successfully!</Text>
               </View>
             )}
           </View>
@@ -519,7 +519,7 @@ export default function AdminMenus() {
           <View>
             <Text style={{ color: colors.textSecondary, marginBottom: 8, fontWeight: '600' }}>Category *</Text>
             {categories.length === 0 ? (
-              <Text style={{ color: '#ef4444' }}>Create a category first.</Text>
+              <Text style={{ color: '#B4532E' }}>Create a category first.</Text>
             ) : (
               <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                 {categories.map(c => (
@@ -613,7 +613,7 @@ export default function AdminMenus() {
                 <View key={c.id} style={{ backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, flexDirection: 'row', alignItems: 'center', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}>
                   <Text style={{ color: colors.textPrimary, fontWeight: '600', marginRight: 8 }}>{c.name}</Text>
                   <TouchableOpacity onPress={() => handleDeleteCategory(c.id)} style={{ zIndex: 10 }}>
-                    <View style={{ pointerEvents: 'none' }}><X size={14} color="#ef4444" /></View>
+                    <View style={{ pointerEvents: 'none' }}><X size={14} color="#B4532E" /></View>
                   </TouchableOpacity>
                 </View>
               ))}
@@ -647,8 +647,8 @@ export default function AdminMenus() {
                 <TouchableOpacity onPress={() => openEditItem(item)} style={{ backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, padding: 10, borderRadius: 10, zIndex: 10 }}>
                   <View style={{ pointerEvents: 'none' }}><Pencil size={17} color={colors.accent} /></View>
                 </TouchableOpacity>
-                <TouchableOpacity onPress={() => handleDeleteItem(item.id)} style={{ backgroundColor: '#ef444418', padding: 10, borderRadius: 10, zIndex: 10 }}>
-                  <View style={{ pointerEvents: 'none' }}><Trash2 size={17} color="#ef4444" /></View>
+                <TouchableOpacity onPress={() => handleDeleteItem(item.id)} style={{ backgroundColor: '#B4532E18', padding: 10, borderRadius: 10, zIndex: 10 }}>
+                  <View style={{ pointerEvents: 'none' }}><Trash2 size={17} color="#B4532E" /></View>
                 </TouchableOpacity>
               </View>
             </View>

@@ -8,10 +8,12 @@ import { supabase } from '@/lib/supabase';
 import { useTheme } from '@/context/ThemeContext';
 import { useRouter, useFocusEffect } from 'expo-router';
 import {
-  Search, Plus, X, AlertCircle, CheckCircle2,
+  Search, Plus, X, CheckCircle2,
   RefreshCw, ChevronRight, Trash2, EyeOff,
 } from 'lucide-react-native';
 import { vibeLabel } from '@/lib/vibes';
+import { serif, sans, SOFT_SHADOW_SM } from '@/lib/design';
+import { Chip, EmptyState, useAdminTheme } from '@/components/admin/ui';
 import { AddVenueWizard } from './add-venue-wizard';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
@@ -75,6 +77,7 @@ function applyFilter(items: RestaurantCard[], filter: FilterKey): RestaurantCard
 
 export default function AdminRestaurantList() {
   const { colors } = useTheme();
+  const admin = useAdminTheme();
   const router = useRouter();
 
   const [restaurants, setRestaurants] = useState<RestaurantCard[]>([]);
@@ -191,53 +194,53 @@ export default function AdminRestaurantList() {
      <View style={{ flex: 1, width: '100%', maxWidth: 820, alignSelf: 'center' }}>
 
       {/* Stats bar */}
-      <View style={{ flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.border, paddingHorizontal: 12, paddingVertical: 10 }}>
+      <View style={{ flexDirection: 'row', paddingHorizontal: 12, paddingVertical: 12 }}>
         {[
-          { label: 'Total', value: String(stats.total), color: colors.accent },
-          { label: 'No Menu', value: String(stats.noMenu), color: stats.noMenu > 0 ? '#ef4444' : '#22c55e' },
-          { label: 'No Location', value: String(stats.noLocation), color: stats.noLocation > 0 ? '#ef4444' : '#22c55e' },
-          { label: 'Hidden', value: String(stats.hidden), color: stats.hidden > 0 ? '#f59e0b' : '#22c55e' },
+          { label: 'Total', value: String(stats.total), color: admin.green },
+          { label: 'No Menu', value: String(stats.noMenu), color: stats.noMenu > 0 ? admin.danger : admin.ok },
+          { label: 'No Location', value: String(stats.noLocation), color: stats.noLocation > 0 ? admin.danger : admin.ok },
+          { label: 'Hidden', value: String(stats.hidden), color: stats.hidden > 0 ? admin.warn : admin.ok },
         ].map((s, i, arr) => (
-          <View key={s.label} style={{ flex: 1, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 10, paddingVertical: 8, alignItems: 'center', marginRight: i < arr.length - 1 ? 8 : 0 }}>
-            <Text style={{ color: loading ? colors.textSecondary : s.color, fontSize: 20, fontWeight: '800' }}>{loading ? '…' : s.value}</Text>
-            <Text style={{ color: colors.textSecondary, fontSize: 10, fontWeight: '600', marginTop: 1 }}>{s.label}</Text>
+          <View key={s.label} style={{ flex: 1, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 14, paddingVertical: 10, alignItems: 'center', marginRight: i < arr.length - 1 ? 8 : 0, ...SOFT_SHADOW_SM }}>
+            <Text style={{ fontFamily: serif, color: loading ? colors.textSecondary : s.color, fontSize: 20, fontWeight: '700' }}>{loading ? '…' : s.value}</Text>
+            <Text style={{ fontFamily: sans, color: colors.textSecondary, fontSize: 10, fontWeight: '600', marginTop: 1 }}>{s.label}</Text>
           </View>
         ))}
       </View>
 
       {/* Search + Add + Refresh */}
-      <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 4, flexDirection: 'row', alignItems: 'center' }}>
-        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, marginRight: 8 }}>
+      <View style={{ paddingHorizontal: 12, paddingBottom: 4, flexDirection: 'row', alignItems: 'center' }}>
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 10, marginRight: 8 }}>
           <Search size={16} color={colors.textSecondary} style={{ marginRight: 8 }} />
-          <TextInput placeholder="Search restaurants…" placeholderTextColor={colors.textSecondary} style={{ flex: 1, color: colors.textPrimary, fontSize: 15 }} value={search} onChangeText={setSearch} />
+          <TextInput placeholder="Search restaurants…" placeholderTextColor={colors.textSemi} style={{ flex: 1, color: colors.textPrimary, fontSize: 15, fontFamily: sans }} value={search} onChangeText={setSearch} />
           {search.length > 0 && <TouchableOpacity onPress={() => setSearch('')}><X size={14} color={colors.textSecondary} /></TouchableOpacity>}
         </View>
-        <TouchableOpacity onPress={() => setWizardVisible(true)} style={{ backgroundColor: colors.accent, borderRadius: 12, padding: 11, marginRight: 8 }}>
-          <Plus size={20} color={colors.background} />
+        <TouchableOpacity onPress={() => setWizardVisible(true)} style={{ backgroundColor: admin.green, borderRadius: 999, padding: 11, marginRight: 8 }}>
+          <Plus size={20} color="#FBFAF5" />
         </TouchableOpacity>
-        <TouchableOpacity onPress={() => fetchData(true)} style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 12, padding: 11 }}>
+        <TouchableOpacity onPress={() => fetchData(true)} style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 999, padding: 11 }}>
           <RefreshCw size={20} color={colors.textSecondary} />
         </TouchableOpacity>
       </View>
 
       {/* Filter chips */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0, marginTop: 8, marginBottom: 4 }} contentContainerStyle={{ paddingHorizontal: 12, alignItems: 'center' }}>
-        {FILTERS.map((f, i) => {
-          const active = activeFilter === f.key;
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0, marginTop: 8, marginBottom: 4 }} contentContainerStyle={{ paddingHorizontal: 12, alignItems: 'center', gap: 8 }}>
+        {FILTERS.map((f) => {
           const count = f.key === 'all' ? restaurants.length : applyFilter(restaurants, f.key).length;
           return (
-            <TouchableOpacity key={f.key} onPress={() => setActiveFilter(f.key)} style={{ backgroundColor: active ? colors.accent : colors.surface, borderColor: active ? colors.accent : colors.border, borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7, marginRight: i < FILTERS.length - 1 ? 8 : 0 }}>
-              <Text style={{ color: active ? colors.background : colors.textPrimary, fontWeight: '700', fontSize: 13 }}>
-                {f.label}{!loading ? ` (${count})` : ''}
-              </Text>
-            </TouchableOpacity>
+            <Chip
+              key={f.key}
+              label={`${f.label}${!loading ? ` (${count})` : ''}`}
+              active={activeFilter === f.key}
+              onPress={() => setActiveFilter(f.key)}
+            />
           );
         })}
       </ScrollView>
 
       {/* Result count */}
       <View style={{ paddingHorizontal: 12, marginBottom: 8 }}>
-        <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '600' }}>
+        <Text style={{ fontFamily: sans, color: colors.textSecondary, fontSize: 12, fontWeight: '600' }}>
           {loading ? 'Loading…' : `${filtered.length} restaurant${filtered.length !== 1 ? 's' : ''}`}
         </Text>
       </View>
@@ -252,21 +255,18 @@ export default function AdminRestaurantList() {
           contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 40 }}
           ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
           ListEmptyComponent={
-            <View style={{ alignItems: 'center', marginTop: 60 }}>
-              <AlertCircle size={40} color={colors.textSecondary} style={{ marginBottom: 8 }} />
-              <Text style={{ color: colors.textSecondary, fontSize: 16, fontWeight: '600' }}>No restaurants match</Text>
-            </View>
+            <EmptyState title="No restaurants match" message="Try a different search or filter." />
           }
           renderItem={({ item: r }) => {
             const pct = completeness(r);
-            const pctColor = pct >= 80 ? '#22c55e' : pct >= 50 ? '#f59e0b' : '#ef4444';
+            const pctColor = pct >= 80 ? admin.ok : pct >= 50 ? admin.warn : admin.danger;
             const displayVibes = r.vibes.slice(0, 3);
 
             return (
               <TouchableOpacity
                 activeOpacity={0.85}
                 onPress={() => router.push(`/admin/restaurant/${r.id}` as any)}
-                style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 16, overflow: 'hidden', opacity: r.is_active ? 1 : 0.6 }}
+                style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 16, overflow: 'hidden', opacity: r.is_active ? 1 : 0.6, ...SOFT_SHADOW_SM }}
               >
                 {/* Thumbnail */}
                 <View style={{ height: 120, backgroundColor: colors.border }}>
@@ -283,9 +283,9 @@ export default function AdminRestaurantList() {
                   </View>
                   {/* Hidden badge overlay */}
                   {!r.is_active && (
-                    <View style={{ position: 'absolute', top: 8, left: 8, backgroundColor: 'rgba(0,0,0,0.7)', borderColor: '#f59e0b', borderWidth: 1, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                      <EyeOff size={11} color="#f59e0b" />
-                      <Text style={{ color: '#f59e0b', fontWeight: '800', fontSize: 10, letterSpacing: 0.5 }}>HIDDEN</Text>
+                    <View style={{ position: 'absolute', top: 8, left: 8, backgroundColor: 'rgba(0,0,0,0.7)', borderColor: '#B07818', borderWidth: 1, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                      <EyeOff size={11} color="#B07818" />
+                      <Text style={{ color: '#B07818', fontWeight: '800', fontSize: 10, letterSpacing: 0.5 }}>HIDDEN</Text>
                     </View>
                   )}
                   {/* Delete button overlay */}
@@ -293,7 +293,7 @@ export default function AdminRestaurantList() {
                     onPress={() => deleteVenue(r.id, r.name)}
                     style={{ position: 'absolute', top: 8, right: 8, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 8, padding: 6 }}
                   >
-                    <Trash2 size={14} color="#ef4444" />
+                    <Trash2 size={14} color="#B4532E" />
                   </TouchableOpacity>
                   {/* Completeness badge */}
                   <View style={{ position: 'absolute', bottom: 8, right: 8, backgroundColor: pctColor + 'ee', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 }}>
@@ -305,7 +305,7 @@ export default function AdminRestaurantList() {
                 <View style={{ padding: 12 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' }}>
                     <View style={{ flex: 1, marginRight: 8 }}>
-                      <Text style={{ color: colors.textPrimary, fontSize: 17, fontWeight: '800' }} numberOfLines={1}>{r.name}</Text>
+                      <Text style={{ fontFamily: serif, color: colors.textPrimary, fontSize: 18, fontWeight: '700' }} numberOfLines={1}>{r.name}</Text>
                       <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 1 }}>
                         /{r.slug}{r.price_range ? ` · ${r.price_range}` : ''}
                       </Text>
@@ -317,8 +317,8 @@ export default function AdminRestaurantList() {
                   {displayVibes.length > 0 && (
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
                       {displayVibes.map(v => (
-                        <View key={v} style={{ backgroundColor: colors.accent + '20', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 }}>
-                          <Text style={{ color: colors.accent, fontSize: 11, fontWeight: '700' }}>{vibeLabel(v)}</Text>
+                        <View key={v} style={{ backgroundColor: admin.greenSoft, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 }}>
+                          <Text style={{ fontFamily: sans, color: admin.green, fontSize: 11, fontWeight: '700' }}>{vibeLabel(v)}</Text>
                         </View>
                       ))}
                       {r.vibes.length > 3 && (
@@ -332,21 +332,21 @@ export default function AdminRestaurantList() {
                   {/* Stats row */}
                   <View style={{ flexDirection: 'row', marginTop: 10, gap: 12 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                      <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: r.location_count > 0 ? '#22c55e' : '#ef4444', marginRight: 5 }} />
+                      <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: r.location_count > 0 ? admin.ok : admin.danger, marginRight: 5 }} />
                       <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '600' }}>
                         {r.location_count} branch{r.location_count !== 1 ? 'es' : ''}
                       </Text>
                     </View>
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                      <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: r.menu_item_count > 0 ? '#22c55e' : '#ef4444', marginRight: 5 }} />
+                      <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: r.menu_item_count > 0 ? admin.ok : admin.danger, marginRight: 5 }} />
                       <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '600' }}>
                         {r.menu_item_count} menu item{r.menu_item_count !== 1 ? 's' : ''}
                       </Text>
                     </View>
                     {!r.has_coords && r.location_count > 0 && (
                       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        <CheckCircle2 size={11} color="#f59e0b" style={{ marginRight: 4 }} />
-                        <Text style={{ color: '#f59e0b', fontSize: 12, fontWeight: '600' }}>No GPS</Text>
+                        <CheckCircle2 size={11} color={admin.warn} style={{ marginRight: 4 }} />
+                        <Text style={{ color: admin.warn, fontSize: 12, fontWeight: '600' }}>No GPS</Text>
                       </View>
                     )}
                   </View>

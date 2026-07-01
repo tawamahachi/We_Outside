@@ -1,9 +1,11 @@
 import { Tabs, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Platform, Text, View, useWindowDimensions } from "react-native";
 import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
 import { getAdminSelf, type AdminSelf } from "@/lib/admin";
+import { serif, sans } from "@/lib/design";
+import { AdminCard, Btn, Field, useAdminTheme } from "@/components/admin/ui";
 import {
   Building2,
   Image as ImageIcon,
@@ -17,9 +19,75 @@ import {
 
 const EMPTY_ADMIN_SELF: AdminSelf = { isAdmin: false, mustSetPassword: false, role: null };
 
+/** Serif "We Outside" wordmark + green OPERATOR PORTAL kicker. */
+function PortalWordmark() {
+  const { colors } = useTheme();
+  const admin = useAdminTheme();
+  return (
+    <View style={{ alignItems: "center" }}>
+      <View
+        style={{
+          width: 56,
+          height: 56,
+          borderRadius: 18,
+          backgroundColor: admin.green,
+          alignItems: "center",
+          justifyContent: "center",
+          marginBottom: 14,
+        }}
+      >
+        <Text style={{ fontFamily: serif, color: "#F4F1EA", fontSize: 24, fontWeight: "700" }}>wo</Text>
+      </View>
+      <Text
+        style={{
+          fontFamily: serif,
+          color: colors.textPrimary,
+          fontSize: 30,
+          fontWeight: "700",
+          letterSpacing: -0.5,
+        }}
+      >
+        We Outside
+      </Text>
+      <Text
+        style={{
+          fontFamily: sans,
+          color: admin.green,
+          fontSize: 11,
+          fontWeight: "800",
+          letterSpacing: 3,
+          marginTop: 6,
+        }}
+      >
+        OPERATOR PORTAL
+      </Text>
+    </View>
+  );
+}
+
+/** Full-screen cream scaffold used by every pre-auth state. */
+function PortalScaffold({ children }: { children: React.ReactNode }) {
+  const { colors } = useTheme();
+  return (
+    <View
+      style={{
+        flex: 1,
+        backgroundColor: colors.background,
+        alignItems: "center",
+        justifyContent: "center",
+        padding: 24,
+      }}
+    >
+      {children}
+    </View>
+  );
+}
+
 export default function AdminLayout() {
   const { colors } = useTheme();
+  const admin = useAdminTheme();
   const router = useRouter();
+  const { width } = useWindowDimensions();
   const { user, authLoading, signInWithAdminPassword } = useAuth();
   const [checkingAdmin, setCheckingAdmin] = useState(true);
   const [adminSelf, setAdminSelf] = useState<AdminSelf>(EMPTY_ADMIN_SELF);
@@ -28,6 +96,9 @@ export default function AdminLayout() {
   const [password, setPassword] = useState("");
   const [signingIn, setSigningIn] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  // On wide web viewports the tab bar docks as a left sidebar.
+  const sidebar = Platform.OS === "web" && width >= 1024;
 
   useEffect(() => {
     let mounted = true;
@@ -77,209 +148,165 @@ export default function AdminLayout() {
 
   if (authLoading || checkingAdmin) {
     return (
-      <View
-        style={{
-          flex: 1,
-          backgroundColor: colors.background,
-          alignItems: "center",
-          justifyContent: "center",
-          padding: 24,
-        }}
-      >
-        <ActivityIndicator size="large" color={colors.accent} />
+      <PortalScaffold>
+        <ActivityIndicator size="large" color={admin.green} />
         <Text
           style={{
+            fontFamily: sans,
             color: colors.textSecondary,
             marginTop: 14,
             fontSize: 14,
             fontWeight: "600",
           }}
         >
-          Checking admin access...
+          Checking admin access…
         </Text>
-      </View>
+      </PortalScaffold>
     );
   }
 
   if (!user) {
     return (
-      <View
-        style={{
-          flex: 1,
-          backgroundColor: colors.background,
-          alignItems: "center",
-          justifyContent: "center",
-          padding: 24,
-        }}
-      >
-        <View
-          style={{
-            width: 64,
-            height: 64,
-            borderWidth: 1,
-            borderColor: colors.textPrimary,
-            alignItems: "center",
-            justifyContent: "center",
-            marginBottom: 18,
-          }}
-        >
-          <Shield size={28} color={colors.textPrimary} />
-        </View>
-        <Text
-          style={{
-            color: colors.textPrimary,
-            fontSize: 24,
-            fontWeight: "800",
-            marginBottom: 8,
-          }}
-        >
-          Admin Sign-In Required
-        </Text>
-        <Text
-          style={{
-            color: colors.textSecondary,
-            fontSize: 14,
-            textAlign: "center",
-            lineHeight: 22,
-            marginBottom: 20,
-            maxWidth: 420,
-          }}
-        >
-          Sign in with your admin email or username and password. New admins are
-          added by an existing admin from the Team tab — there's no self-service
-          sign-up here.
-        </Text>
+      <PortalScaffold>
+        <View style={{ width: "100%", maxWidth: 400 }}>
+          <PortalWordmark />
 
-        <View style={{ width: "100%", maxWidth: 320, gap: 10 }}>
-          <TextInput
-            value={identifier}
-            onChangeText={setIdentifier}
-            placeholder="Email or username"
-            placeholderTextColor={colors.textSecondary}
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="email-address"
-            editable={!signingIn}
-            style={{
-              borderWidth: 1,
-              borderColor: colors.border,
-              color: colors.textPrimary,
-              paddingHorizontal: 14,
-              paddingVertical: 12,
-              fontSize: 14,
-            }}
-          />
-          <TextInput
-            value={password}
-            onChangeText={setPassword}
-            placeholder="Password"
-            placeholderTextColor={colors.textSecondary}
-            secureTextEntry
-            editable={!signingIn}
-            style={{
-              borderWidth: 1,
-              borderColor: colors.border,
-              color: colors.textPrimary,
-              paddingHorizontal: 14,
-              paddingVertical: 12,
-              fontSize: 14,
-            }}
-          />
-
-          {formError && (
-            <Text style={{ color: "#ef4444", fontSize: 13, textAlign: "center" }}>
-              {formError}
+          <AdminCard style={{ marginTop: 28, padding: 24 }}>
+            <Text
+              style={{
+                fontFamily: serif,
+                color: colors.textPrimary,
+                fontSize: 19,
+                fontWeight: "700",
+                marginBottom: 4,
+              }}
+            >
+              Sign in
             </Text>
-          )}
+            <Text
+              style={{
+                fontFamily: sans,
+                color: colors.textSecondary,
+                fontSize: 13,
+                lineHeight: 19,
+                marginBottom: 18,
+              }}
+            >
+              Use your admin email or username and password.
+            </Text>
 
-          <Pressable
-            onPress={handleSignIn}
-            disabled={signingIn || !identifier || !password}
+            <Field
+              label="Email or username"
+              value={identifier}
+              onChangeText={setIdentifier}
+              placeholder="you@weoutside.co.zw"
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="email-address"
+              editable={!signingIn}
+              containerStyle={{ marginBottom: 14 }}
+            />
+            <Field
+              label="Password"
+              value={password}
+              onChangeText={setPassword}
+              placeholder="••••••••"
+              secureTextEntry
+              editable={!signingIn}
+              onSubmitEditing={identifier && password ? handleSignIn : undefined}
+              containerStyle={{ marginBottom: 16 }}
+            />
+
+            {formError && (
+              <View
+                style={{
+                  backgroundColor: admin.danger + "16",
+                  borderRadius: 12,
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
+                  marginBottom: 14,
+                }}
+              >
+                <Text style={{ fontFamily: sans, color: admin.danger, fontSize: 13, fontWeight: "600", textAlign: "center" }}>
+                  {formError}
+                </Text>
+              </View>
+            )}
+
+            <Btn
+              label="Sign in"
+              onPress={handleSignIn}
+              loading={signingIn}
+              disabled={!identifier || !password}
+              icon={<LogIn size={16} color="#FBFAF5" />}
+            />
+          </AdminCard>
+
+          <Text
             style={{
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 8,
-              backgroundColor: colors.textPrimary,
-              paddingHorizontal: 20,
-              paddingVertical: 12,
-              borderWidth: 1,
-              borderColor: colors.textPrimary,
-              opacity: signingIn || !identifier || !password ? 0.6 : 1,
-              marginTop: 4,
+              fontFamily: sans,
+              color: colors.textSemi,
+              fontSize: 12,
+              lineHeight: 18,
+              textAlign: "center",
+              marginTop: 18,
+              paddingHorizontal: 12,
             }}
           >
-            {signingIn ? (
-              <ActivityIndicator size="small" color={colors.background} />
-            ) : (
-              <>
-                <LogIn size={16} color={colors.background} />
-                <Text
-                  style={{
-                    color: colors.background,
-                    fontSize: 13,
-                    fontWeight: "800",
-                    letterSpacing: 1,
-                  }}
-                >
-                  SIGN IN
-                </Text>
-              </>
-            )}
-          </Pressable>
+            New admins are added by an existing admin from the Team tab — there's
+            no self-service sign-up here.
+          </Text>
         </View>
-      </View>
+      </PortalScaffold>
     );
   }
 
   if (!adminSelf.isAdmin) {
     return (
-      <View
-        style={{
-          flex: 1,
-          backgroundColor: colors.background,
-          alignItems: "center",
-          justifyContent: "center",
-          padding: 24,
-        }}
-      >
-        <View
-          style={{
-            width: 64,
-            height: 64,
-            borderWidth: 1,
-            borderColor: "#ef4444",
-            alignItems: "center",
-            justifyContent: "center",
-            marginBottom: 18,
-          }}
-        >
-          <Shield size={28} color="#ef4444" />
+      <PortalScaffold>
+        <View style={{ width: "100%", maxWidth: 420 }}>
+          <PortalWordmark />
+          <AdminCard style={{ marginTop: 28, padding: 24, alignItems: "center" }} stripe={admin.danger}>
+            <View
+              style={{
+                width: 52,
+                height: 52,
+                borderRadius: 26,
+                backgroundColor: admin.danger + "16",
+                alignItems: "center",
+                justifyContent: "center",
+                marginBottom: 14,
+              }}
+            >
+              <Shield size={24} color={admin.danger} />
+            </View>
+            <Text
+              style={{
+                fontFamily: serif,
+                color: colors.textPrimary,
+                fontSize: 20,
+                fontWeight: "700",
+                marginBottom: 8,
+              }}
+            >
+              Access denied
+            </Text>
+            <Text
+              style={{
+                fontFamily: sans,
+                color: colors.textSecondary,
+                fontSize: 13,
+                textAlign: "center",
+                lineHeight: 20,
+              }}
+            >
+              {user.email ?? "This account"} is signed in, but it does not have an
+              admin role. Ask an existing admin to invite this account from the
+              Team tab, or add it directly in Supabase.
+            </Text>
+          </AdminCard>
         </View>
-        <Text
-          style={{
-            color: colors.textPrimary,
-            fontSize: 24,
-            fontWeight: "800",
-            marginBottom: 8,
-          }}
-        >
-          Admin Access Denied
-        </Text>
-        <Text
-          style={{
-            color: colors.textSecondary,
-            fontSize: 14,
-            textAlign: "center",
-            lineHeight: 22,
-            maxWidth: 460,
-          }}
-        >
-          {user.email ?? "This account"} is signed in, but it does not have an
-          admin role in `app_admins`. Ask an existing admin to invite this
-          account from the Team tab, or add it directly in Supabase.
-        </Text>
-      </View>
+      </PortalScaffold>
     );
   }
 
@@ -287,16 +314,9 @@ export default function AdminLayout() {
     // The redirect effect above sends this to /set-admin-password; render a
     // spinner for the one frame before that navigation lands.
     return (
-      <View
-        style={{
-          flex: 1,
-          backgroundColor: colors.background,
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <ActivityIndicator size="large" color={colors.accent} />
-      </View>
+      <PortalScaffold>
+        <ActivityIndicator size="large" color={admin.green} />
+      </PortalScaffold>
     );
   }
 
@@ -305,21 +325,46 @@ export default function AdminLayout() {
       screenOptions={{
         headerShown: true,
         headerStyle: {
-          backgroundColor: colors.surface,
+          backgroundColor: colors.background,
           borderBottomWidth: 1,
           borderBottomColor: colors.border,
+          ...(Platform.OS === "web" ? { boxShadow: "none" } : {}),
         },
+        headerShadowVisible: false,
         headerTintColor: colors.textPrimary,
-        headerTitleStyle: { fontWeight: "700" },
+        headerTitleStyle: { fontFamily: serif, fontWeight: "700", fontSize: 19 },
+        tabBarPosition: sidebar ? "left" : "bottom",
+        tabBarVariant: sidebar ? "material" : "uikit",
+        tabBarLabelPosition: sidebar ? "beside-icon" : undefined,
         tabBarStyle: {
-          backgroundColor: colors.surface,
-          borderTopWidth: 1,
-          borderTopColor: colors.border,
-          paddingBottom: 5,
-          paddingTop: 5,
+          backgroundColor: colors.background,
+          ...(sidebar
+            ? {
+                borderRightWidth: 1,
+                borderRightColor: colors.border,
+                minWidth: 220,
+                paddingTop: 12,
+              }
+            : {
+                borderTopWidth: 1,
+                borderTopColor: colors.border,
+                paddingBottom: 5,
+                paddingTop: 5,
+              }),
         },
-        tabBarActiveTintColor: colors.accent,
+        tabBarActiveTintColor: admin.green,
         tabBarInactiveTintColor: colors.textSecondary,
+        tabBarLabelStyle: { fontFamily: sans, fontWeight: "700" },
+        ...(sidebar
+          ? {
+              tabBarActiveBackgroundColor: admin.greenSoft,
+              tabBarItemStyle: {
+                borderRadius: 12,
+                marginHorizontal: 10,
+                marginVertical: 2,
+              },
+            }
+          : {}),
       }}
     >
       <Tabs.Screen

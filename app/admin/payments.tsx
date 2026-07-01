@@ -19,6 +19,8 @@ import {
   type BillingCycle,
 } from "@/lib/subscription-tiers";
 import { useTheme } from "@/context/ThemeContext";
+import { serif, sans, SOFT_SHADOW_SM } from "@/lib/design";
+import { Chip, EmptyState, LoadingState } from "@/components/admin/ui";
 import {
   CheckCircle2,
   XCircle,
@@ -29,12 +31,6 @@ import {
   ChevronUp,
   AlertCircle,
 } from "lucide-react-native";
-
-const mono = Platform.select({
-  ios: "Menlo",
-  android: "monospace",
-  default: "monospace",
-});
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -56,10 +52,11 @@ type PaymentSubmission = {
   reviewed_at: string | null;
 };
 
+// Warm Golden Hour status palette (amber / forest / rust).
 const STATUS_COLORS: Record<SubmissionStatus, string> = {
-  pending: "#D97706",
-  approved: "#059669",
-  rejected: "#EF4444",
+  pending: "#B07818",
+  approved: "#3E7C4F",
+  rejected: "#B4532E",
 };
 
 const STATUS_ICONS = {
@@ -167,11 +164,16 @@ function ReviewModal({
         <View
           style={{
             backgroundColor: colors.background,
-            borderTopWidth: 2,
+            borderTopLeftRadius: 28,
+            borderTopRightRadius: 28,
+            borderTopWidth: 3,
             borderTopColor: statusColor,
             padding: 20,
             paddingBottom: 40,
             maxHeight: "92%",
+            width: "100%",
+            maxWidth: 560,
+            alignSelf: "center",
           }}
         >
           <ScrollView showsVerticalScrollIndicator={false}>
@@ -186,14 +188,13 @@ function ReviewModal({
             >
               <Text
                 style={{
-                  fontFamily: mono,
-                  fontSize: 14,
-                  fontWeight: "900",
+                  fontFamily: serif,
+                  fontSize: 19,
+                  fontWeight: "700",
                   color: colors.textPrimary,
-                  letterSpacing: 1,
                 }}
               >
-                REVIEW SUBMISSION
+                Review submission
               </Text>
               <TouchableOpacity
                 onPress={onClose}
@@ -208,11 +209,14 @@ function ReviewModal({
             {/* Meta */}
             <View
               style={{
+                backgroundColor: colors.surface,
                 borderWidth: 1,
                 borderColor: colors.border,
-                padding: 12,
+                borderRadius: 16,
+                padding: 14,
                 marginBottom: 12,
-                gap: 6,
+                gap: 7,
+                ...SOFT_SHADOW_SM,
               }}
             >
               {[
@@ -240,12 +244,11 @@ function ReviewModal({
                 >
                   <Text
                     style={{
-                      fontFamily: mono,
-                      fontSize: 9,
+                      fontFamily: sans,
+                      fontSize: 11,
                       fontWeight: "700",
                       color: colors.textSecondary,
-                      letterSpacing: 1,
-                      width: 80,
+                      width: 88,
                       paddingTop: 1,
                     }}
                   >
@@ -253,8 +256,9 @@ function ReviewModal({
                   </Text>
                   <Text
                     style={{
-                      fontFamily: mono,
-                      fontSize: 11,
+                      fontFamily: sans,
+                      fontSize: 13,
+                      fontWeight: "600",
                       color: colors.textPrimary,
                       flex: 1,
                     }}
@@ -268,12 +272,11 @@ function ReviewModal({
               <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
                 <Text
                   style={{
-                    fontFamily: mono,
-                    fontSize: 9,
+                    fontFamily: sans,
+                    fontSize: 11,
                     fontWeight: "700",
                     color: colors.textSecondary,
-                    letterSpacing: 1,
-                    width: 80,
+                    width: 88,
                   }}
                 >
                   Status:
@@ -281,15 +284,14 @@ function ReviewModal({
                 <View
                   style={{
                     backgroundColor: `${statusColor}20`,
-                    borderWidth: 1,
-                    borderColor: statusColor,
-                    paddingHorizontal: 8,
+                    borderRadius: 999,
+                    paddingHorizontal: 10,
                     paddingVertical: 3,
                   }}
                 >
                   <Text
                     style={{
-                      fontFamily: mono,
+                      fontFamily: sans,
                       fontSize: 9,
                       fontWeight: "900",
                       color: statusColor,
@@ -311,15 +313,16 @@ function ReviewModal({
                     flexDirection: "row",
                     alignItems: "center",
                     justifyContent: "space-between",
-                    padding: 10,
+                    padding: 12,
                     borderWidth: 1,
                     borderColor: colors.border,
+                    borderRadius: 14,
                     backgroundColor: colors.surface,
                   }}
                 >
                   <Text
                     style={{
-                      fontFamily: mono,
+                      fontFamily: sans,
                       fontSize: 10,
                       fontWeight: "700",
                       color: colors.textPrimary,
@@ -338,7 +341,7 @@ function ReviewModal({
                   (proofUri ? (
                     <Image
                       source={{ uri: proofUri }}
-                      style={{ width: "100%", height: 280, resizeMode: "contain" }}
+                      style={{ width: "100%", height: 280, resizeMode: "contain", borderRadius: 14, marginTop: 8 }}
                     />
                   ) : (
                     <View
@@ -356,8 +359,9 @@ function ReviewModal({
               <View
                 style={{
                   borderWidth: 1,
-                  borderColor: "#EF444440",
-                  backgroundColor: "#EF444410",
+                  borderColor: "#B4532E40",
+                  backgroundColor: "#B4532E12",
+                  borderRadius: 14,
                   padding: 12,
                   marginBottom: 12,
                   flexDirection: "row",
@@ -365,12 +369,12 @@ function ReviewModal({
                   gap: 8,
                 }}
               >
-                <AlertCircle size={14} color="#EF4444" />
+                <AlertCircle size={14} color="#B4532E" />
                 <Text
                   style={{
-                    fontFamily: mono,
+                    fontFamily: sans,
                     fontSize: 10,
-                    color: "#EF4444",
+                    color: "#B4532E",
                     fontWeight: "700",
                   }}
                 >
@@ -384,7 +388,7 @@ function ReviewModal({
               <>
                 <Text
                   style={{
-                    fontFamily: mono,
+                    fontFamily: sans,
                     fontSize: 10,
                     fontWeight: "700",
                     color: colors.textSecondary,
@@ -402,11 +406,12 @@ function ReviewModal({
                   multiline
                   numberOfLines={3}
                   style={{
-                    borderWidth: 1,
+                    borderWidth: 1.5,
                     borderColor: colors.border,
+                    borderRadius: 14,
                     color: colors.textPrimary,
-                    fontFamily: mono,
-                    fontSize: 12,
+                    fontFamily: sans,
+                    fontSize: 13,
                     padding: 12,
                     marginBottom: 16,
                     height: 80,
@@ -426,24 +431,24 @@ function ReviewModal({
                       flex: 1,
                       paddingVertical: 14,
                       alignItems: "center",
-                      backgroundColor: "#EF444418",
+                      backgroundColor: "#B4532E14",
                       borderWidth: 1,
-                      borderColor: "#EF4444",
+                      borderColor: "#B4532E",
+                      borderRadius: 999,
                     }}
                   >
                     {saving ? (
-                      <ActivityIndicator color="#EF4444" />
+                      <ActivityIndicator color="#B4532E" />
                     ) : (
                       <Text
                         style={{
-                          fontFamily: mono,
-                          fontSize: 11,
-                          fontWeight: "900",
-                          color: "#EF4444",
-                          letterSpacing: 1,
+                          fontFamily: sans,
+                          fontSize: 13,
+                          fontWeight: "800",
+                          color: "#B4532E",
                         }}
                       >
-                        REJECT
+                        Reject
                       </Text>
                     )}
                   </TouchableOpacity>
@@ -456,7 +461,8 @@ function ReviewModal({
                       flex: 2,
                       paddingVertical: 14,
                       alignItems: "center",
-                      backgroundColor: "#059669",
+                      backgroundColor: "#3E7C4F",
+                      borderRadius: 999,
                     }}
                   >
                     {saving ? (
@@ -464,14 +470,13 @@ function ReviewModal({
                     ) : (
                       <Text
                         style={{
-                          fontFamily: mono,
-                          fontSize: 11,
-                          fontWeight: "900",
+                          fontFamily: sans,
+                          fontSize: 13,
+                          fontWeight: "800",
                           color: "#fff",
-                          letterSpacing: 1,
                         }}
                       >
-                        ✓ APPROVE & ACTIVATE
+                        Approve & activate
                       </Text>
                     )}
                   </TouchableOpacity>
@@ -486,13 +491,14 @@ function ReviewModal({
                   borderWidth: 1,
                   borderColor: statusColor,
                   backgroundColor: `${statusColor}10`,
+                  borderRadius: 14,
                   padding: 12,
                   marginTop: 8,
                 }}
               >
                 <Text
                   style={{
-                    fontFamily: mono,
+                    fontFamily: sans,
                     fontSize: 10,
                     color: statusColor,
                     fontWeight: "700",
@@ -507,7 +513,7 @@ function ReviewModal({
                 {submission.admin_note && (
                   <Text
                     style={{
-                      fontFamily: mono,
+                      fontFamily: sans,
                       fontSize: 10,
                       color: colors.textSecondary,
                     }}
@@ -518,7 +524,7 @@ function ReviewModal({
                 {submission.reviewed_at && (
                   <Text
                     style={{
-                      fontFamily: mono,
+                      fontFamily: sans,
                       fontSize: 9,
                       color: colors.textSecondary,
                       marginTop: 4,
@@ -601,21 +607,21 @@ export default function AdminPaymentsScreen() {
         <View>
           <Text
             style={{
-              fontFamily: mono,
-              fontSize: 16,
-              fontWeight: "900",
+              fontFamily: serif,
+              fontSize: 24,
+              fontWeight: "700",
               color: colors.textPrimary,
-              letterSpacing: 1,
+              letterSpacing: -0.4,
             }}
           >
-            PAYMENTS
+            Payments
           </Text>
           {pendingCount > 0 && (
             <Text
               style={{
-                fontFamily: mono,
-                fontSize: 10,
-                color: "#D97706",
+                fontFamily: sans,
+                fontSize: 12,
+                color: "#B07818",
                 fontWeight: "700",
                 marginTop: 2,
               }}
@@ -632,8 +638,8 @@ export default function AdminPaymentsScreen() {
             backgroundColor: colors.surface,
             borderWidth: 1,
             borderColor: colors.border,
-            padding: 9,
-            borderRadius: 8,
+            padding: 10,
+            borderRadius: 999,
           }}
         >
           <RefreshCw size={16} color={colors.textSecondary} />
@@ -652,62 +658,24 @@ export default function AdminPaymentsScreen() {
           alignItems: "center",
         }}
       >
-        {(["all", "pending", "approved", "rejected"] as const).map((s) => {
-          const active = filterStatus === s;
-          const color =
-            s === "all"
-              ? colors.textPrimary
-              : STATUS_COLORS[s as SubmissionStatus];
-          return (
-            <TouchableOpacity
-              key={s}
-              onPress={() => setFilterStatus(s)}
-              style={{
-                paddingHorizontal: 14,
-                paddingVertical: 6,
-                backgroundColor: active ? color : colors.surface,
-                borderWidth: 1,
-                borderColor: active ? color : colors.border,
-                borderRadius: 999,
-              }}
-            >
-              <Text
-                style={{
-                  fontFamily: mono,
-                  fontSize: 11,
-                  fontWeight: "700",
-                  color: active ? "#fff" : colors.textPrimary,
-                }}
-              >
-                {s.toUpperCase()}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
+        {(["all", "pending", "approved", "rejected"] as const).map((s) => (
+          <Chip
+            key={s}
+            label={s === "all" ? "All" : s.charAt(0).toUpperCase() + s.slice(1)}
+            active={filterStatus === s}
+            onPress={() => setFilterStatus(s)}
+          />
+        ))}
       </ScrollView>
 
       {/* List */}
       {loading ? (
-        <ActivityIndicator
-          size="large"
-          color={colors.accent}
-          style={{ marginTop: 40 }}
-        />
+        <LoadingState label="Loading submissions…" />
       ) : submissions.length === 0 ? (
-        <View style={{ alignItems: "center", marginTop: 60 }}>
-          <AlertCircle size={40} color={colors.textSecondary} />
-          <Text
-            style={{
-              fontFamily: mono,
-              fontSize: 14,
-              fontWeight: "700",
-              color: colors.textSecondary,
-              marginTop: 12,
-            }}
-          >
-            No {filterStatus !== "all" ? filterStatus : ""} submissions
-          </Text>
-        </View>
+        <EmptyState
+          title={`No ${filterStatus !== "all" ? filterStatus + " " : ""}submissions`}
+          message="Payment submissions will appear here as users send proof."
+        />
       ) : (
         <ScrollView
           contentContainerStyle={{ padding: 12, gap: 10 }}
@@ -723,13 +691,16 @@ export default function AdminPaymentsScreen() {
                 style={{
                   backgroundColor: colors.surface,
                   borderWidth: 1,
-                  borderColor:
-                    sub.status === "pending" ? "#D97706" : colors.border,
-                  borderRadius: 10,
+                  borderColor: colors.border,
+                  borderLeftWidth: sub.status === "pending" ? 3 : 1,
+                  borderLeftColor:
+                    sub.status === "pending" ? "#B07818" : colors.border,
+                  borderRadius: 16,
                   padding: 14,
                   flexDirection: "row",
                   alignItems: "center",
                   gap: 12,
+                  ...SOFT_SHADOW_SM,
                 }}
               >
                 {/* Status icon */}
@@ -750,7 +721,7 @@ export default function AdminPaymentsScreen() {
                 <View style={{ flex: 1 }}>
                   <Text
                     style={{
-                      fontFamily: mono,
+                      fontFamily: sans,
                       fontSize: 13,
                       fontWeight: "800",
                       color: colors.textPrimary,
@@ -761,7 +732,7 @@ export default function AdminPaymentsScreen() {
                   </Text>
                   <Text
                     style={{
-                      fontFamily: mono,
+                      fontFamily: sans,
                       fontSize: 10,
                       color: colors.textSecondary,
                       marginTop: 2,
@@ -772,7 +743,7 @@ export default function AdminPaymentsScreen() {
                   </Text>
                   <Text
                     style={{
-                      fontFamily: mono,
+                      fontFamily: sans,
                       fontSize: 9,
                       color: colors.textSecondary,
                       marginTop: 2,
@@ -795,7 +766,7 @@ export default function AdminPaymentsScreen() {
                   >
                     <Text
                       style={{
-                        fontFamily: mono,
+                        fontFamily: sans,
                         fontSize: 8,
                         fontWeight: "900",
                         color: statusColor,
@@ -814,13 +785,13 @@ export default function AdminPaymentsScreen() {
                   >
                     <Eye
                       size={10}
-                      color={sub.proof_url ? "#059669" : "#EF4444"}
+                      color={sub.proof_url ? "#3E7C4F" : "#B4532E"}
                     />
                     <Text
                       style={{
-                        fontFamily: mono,
+                        fontFamily: sans,
                         fontSize: 9,
-                        color: sub.proof_url ? "#059669" : "#EF4444",
+                        color: sub.proof_url ? "#3E7C4F" : "#B4532E",
                       }}
                     >
                       {sub.proof_url ? "proof" : "no proof"}
