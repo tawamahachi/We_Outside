@@ -57,5 +57,25 @@
         });
       }
     </script>
+    <!--
+      portal.weoutside.co.zw and app.weoutside.co.zw are the same static
+      build (see app/_layout.tsx isAdminPortal), so the admin portal's
+      cream-bg/green-"wo" icon is swapped in here rather than at build time.
+    -->
+    <script>
+      if (window.location.hostname === "portal.weoutside.co.zw") {
+        var manifestLink = document.querySelector('link[rel="manifest"]');
+        if (manifestLink) manifestLink.setAttribute("href", "/manifest-portal.json");
+
+        var appleIconLink = document.querySelector('link[rel="apple-touch-icon"]');
+        if (appleIconLink) appleIconLink.setAttribute("href", "/icons-portal/apple-touch-icon.png");
+
+        var faviconLink = document.querySelector('link[rel="icon"]');
+        if (faviconLink) {
+          faviconLink.setAttribute("type", "image/png");
+          faviconLink.setAttribute("href", "/icons-portal/favicon-48.png");
+        }
+      }
+    </script>
   </body>
 </html>
