@@ -29,6 +29,12 @@ verify_jwt = false
 import_map = "./functions/send-welcome-email/deno.json"
 entrypoint = "./functions/send-welcome-email/index.ts"
 
+[functions.admin-invite]
+enabled = true
+verify_jwt = true
+import_map = "./functions/admin-invite/deno.json"
+entrypoint = "./functions/admin-invite/index.ts"
+
 # ── Auth ──────────────────────────────────────────────────────────────────────
 # NOTE: For the HOSTED project, the authoritative source for most of these is the
 # Supabase Dashboard (Auth → URL Config, Providers, Rate Limits, SMTP). This block

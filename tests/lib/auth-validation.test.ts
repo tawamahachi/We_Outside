@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   isValidEmail,
   normalizeEmail,
+  normalizeUsername,
+  isValidUsername,
+  isValidNewPassword,
   normalizeOtp,
   isCompleteOtp,
   mapAuthError,
@@ -33,6 +36,42 @@ describe("isValidEmail", () => {
   });
   it("rejects absurdly long input", () => {
     expect(isValidEmail(`${"a".repeat(250)}@x.com`)).toBe(false);
+  });
+});
+
+describe("normalizeUsername", () => {
+  it("trims and lowercases", () => {
+    expect(normalizeUsername("  JSmith ")).toBe("jsmith");
+  });
+  it("handles empty/nullish input", () => {
+    expect(normalizeUsername("")).toBe("");
+    expect(normalizeUsername(undefined as unknown as string)).toBe("");
+  });
+});
+
+describe("isValidUsername", () => {
+  it("accepts 3-32 chars of letters, numbers, underscore, period", () => {
+    expect(isValidUsername("jsmith")).toBe(true);
+    expect(isValidUsername("j.smith_02")).toBe(true);
+    expect(isValidUsername("  MixedCase ")).toBe(true); // normalized first
+  });
+  it("rejects out-of-range or invalid characters", () => {
+    expect(isValidUsername("ab")).toBe(false); // too short
+    expect(isValidUsername("a".repeat(33))).toBe(false); // too long
+    expect(isValidUsername("has space")).toBe(false);
+    expect(isValidUsername("has@symbol")).toBe(false);
+    expect(isValidUsername("")).toBe(false);
+  });
+});
+
+describe("isValidNewPassword", () => {
+  it("requires at least 8 characters", () => {
+    expect(isValidNewPassword("12345678")).toBe(true);
+    expect(isValidNewPassword("1234567")).toBe(false);
+    expect(isValidNewPassword("")).toBe(false);
+  });
+  it("handles non-string input", () => {
+    expect(isValidNewPassword(undefined as unknown as string)).toBe(false);
   });
 });
 
@@ -85,6 +124,14 @@ describe("mapAuthError", () => {
     ).toBe("invalid_otp");
   });
 
+  it("maps password-grant failures to invalid_credentials, not invalid_otp", () => {
+    expect(
+      (mapAuthError({ code: "invalid_credentials", message: "Invalid login credentials" }) as {
+        code: string;
+      }).code,
+    ).toBe("invalid_credentials");
+  });
+
   it("maps network failures (no status)", () => {
     expect(
       (mapAuthError({ name: "AuthRetryableFetchError", message: "Failed to fetch" }) as {
@@ -113,6 +160,7 @@ describe("isPublicRoute", () => {
     expect(isPublicRoute(["shared-plan", "[token]"])).toBe(true);
     expect(isPublicRoute(["poll", "[token]"])).toBe(true);
     expect(isPublicRoute(["legal", "privacy"])).toBe(true);
+    expect(isPublicRoute(["set-admin-password"])).toBe(true);
   });
   it("treats protected areas and the root as not public", () => {
     expect(isPublicRoute(["(tabs)"])).toBe(false);

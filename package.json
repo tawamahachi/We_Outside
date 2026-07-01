@@ -13,7 +13,7 @@
     "test:watch": "vitest",
     "test:e2e:maestro": "maestro test .maestro",
     "build:web": "expo export -p web",
-    "deploy:edge": "supabase functions deploy curate-vibe && supabase functions deploy test-ping && supabase functions deploy account-center && supabase functions deploy send-welcome-email"
+    "deploy:edge": "supabase functions deploy curate-vibe && supabase functions deploy test-ping && supabase functions deploy account-center && supabase functions deploy send-welcome-email && supabase functions deploy admin-invite"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "^2.2.0",

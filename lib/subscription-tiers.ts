@@ -80,8 +80,8 @@ export interface TierDefinition {
   order: number;
 }
 
-/** Plan sharing is free for every tier, including the free trial. */
-const EXPLORER_FEATURES: FeatureKey[] = ["share_plans"];
+/** Plan sharing and writing reviews are free for every tier, including the free trial. */
+const EXPLORER_FEATURES: FeatureKey[] = ["share_plans", "write_reviews"];
 
 /** Weekly plan: unlimited instant itineraries + consumer perks, but NO concierge. */
 const WEEKLY_FEATURES: FeatureKey[] = [

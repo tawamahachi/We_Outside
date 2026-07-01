@@ -11,6 +11,8 @@ export type AuthErrorCode =
   | "rate_limited"
   | "invalid_otp"
   | "expired_otp"
+  | "invalid_credentials"
+  | "weak_password"
   | "network"
   | "cancelled"
   | "unknown";
@@ -26,6 +28,8 @@ export const AUTH_ERROR_MESSAGES: Record<AuthErrorCode, string> = {
   rate_limited: "Too many attempts. Wait a minute, then try again.",
   invalid_otp: "That code isn't right. Check it and try again.",
   expired_otp: "That code has expired. Request a new one.",
+  invalid_credentials: "Email/username or password is incorrect.",
+  weak_password: "Password must be at least 8 characters.",
   network: "Network error. Check your connection and try again.",
   cancelled: "Sign-in was cancelled.",
   unknown: "Something went wrong. Please try again.",
@@ -47,6 +51,25 @@ export function normalizeEmail(raw: string): string {
 export function isValidEmail(raw: string): boolean {
   const email = normalizeEmail(raw);
   return email.length > 0 && email.length <= 254 && EMAIL_RE.test(email);
+}
+
+// ── Admin username (portal login only) ───────────────────────────────────────
+
+// Mirrors the CHECK constraint on public.app_admins.username (migration
+// 20260701010000_admin_password_auth.sql) — keep in sync.
+const USERNAME_RE = /^[a-z0-9_.]{3,32}$/;
+
+export function normalizeUsername(raw: string): string {
+  return (raw ?? "").trim().toLowerCase();
+}
+
+export function isValidUsername(raw: string): boolean {
+  return USERNAME_RE.test(normalizeUsername(raw));
+}
+
+/** Length-only on purpose — matches this file's pragmatic EMAIL_RE stance. */
+export function isValidNewPassword(raw: string): boolean {
+  return typeof raw === "string" && raw.length >= 8;
 }
 
 // ── OTP code ──────────────────────────────────────────────────────────────────
@@ -107,12 +130,14 @@ export function mapAuthError(error: unknown): AuthResult {
     return authFailure("expired_otp");
   }
 
-  if (
-    status === 403 ||
-    code === "otp_disabled" ||
-    code === "invalid_credentials" ||
-    message.includes("invalid")
-  ) {
+  // Password-grant failures (portal sign-in) carry this exact code — must be
+  // split out before the OTP fallback below, which would otherwise map it to
+  // OTP's "that code isn't right" copy.
+  if (code === "invalid_credentials") {
+    return authFailure("invalid_credentials");
+  }
+
+  if (status === 403 || code === "otp_disabled" || message.includes("invalid")) {
     return authFailure("invalid_otp");
   }
 
@@ -131,8 +156,16 @@ export function mapAuthError(error: unknown): AuthResult {
  *  - `shared-plan` — public token-shared plans (`app/shared-plan/[token].tsx`)
  *  - `poll`        — public token-shared polls (`app/poll/[token].tsx`)
  *  - `legal`       — privacy / terms, linked from the sign-in footer
+ *  - `set-admin-password` — invited-admin password setup, reached via an
+ *    emailed link before any normal session/onboarding state is resolved
  */
-const PUBLIC_ROOT_SEGMENTS = new Set(["(auth)", "shared-plan", "poll", "legal"]);
+const PUBLIC_ROOT_SEGMENTS = new Set([
+  "(auth)",
+  "shared-plan",
+  "poll",
+  "legal",
+  "set-admin-password",
+]);
 
 /**
  * True when the current expo-router segments point at a route that does not
