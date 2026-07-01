@@ -38,6 +38,7 @@ export type FeatureKey =
   | "concierge_chat"
   | "offline_plan_fallback"
   | "live_pulse_full"
+  | "restaurant_menu"
   | "best_time_to_visit"
   | "write_reviews"
   | "xp_badges"
@@ -79,13 +80,15 @@ export interface TierDefinition {
   order: number;
 }
 
-const EXPLORER_FEATURES: FeatureKey[] = [];
+/** Plan sharing is free for every tier, including the free trial. */
+const EXPLORER_FEATURES: FeatureKey[] = ["share_plans"];
 
 /** Weekly plan: unlimited instant itineraries + consumer perks, but NO concierge. */
 const WEEKLY_FEATURES: FeatureKey[] = [
   "ai_date_plans",
   "offline_plan_fallback",
   "live_pulse_full",
+  "restaurant_menu",
   "best_time_to_visit",
   "write_reviews",
   "xp_badges",
@@ -108,7 +111,7 @@ export const TIERS: Record<TierKey, TierDefinition> = {
     limits: {
       ai_plans_per_month: FREE_TRIAL_CREDITS,
       max_favourites: 5,
-      share_plan_max_people: 0,
+      share_plan_max_people: -1,
     },
     badgeLabel: null,
     order: 0,
@@ -122,7 +125,7 @@ export const TIERS: Record<TierKey, TierDefinition> = {
     limits: {
       ai_plans_per_month: -1,
       max_favourites: -1,
-      share_plan_max_people: 2,
+      share_plan_max_people: -1,
     },
     badgeLabel: "WEEKLY",
     order: 1,

@@ -46,6 +46,8 @@ const FEATURE_DESCRIPTIONS: Partial<Record<FeatureKey, string>> = {
     "Sharing plans with friends requires a paid plan. Plan together.",
   live_pulse_full:
     "Full Live Pulse data shows real-time busyness across all venues.",
+  restaurant_menu:
+    "Full menus are a Weekly Pass perk. Upgrade to browse every dish before you go.",
   offline_plan_fallback:
     "Offline plan mode keeps your night going when data runs out.",
 };

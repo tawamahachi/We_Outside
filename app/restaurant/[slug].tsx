@@ -40,6 +40,7 @@ import {
 import { MapView, Marker } from "@/components/MapView";
 import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
+import { useSubscription } from "@/context/SubscriptionContext";
 import { generateRestaurantCombos, type MealOption } from "@/lib/ai-planner";
 import { copyText } from "@/lib/clipboard";
 import { isSaved as checkSaved, toggleSave } from "@/lib/favourites";
@@ -71,6 +72,7 @@ import { serif, sans, RADIUS, SOFT_SHADOW, SOFT_SHADOW_SM } from "@/lib/design";
 
 const HERO_H = 320;
 const ITEMS_PER_PAGE = 20;
+const FREE_MENU_PREVIEW_COUNT = 5;
 
 function showNotice(title: string, message: string) {
   if (Platform.OS === "web" && typeof window !== "undefined") {
@@ -95,6 +97,7 @@ function buildSplitCopyText(
 export default function RestaurantDetailScreen() {
   const { colors } = useTheme();
   const { user } = useAuth();
+  const { hasFeature } = useSubscription();
   const { width } = useWindowDimensions();
   const isSmall = width < 400;
   const { slug } = useLocalSearchParams<{ slug: string }>();
@@ -239,6 +242,8 @@ export default function RestaurantDetailScreen() {
       (entry) => entry.hour >= 9 && entry.hour <= 22 && entry.hour % 2 === 1,
     );
   }, [popularity]);
+
+  const menuGated = !hasFeature("restaurant_menu");
 
   const handleToggleSave = useCallback(async () => {
     if (!restaurant) return;
@@ -725,9 +730,13 @@ export default function RestaurantDetailScreen() {
             <View style={{ marginBottom: 24 }}>
               <Section title="Menu" right={`${restaurant.menu.length} items`} />
 
-              {restaurant.menu
-                .slice(menuPage * ITEMS_PER_PAGE, (menuPage + 1) * ITEMS_PER_PAGE)
-                .map((item, index) => {
+              {(menuGated
+                ? restaurant.menu.slice(0, FREE_MENU_PREVIEW_COUNT)
+                : restaurant.menu.slice(
+                    menuPage * ITEMS_PER_PAGE,
+                    (menuPage + 1) * ITEMS_PER_PAGE,
+                  )
+              ).map((item, index) => {
                   const isSelected = selectedMenuItems.includes(item.name);
 
                   return (
@@ -791,7 +800,31 @@ export default function RestaurantDetailScreen() {
                   );
                 })}
 
-              {restaurant.menu.length > ITEMS_PER_PAGE ? (
+              {menuGated && restaurant.menu.length > FREE_MENU_PREVIEW_COUNT ? (
+                <Pressable
+                  onPress={() => {
+                    setPaywallFeature("restaurant_menu");
+                    setPaywallVisible(true);
+                  }}
+                  style={{
+                    backgroundColor: colors.surface,
+                    borderRadius: RADIUS.soft,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    padding: 14,
+                    marginTop: 10,
+                  }}
+                >
+                  <Text style={{ fontFamily: sans, fontSize: 12.5, fontWeight: "700", color: colors.textPrimary, marginBottom: 6 }}>
+                    Full menu is a Weekly Pass perk
+                  </Text>
+                  <Text style={{ fontFamily: sans, fontSize: 11.5, color: colors.textSecondary, lineHeight: 17 }}>
+                    Explorer shows {FREE_MENU_PREVIEW_COUNT} of {restaurant.menu.length} items. Upgrade to see the full menu.
+                  </Text>
+                </Pressable>
+              ) : null}
+
+              {!menuGated && restaurant.menu.length > ITEMS_PER_PAGE ? (
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 16 }}>
                   <Pressable
                     onPress={() => setMenuPage((page) => Math.max(0, page - 1))}
