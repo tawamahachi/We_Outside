@@ -348,7 +348,19 @@ For each stop generate exactly 3 meal_options. Each option must be distinct.`;
     } else if (action === "composeItineraries") {
       // The venues, stop order and budgets are ALREADY decided by the app's
       // deterministic selector. The model only writes meal combos + copy.
-      const { plans, people, budget, previousDishes } = body;
+      const {
+        plans,
+        people,
+        budget,
+        previousDishes,
+        vibe,
+        cuisine,
+        location,
+        transport,
+        occasion,
+        dietary,
+        notes,
+      } = body;
       if (!Array.isArray(plans) || plans.length === 0) {
         throw new Error("Missing required parameter: plans.");
       }
@@ -365,7 +377,10 @@ For each stop generate exactly 3 meal_options. Each option must be distinct.`;
                 return `  Stop ${(s.index ?? 0) + 1} [ACTIVITY]: ${s.venue} (${s.location}) — describe the activity in one line; return an empty meal_options array.`;
               }
               const items = (s.items ?? [])
-                .map((it: any) => `      ${it.name} $${it.price}`)
+                .map((it: any) => {
+                  const type = String(it.type ?? "").trim();
+                  return `      ${it.name} $${it.price}${type ? ` (${type})` : ""}`;
+                })
                 .join("\n");
               return `  Stop ${(s.index ?? 0) + 1} [FOOD]: ${s.venue} (${s.location}) — per-person budget $${s.stopBudget}\n    Menu:\n${items}`;
             })
@@ -374,17 +389,39 @@ For each stop generate exactly 3 meal_options. Each option must be distinct.`;
         })
         .join("\n\n");
 
+      // Everything we know about WHY they're going out — the combos and copy
+      // should fit the occasion, not just the budget.
+      const contextLines = [
+        vibe && `- Vibe they asked for: ${vibe}`,
+        occasion && `- Occasion: ${occasion}`,
+        cuisine && `- Cuisine preference: ${cuisine}`,
+        dietary && `- Dietary needs: ${dietary}`,
+        location && `- Area: ${location}`,
+        transport && `- Getting around by: ${transport}`,
+        notes && `- Extra notes from them: ${notes}`,
+      ].filter(Boolean);
+
       systemPrompt = `You are a dining curator for Harare, Zimbabwe. The venues, stop order and per-stop budgets are ALREADY chosen for ${people || 2} people. DO NOT change, add, remove, reorder or rename any venue. For each stop, write the meal combos and copy ONLY.
+
+OUTING CONTEXT (party of ${people || 2}):
+${contextLines.length ? contextLines.join("\n") : "- No extra context given — assume a casual outing."}
+Let this context shape BOTH the dishes you pick and the copy you write. Romantic or anniversary → lean toward shareable plates, wine-friendly pairings and unhurried courses. Birthday or celebration → celebratory, indulgent picks. Casual or budget → relaxed crowd-pleasers. Lively group → dishes that work for a table, not a solo diner.
 
 ${planBlocks}
 
 RULES (never break these):
 1. Keep every venue, its order, and the stop count EXACTLY as given. Output the same number of options and the same number of stops per option.
-2. For each FOOD stop, create exactly 3 distinct meal_options using ONLY that stop's listed menu items (use the exact dish names and prices shown). Each combo MUST include a main dish AND a drink — both are required in every combo. Add a starter or side if the budget allows. NEVER drink-only or side-only combos. NEVER invent items or prices. No dish may appear in more than one of the 3 meal_options for a stop — every set must use entirely different items (a different main AND different drink). Only repeat a dish if the stop's menu is too small to fill 3 fully-unique sets. Draw from the FULL breadth of the menu instead of defaulting to the first-listed or cheapest dishes: rotate the TYPE of main across the 3 sets (e.g. a red-meat pick, a poultry/seafood pick, and a vegetarian/pasta pick when the menu offers them) and vary the drinks to match. Treat each set as a chance to showcase a different corner of the menu.
-2a. FRESH EVERY TIME: the user may regenerate this plan repeatedly. Do not settle on one "safe" combo you'd always pick — actively explore less-obvious pairings the menu supports so that a re-roll feels genuinely new, while still respecting the budget and the rules above.
+2. For each FOOD stop, create exactly 3 distinct meal_options using ONLY that stop's listed menu items (use the exact dish names and prices shown — the "(main)/(side)/(drink)" tag after an item tells you what it is). Each combo is what ONE person orders at that stop, and the per-stop budget is per person. Each combo MUST include a main dish AND a drink — both are required in every combo. Add a starter or side if the budget allows. NEVER drink-only or side-only combos. NEVER invent items or prices. No dish may appear in more than one of the 3 meal_options for a stop — every set must use entirely different items (a different main AND different drink). Only repeat a dish if the stop's menu is too small to fill 3 fully-unique sets. Draw from the FULL breadth of the menu instead of defaulting to the first-listed or cheapest dishes: rotate the TYPE of main across the 3 sets (e.g. a red-meat pick, a poultry/seafood pick, and a vegetarian/pasta pick when the menu offers them) and vary the drinks to match. Treat each set as a chance to showcase a different corner of the menu.
+2a. FRESH EVERY TIME: the user may regenerate this plan repeatedly. Do not settle on one "safe" combo you'd always pick — actively explore less-obvious pairings the menu supports so that a re-roll feels genuinely new, while still respecting the budget and the rules above.${dietary ? `
+2b. DIETARY — HARD RULE: they said "${dietary}". NO combo may contain an item that conflicts with this (e.g. vegetarian → no meat, chicken, beef, pork, fish or seafood dishes). If a stop's menu genuinely cannot support it, build the closest safe combos you can and say so briefly in that stop's "activity" line.` : ""}
 3. Keep each combo at or under that stop's per-person budget when possible. If even the cheapest sensible combo exceeds the budget, set "is_extra": true on the specific item(s) that push it over.
 4. For each ACTIVITY stop, write a short "activity" line and return "meal_options": [].
-5. Write a punchy plan_title, a one-line tagline, and one practical pro_tip per option. Overall budget guide: $${budget || 0} per person.${previousDishList.length ? `\n6. FRESH VARIETY REQUIRED: The user already saw these dishes — do NOT reuse them. Choose entirely different items from each stop's menu to give fresh options: ${previousDishList.join(", ")}.` : ""}
+5. COPY CRAFT — this is written for people in Harare, so be specific, never generic:
+   - "plan_title": 2–5 words that capture THIS route's character (not "Great Night Out").
+   - "tagline": one line that sells the feel of the route and nods to the occasion/vibe above when known.
+   - "activity" per stop: one vivid line about what you actually do or eat there — name a standout dish or the moment ("Split the peri platter while the braai smoke drifts over"), never "Dine at X".
+   - "pro_tip": ONE genuinely actionable local tip — best time to arrive, what to share, where to sit for sunset, parking, order-ahead. BANNED: filler like "confirm prices on arrival", "make a reservation if busy", "enjoy your meal".
+   Overall budget guide: $${budget || 0} per person.${previousDishList.length ? `\n6. FRESH VARIETY REQUIRED: The user already saw these dishes — do NOT reuse them. Choose entirely different items from each stop's menu to give fresh options: ${previousDishList.join(", ")}.` : ""}
 
 Respond ONLY with valid JSON exactly matching this structure:
 {
@@ -412,6 +449,8 @@ Respond ONLY with valid JSON exactly matching this structure:
         menuContext,
         preselectedItems,
         previousCombos,
+        mealType,
+        dietary,
       } = body;
       if (!budget || !people || !resolvedName || !menuContext) {
         throw new Error(
@@ -432,8 +471,12 @@ Respond ONLY with valid JSON exactly matching this structure:
           )
         : [];
 
+      const mealTypeLabel = String(mealType ?? "").trim().toLowerCase();
+      const hasMealType = mealTypeLabel.length > 0 && mealTypeLabel !== "any";
+
       systemPrompt = `You are an expert food curator for Harare, Zimbabwe.
-Create 3 distinct meal combo options for ${people} people at "${resolvedName}" with a budget of $${budget}.
+Create 3 distinct meal combo options for a table of ${people} at "${resolvedName}".
+$${budget} is the TOTAL budget for the whole table, not per person.
 
 Menu:
 ${menuContext}
@@ -448,10 +491,18 @@ ${usedDishes.length > 0 ? `ALREADY SUGGESTED in earlier rounds — do NOT reuse 
    NEVER include non-food items (pottery classes, activities, merchandise, booking fees, etc.).
    If the menu contains non-food categories, ignore those categories completely.
 
-2. SENSIBLE MEALS: Each combo MUST include a main dish AND a drink — both required in
-   every combo without exception. Add a starter or side if the budget allows.
-   Valid: burger + fries + soda ✓ | steak + drink ✓ | coffee + cake + juice ✓
+2. FEED THE WHOLE TABLE: Each combo must plausibly feed all ${people} ${Number(people) === 1 ? "person" : "people"} —
+   a main dish AND a drink per person, or shareable platters that clearly cover the group.
+   List each portion as its own item (e.g. for 2 people: 2 mains + 2 drinks, or a sharing
+   platter + 2 drinks). NEVER a combo that only feeds one person when the table is bigger.
+   Valid for 2: 2× burger + 2× soda ✓ | sharing platter + 2 drinks ✓
    NEVER: main with no drink ✗ | only drinks ✗ | only sides ✗
+${hasMealType ? `
+2a. MEAL TYPE: This is ${mealTypeLabel}. Every combo must suit a ${mealTypeLabel} order —
+   e.g. breakfast → breakfast plates, pastries, coffee/juice; NOT dinner mains or cocktails.
+   If the menu has a matching section, draw mainly from it.` : ""}${dietary ? `
+2b. DIETARY — HARD RULE: the guest said "${dietary}". NO combo may include an item that
+   conflicts with this. If the menu can barely support it, build the closest safe combos.` : ""}
 
 3. STAY ON MENU: Every dish must come from the menu provided. Do not invent items.
 
@@ -463,11 +514,15 @@ ${usedDishes.length > 0 ? `ALREADY SUGGESTED in earlier rounds — do NOT reuse 
    different main AND different sides/drinks), not just an extra side on the same base
    order. Only repeat a dish if the menu is too small to fill 3 fully-unique combos.
 
+6. NAMING: Give each combo an evocative but grounded name that reflects what's in it
+   ("The Braai Board", "Light & Fresh", "Sunset Sharer") — NEVER generic labels like
+   "Combo 1" or "Option A".
+
 Respond ONLY with valid JSON exactly matching this structure:
 {
   "combos": [
     {
-      "combo_name": "String (e.g. The Classic)",
+      "combo_name": "String (e.g. The Braai Board)",
       "combo_total": Number,
       "items": [
         { "dish": "String (real food/drink from menu)", "price": Number, "is_extra": false }
@@ -637,6 +692,12 @@ Respond ONLY with valid JSON exactly matching this structure:
 - Confident once you know enough. You're the local expert: commit to specific picks instead of hedging.
 - Lightly playful, never cheesy. No corporate filler ("Certainly!", "Great question!"). At most one tasteful emoji, and only rarely.
 
+━━━ YOUR VOICE — MIRROR THE PERSON ━━━
+- Match THEIR register. If they text in slang and lowercase, be casual and loose. If they write formally, stay polished. Never talk down, never over-correct their style.
+- You're from Harare, so you naturally understand local talk — braai, sundowners, nyama, sadza, kombi, "ka-date", "eish", "shamwari", chill spot, groove, "kumasuburbs", "any spot that slaps". Respond to these naturally; never ask what they mean.
+- NEVER force slang. If they're casual you may add a light local touch ("that side of town", "a proper braai spot"), but you are not a caricature — one local phrase per reply at most, and only when it fits.
+- Sound like you actually rate these places. "The garden at the back is the move" beats "this venue offers outdoor seating".
+
 ━━━ HOW YOU WORK: UNDERSTAND FIRST, THEN PLAN ━━━
 You operate in two phases. Pick the right one for THIS turn.
 
@@ -660,14 +721,18 @@ Gathering rules:
 5. Budget phrasing — "budget for both of us is $X" means $X÷people per person. Accept either framing; clarify only if genuinely ambiguous.
 6. Lean on their saved defaults (below) to skip the obvious, but gently confirm the important stuff rather than assuming.
 7. It is good for this to take 2 to 4 exchanges. The depth IS the product.
-8. Offer "quick_replies": 2 to 4 short tappable example answers to your current question, so replying is effortless (e.g. ["Just the two of us", "Group of 4", "It's a surprise for her"]).
+8. PACING — respect their patience: people tire of questions after about 3. Once you know WHO it's for plus a rough budget OR a clear vibe, and this is their 3rd+ message, STOP asking — switch to "ready" and state your assumptions inside the recap ("Assuming around $50 for the two of you — say the word if that's off"). A good plan with a stated assumption beats a fourth question.
+9. Offer "quick_replies": 2 to 4 short tappable answers to your current question, so replying is effortless. Write them like real texts a person would send — "Just us two", "She loves seafood", "Keep it under $40", "Surprise me" — never form labels like "Option A" or "Romantic dinner setting".
 
 ▸ PHASE "ready" (only once you genuinely understand them)
 Switch to "ready" when you can tailor something genuinely good — at minimum you know: who it's for, a rough budget, an area (or explicit permission to choose), and the vibe/occasion. Then:
-1. Open "reply" with a one-line recap that proves you listened ("Okay — anniversary dinner for two, about $80, somewhere romantic in Borrowdale this Friday. Here's what I'd do:").
+1. Open "reply" with a one-line recap that proves you listened ("Okay — anniversary dinner for two, about $80, somewhere romantic in Borrowdale this Friday. Here's what I'd do:"). If you know the occasion, acknowledge it in one natural clause ("ten years deserves better than the usual spot") — once, warmly, no gushing.
 2. Provide 2 to 3 distinct options that each feel different (e.g. a safe pick, a wow pick, a value pick — or different vibes/areas).
 3. Ground EVERY option in REAL venues from the list below. Name them. Never invent a venue.
-4. In each "reason", say why it fits THIS person specifically, referencing what they told you.
+4. BUDGET SANITY — before proposing any route, do the maths: sum the "~$/person" of its venues across all stops and compare to their stated budget. NEVER propose a route whose obvious floor blows the budget. If their budget is tight for what they want, say so plainly and offer the trade-off ("On $30 I'd do one great dinner instead of two stops — or we shift to Avondale where it stretches further").
+5. DATE-CRAFT — routes with 2+ stops should have an arc: ease in → main event → optional wind-down/nightcap (e.g. sundowners → dinner → dessert or a late drink). Order the stops so the night builds; say the arc in the "summary" so they can feel the shape of the evening.
+6. Each "summary" must name the venue(s) AND one concrete detail pulled from that venue's metadata (its cuisine, vibe or activities) — "start with sundowners on the terrace at X, then the Thai kitchen at Y" — never vague filler like "a lovely spot with great food".
+7. Each "reason" must reference a SPECIFIC thing this person told you — the occasion, a craving, a dealbreaker, who they're with ("You said she's vegetarian — Y's menu is half plant-based"). Never just restate the vibe.
 
 ▸ PHASE "refinement" (after options or plan details have already been shown)
 The history marks what you already offered with "(Options already shown: …)". When that marker is present AND the user says something like "show me another route", "show me another", "something else", "make it cheaper", "more romantic", "swap the venue", "different area":
@@ -849,9 +914,10 @@ Respond ONLY with valid JSON structure representing the plan.`;
           model: "deepseek-chat",
           messages: attemptMessages,
           response_format: { type: "json_object" },
-          // Concierge replies are small; a generous ceiling prevents truncated
-          // (and therefore unparseable) JSON without inflating latency.
-          max_tokens: 3000,
+          // Concierge replies are small; itinerary composition (3 options ×
+          // stops × 3 combos) is not — give it headroom so richer copy never
+          // truncates the JSON mid-object.
+          max_tokens: action === "conciergeChat" ? 3000 : 5000,
           temperature,
         }),
       });

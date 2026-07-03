@@ -348,6 +348,12 @@ export default function ConciergeScreen() {
       },
     ]);
 
+    // Carry what Tari learned (dietary needs, occasion, extra notes) into the
+    // meal composer so combos respect it — e.g. a vegetarian partner.
+    const understanding = [...messages]
+      .reverse()
+      .find((m) => m.role === "assistant" && m.understanding)?.understanding;
+
     try {
       const generated = await generateAIPlans(
         option.budget,
@@ -360,6 +366,11 @@ export default function ConciergeScreen() {
         undefined,
         undefined,
         option.venues,
+        {
+          occasion: understanding?.occasion ?? null,
+          dietary: understanding?.dietary ?? null,
+          notes: understanding?.notes ?? null,
+        },
       );
       const topPlan = generated.slice(0, 1);
       successHaptic().catch(() => {});

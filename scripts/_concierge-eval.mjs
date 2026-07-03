@@ -3,11 +3,19 @@
 //   node scripts/_concierge-eval.mjs
 import { readFileSync } from "node:fs";
 
-// --- load .env.local -------------------------------------------------------
+// --- load .env (with .env.local overlay) -----------------------------------
 const env = {};
-for (const line of readFileSync(".env.local", "utf8").split("\n")) {
-  const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
-  if (m) env[m[1]] = m[2].replace(/^["']|["']$/g, "");
+for (const file of [".env", ".env.local"]) {
+  let raw = "";
+  try {
+    raw = readFileSync(file, "utf8");
+  } catch {
+    continue;
+  }
+  for (const line of raw.split("\n")) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+    if (m) env[m[1]] = m[2].replace(/^["']|["']$/g, "");
+  }
 }
 const URL = env.EXPO_PUBLIC_SUPABASE_URL;
 const ANON = env.EXPO_PUBLIC_SUPABASE_ANON_KEY;

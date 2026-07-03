@@ -469,6 +469,14 @@ ${menuText}`;
 
 // ─── AI Planner ──────────────────────────────────────────────────────────────
 
+/** Occasion/dietary context (e.g. gathered by the concierge) forwarded to the
+ *  composeItineraries prompt so meal combos + copy can respect it. */
+export interface PlanContext {
+  occasion?: string | null;
+  dietary?: string | null;
+  notes?: string | null;
+}
+
 async function _selectAndCompose(
   budget: number,
   vibe: string,
@@ -480,6 +488,7 @@ async function _selectAndCompose(
   activity: string | undefined,
   excludedVenueNames: string[] | undefined,
   pinnedVenueNames?: string[],
+  context?: PlanContext,
 ): Promise<{ plans: AIPlan[]; skeletons: ItineraryPlanSkeleton[] }> {
   const cuisines = parseTagCsv(cuisine);
   const activities = parseTagCsv(activity);
@@ -528,6 +537,9 @@ async function _selectAndCompose(
         activity: activity ?? "",
         location: location ?? "",
         transport: transport ?? "",
+        occasion: context?.occasion ?? "",
+        dietary: context?.dietary ?? "",
+        notes: context?.notes ?? "",
         plans: skeletons.map(toEdgeSkeleton),
       },
     });
@@ -562,6 +574,7 @@ export async function generateAIPlans(
   activity?: string,
   excludedVenueNames?: string[],
   pinnedVenueNames?: string[],
+  context?: PlanContext,
 ): Promise<AIPlan[]> {
   // ── Quota check ──────────────────────────────────────────────────────────
   let quotaSource = "free_quota";
@@ -600,7 +613,7 @@ export async function generateAIPlans(
   }
 
   const { plans } = await _selectAndCompose(
-    budget, vibe, location, transport, people, stops, cuisine, activity, excludedVenueNames, pinnedVenueNames,
+    budget, vibe, location, transport, people, stops, cuisine, activity, excludedVenueNames, pinnedVenueNames, context,
   );
 
   // ── Increment usage after a successful generation ──
@@ -631,6 +644,7 @@ export async function generateAIPlansWithSkeletons(
   cuisine?: string,
   activity?: string,
   excludedVenueNames?: string[],
+  context?: PlanContext,
 ): Promise<{ plans: AIPlan[]; skeletons: ItineraryPlanSkeleton[] }> {
   let quotaSource = "free_quota";
   try {
@@ -667,7 +681,7 @@ export async function generateAIPlansWithSkeletons(
   }
 
   const result = await _selectAndCompose(
-    budget, vibe, location, transport, people, stops, cuisine, activity, excludedVenueNames,
+    budget, vibe, location, transport, people, stops, cuisine, activity, excludedVenueNames, undefined, context,
   );
 
   try {
@@ -698,6 +712,7 @@ export async function reshufflePlanMeals(
     location: string;
     transport: string;
     previousPlan?: AIPlan;
+    context?: PlanContext;
   },
 ): Promise<AIPlan> {
   const previousDishes = params.previousPlan
@@ -724,6 +739,9 @@ export async function reshufflePlanMeals(
         activity: params.activity,
         location: params.location,
         transport: params.transport,
+        occasion: params.context?.occasion ?? "",
+        dietary: params.context?.dietary ?? "",
+        notes: params.context?.notes ?? "",
         plans: [toEdgeSkeleton(skeleton)],
         previousDishes,
       },
