@@ -365,7 +365,7 @@ export default function InteractiveMapScreen() {
         >
           <Search size={16} color={colors.textSecondary} />
           <TextInput
-            style={{ flex: 1, marginLeft: 10, color: colors.textPrimary, fontFamily: sans, fontSize: 13 }}
+            style={{ flex: 1, marginLeft: 10, color: colors.textPrimary, fontFamily: sans, fontSize: 13, borderWidth: 0, outlineStyle: "none" } as any}
             placeholder="Search restaurants…"
             placeholderTextColor={colors.textSecondary}
             value={search}

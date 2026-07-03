@@ -12,7 +12,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, Link } from "expo-router";
 import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
-import { PressableScale } from "@/components/ui";
+import { BrandMark, PressableScale } from "@/components/ui";
 import { serif, sans, RADIUS, SOFT_SHADOW_SM } from "@/lib/design";
 import { isValidEmail, normalizeEmail } from "@/lib/auth-validation";
 
@@ -77,6 +77,7 @@ export default function SignInScreen() {
         >
           {/* Brand */}
           <View style={{ alignItems: "center", marginBottom: 36 }}>
+            <BrandMark size={52} style={{ marginBottom: 16 }} />
             <Text
               style={{
                 fontFamily: serif,

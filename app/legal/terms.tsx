@@ -2,6 +2,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { ArrowLeft, Info } from "lucide-react-native";
 import { useTheme } from "@/context/ThemeContext";
+import { ExtrudedText } from "@/components/ui";
 
 const mono = {
   ios: "Menlo",
@@ -33,12 +34,23 @@ export default function TermsOfServiceScreen() {
       style={{ flex: 1, backgroundColor: colors.background }}
       contentContainerStyle={{ padding: 20, paddingBottom: 48 }}
     >
+      <ExtrudedText
+        fontSize={16}
+        depth={3}
+        letterSpacing={-1}
+        color={colors.textPrimary}
+        shadowColor={colors.accent}
+        style={{ marginTop: 36 }}
+      >
+        WE OUTSIDE
+      </ExtrudedText>
+
       <View
         style={{
           flexDirection: "row",
           alignItems: "center",
           gap: 12,
-          marginTop: 36,
+          marginTop: 20,
           marginBottom: 20,
         }}
       >

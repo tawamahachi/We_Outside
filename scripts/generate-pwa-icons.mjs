@@ -1,6 +1,7 @@
 // Generates the PWA icon sets in public/icons/ (main app) and
-// public/icons-portal/ (admin portal, portal.weoutside.co.zw) from their
-// square source images.
+// public/icons-portal/ (admin portal, portal.weoutside.co.zw), plus the
+// native Expo app icon + web favicon source files in assets/, all from the
+// same square brand source images.
 //
 //   node scripts/generate-pwa-icons.mjs
 //
@@ -19,10 +20,11 @@ import { fileURLToPath } from "node:url";
 import { generateImageAsync } from "@expo/image-utils";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const mainSrc = path.resolve(projectRoot, "assets/brand/app-icon-source.png");
 
 const VARIANTS = [
   {
-    src: path.resolve(projectRoot, "assets/brand/app-icon-source.png"),
+    src: mainSrc,
     outDir: path.resolve(projectRoot, "public/icons"),
   },
   {
@@ -39,22 +41,37 @@ const TARGETS = [
   { name: "favicon-48.png", size: 48 },
 ];
 
+// Native Expo app icon (app.json `icon`) + classic web favicon (app.json
+// `web.favicon`) — written directly into assets/, not assets/brand/.
+const STANDALONE_TARGETS = [
+  { src: mainSrc, outDir: path.resolve(projectRoot, "assets"), name: "icon.png", size: 1024 },
+  { src: mainSrc, outDir: path.resolve(projectRoot, "assets"), name: "favicon.png", size: 256 },
+];
+
+async function generateOne(src, outDir, name, size) {
+  await fs.mkdir(outDir, { recursive: true });
+  const { source } = await generateImageAsync(
+    { projectRoot },
+    { src, name, width: size, height: size, resizeMode: "cover" },
+  );
+  const dest = path.join(outDir, name);
+  await fs.writeFile(dest, source);
+  console.log(`✓ ${path.relative(projectRoot, dest)} (${size}x${size})`);
+}
+
 async function main() {
   for (const { src, outDir } of VARIANTS) {
     await fs.access(src).catch(() => {
       throw new Error(`Source icon not found: ${src}`);
     });
-    await fs.mkdir(outDir, { recursive: true });
 
     for (const { name, size } of TARGETS) {
-      const { source } = await generateImageAsync(
-        { projectRoot },
-        { src, name, width: size, height: size, resizeMode: "cover" },
-      );
-      const dest = path.join(outDir, name);
-      await fs.writeFile(dest, source);
-      console.log(`✓ ${path.relative(projectRoot, dest)} (${size}x${size})`);
+      await generateOne(src, outDir, name, size);
     }
+  }
+
+  for (const { src, outDir, name, size } of STANDALONE_TARGETS) {
+    await generateOne(src, outDir, name, size);
   }
 }
 

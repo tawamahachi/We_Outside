@@ -4,10 +4,15 @@
  * - hero.mp4  : looping cinematic night-out montage (home hero)
  * - hero.png  : poster / web + reduced-motion fallback for the hero
  * - food-*    : floating 3D-render dishes for the "craving" rail
+ * - appIcon*  : the "wo" pin/heart+sparkle mark — same source used to
+ *               generate the native app icon + PWA icon sets. Use via
+ *               `BrandMark` rather than requiring these directly.
  */
 export const brandMedia = {
   heroVideo: require("../assets/brand/hero.mp4"),
   heroImage: require("../assets/brand/hero.png"),
+  appIcon: require("../assets/brand/app-icon-source.png"),
+  appIconPortal: require("../assets/brand/app-icon-source-portal.png"),
   food: {
     burgers: require("../assets/brand/food-burger.png"),
     pizza: require("../assets/brand/food-pizza.png"),

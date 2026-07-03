@@ -16,8 +16,8 @@ import {
   type RestaurantPhoto,
 } from '@/lib/photos';
 import { upsertPopularTime } from '@/lib/occupancy';
-import { VIBE_CATEGORIES, VIBES_BY_CATEGORY } from '@/lib/vibes';
-import { CUISINE_COUNTRY, ACTIVITY_REGEXES } from '@/lib/venue-tags';
+import { TagPicker } from '@/components/admin/TagPicker';
+import { fetchCustomTags, type CustomTag } from '@/lib/custom-tags';
 import { WebSafeSlider } from '@/components/WebSafeSlider';
 import {
   ChevronLeft, Plus, Pencil, Trash2, X, Check,
@@ -107,13 +107,10 @@ async function downloadMenuCsvTemplate() {
   }
 }
 
-const CUISINE_KEYS = Object.keys(CUISINE_COUNTRY);
-const ACTIVITY_KEYS = Object.keys(ACTIVITY_REGEXES);
 const SECTIONS: Section[] = ['INFO', 'BRANCHES', 'MENU', 'PHOTOS', 'PULSE'];
 const HOURS = Array.from({ length: 14 }, (_, i) => i + 9);
 const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-const titleCase = (s: string) => s.replace(/\b\w/g, c => c.toUpperCase());
 const toggle = (arr: string[], k: string): string[] =>
   arr.includes(k) ? arr.filter(x => x !== k) : [...arr, k];
 
@@ -121,31 +118,6 @@ const showAlert = (title: string, msg: string) => {
   if (Platform.OS === 'web') window.alert(`${title}: ${msg}`);
   else Alert.alert(title, msg);
 };
-
-// ─── Chip group ───────────────────────────────────────────────────────────────
-
-function ChipGroup({ options, selected, onToggle, colors }: {
-  options: { key: string; label: string }[];
-  selected: string[];
-  onToggle: (k: string) => void;
-  colors: any;
-}) {
-  return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-      {options.map(opt => {
-        const on = selected.includes(opt.key);
-        return (
-          <TouchableOpacity key={opt.key} onPress={() => onToggle(opt.key)}
-            style={{ backgroundColor: on ? colors.accent : colors.surface, borderColor: on ? colors.accent : colors.border, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 }}>
-            <Text style={{ color: on ? colors.background : colors.textPrimary, fontWeight: on ? '700' : '500', fontSize: 13 }}>
-              {opt.label}
-            </Text>
-          </TouchableOpacity>
-        );
-      })}
-    </View>
-  );
-}
 
 // ─── Section header ───────────────────────────────────────────────────────────
 
@@ -183,6 +155,7 @@ export default function AdminRestaurantDetail() {
   const [infoSaving, setInfoSaving] = useState(false);
   const [tagsForm, setTagsForm] = useState({ vibes: [] as string[], cuisines: [] as string[], activities: [] as string[] });
   const [tagsSaving, setTagsSaving] = useState(false);
+  const [customTags, setCustomTags] = useState<CustomTag[]>([]);
 
   // ── BRANCHES section state ──
   const [expandedBranch, setExpandedBranch] = useState<string | null>(null);
@@ -232,13 +205,14 @@ export default function AdminRestaurantDetail() {
     if (!restaurantId) return;
     setLoading(true);
     try {
-      const [restRes, locsRes, catsRes, itemsRes, pendingRes, approvedRes] = await Promise.all([
+      const [restRes, locsRes, catsRes, itemsRes, pendingRes, approvedRes, customTagsRes] = await Promise.all([
         (supabase as any).from('restaurants').select('*').eq('id', restaurantId).single(),
         (supabase as any).from('locations').select('*').eq('restaurant_id', restaurantId).order('created_at'),
         (supabase as any).from('menu_categories').select('*').eq('restaurant_id', restaurantId).order('name'),
         (supabase as any).from('menu_items').select('*').eq('restaurant_id', restaurantId).order('name'),
         (supabase as any).from('restaurant_photos').select('*').eq('restaurant_id', restaurantId).eq('status', 'pending').order('created_at', { ascending: false }),
         (supabase as any).from('restaurant_photos').select('*').eq('restaurant_id', restaurantId).eq('status', 'approved').order('created_at', { ascending: false }).limit(12),
+        fetchCustomTags().catch(() => [] as CustomTag[]),
       ]);
 
       const r = restRes.data;
@@ -259,6 +233,7 @@ export default function AdminRestaurantDetail() {
       setItems(itemsRes.data || []);
       setPendingPhotos(pendingRes.data || []);
       setApprovedPhotos(approvedRes.data || []);
+      setCustomTags(customTagsRes);
     } catch (e: any) {
       showAlert('Error', e.message);
     } finally {
@@ -756,33 +731,32 @@ export default function AdminRestaurantDetail() {
                 These tags drive AI plan matching and the home filter. A venue can have several.
               </Text>
 
-              {VIBE_CATEGORIES.map(cat => (
-                <View key={cat.key} style={{ marginBottom: 18 }}>
-                  <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: '700', marginBottom: 8 }}>
-                    {cat.label.toUpperCase()} · {cat.blurb}
-                  </Text>
-                  <ChipGroup
-                    options={VIBES_BY_CATEGORY[cat.key].map(v => ({ key: v.key, label: v.label }))}
-                    selected={tagsForm.vibes}
-                    onToggle={k => setTagsForm(f => ({ ...f, vibes: toggle(f.vibes, k) }))}
-                    colors={colors}
-                  />
-                </View>
-              ))}
+              <TagPicker
+                type="vibe"
+                selected={tagsForm.vibes}
+                onToggle={k => setTagsForm(f => ({ ...f, vibes: toggle(f.vibes, k) }))}
+                customTags={customTags}
+                onCustomTagsChange={setCustomTags}
+                colors={colors}
+              />
 
               <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: '700', marginBottom: 8, marginTop: 8 }}>CUISINES</Text>
-              <ChipGroup
-                options={CUISINE_KEYS.map(k => ({ key: k, label: titleCase(k) }))}
+              <TagPicker
+                type="cuisine"
                 selected={tagsForm.cuisines}
                 onToggle={k => setTagsForm(f => ({ ...f, cuisines: toggle(f.cuisines, k) }))}
+                customTags={customTags}
+                onCustomTagsChange={setCustomTags}
                 colors={colors}
               />
 
               <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: '700', marginBottom: 8, marginTop: 18 }}>ACTIVITIES</Text>
-              <ChipGroup
-                options={ACTIVITY_KEYS.map(k => ({ key: k, label: titleCase(k) }))}
+              <TagPicker
+                type="activity"
                 selected={tagsForm.activities}
                 onToggle={k => setTagsForm(f => ({ ...f, activities: toggle(f.activities, k) }))}
+                customTags={customTags}
+                onCustomTagsChange={setCustomTags}
                 colors={colors}
               />
 

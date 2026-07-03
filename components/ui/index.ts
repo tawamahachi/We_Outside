@@ -1,4 +1,5 @@
 export { PressableScale } from "./PressableScale";
+export { BrandMark } from "./BrandMark";
 export { OffsetShadowCard } from "./OffsetShadowCard";
 export { SoftCard } from "./SoftCard";
 export { TiltCard } from "./TiltCard";

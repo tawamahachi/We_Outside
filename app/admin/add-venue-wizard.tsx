@@ -8,14 +8,11 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { supabase } from '@/lib/supabase';
 import { useTheme } from '@/context/ThemeContext';
-import { VIBE_CATEGORIES, VIBES_BY_CATEGORY } from '@/lib/vibes';
-import { CUISINE_COUNTRY, ACTIVITY_REGEXES } from '@/lib/venue-tags';
+import { TagPicker } from '@/components/admin/TagPicker';
+import { fetchCustomTags, type CustomTag } from '@/lib/custom-tags';
 import { X, Download, Upload, Trash2 } from 'lucide-react-native';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
-
-const CUISINE_KEYS = Object.keys(CUISINE_COUNTRY);
-const ACTIVITY_KEYS = Object.keys(ACTIVITY_REGEXES);
 
 const CATEGORY_GROUPS: { label: string; items: { key: string; label: string }[] }[] = [
   {
@@ -147,38 +144,6 @@ function FieldLabel({ children, colors }: { children: string; colors: any }) {
     <Text style={{ color: colors.textSecondary, fontWeight: '600', fontSize: 13, marginBottom: 6 }}>
       {children}
     </Text>
-  );
-}
-
-function ChipGroup({
-  options, selected, onToggle, colors,
-}: {
-  options: { key: string; label: string }[];
-  selected: string[];
-  onToggle: (k: string) => void;
-  colors: any;
-}) {
-  return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-      {options.map(opt => {
-        const on = selected.includes(opt.key);
-        return (
-          <TouchableOpacity
-            key={opt.key}
-            onPress={() => onToggle(opt.key)}
-            style={{
-              backgroundColor: on ? colors.accent : colors.surface,
-              borderColor: on ? colors.accent : colors.border,
-              borderWidth: 1, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999,
-            }}
-          >
-            <Text style={{ color: on ? colors.background : colors.textPrimary, fontWeight: on ? '700' : '500', fontSize: 13 }}>
-              {opt.label}
-            </Text>
-          </TouchableOpacity>
-        );
-      })}
-    </View>
   );
 }
 
@@ -319,15 +284,20 @@ function Step1Basics({ name, setName, slug, setSlug, description, setDescription
   );
 }
 
-function Step2Tags({ cuisines, setCuisines, vibes, setVibes, activities, setActivities, colors }: any) {
+function Step2Tags({
+  cuisines, setCuisines, vibes, setVibes, activities, setActivities,
+  customTags, setCustomTags, colors,
+}: any) {
   return (
     <View>
       <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '800', marginBottom: 4 }}>Cuisines</Text>
       <Text style={{ color: colors.textSecondary, fontSize: 13, marginBottom: 12 }}>Select all that apply</Text>
-      <ChipGroup
-        options={CUISINE_KEYS.map(k => ({ key: k, label: titleCase(k) }))}
+      <TagPicker
+        type="cuisine"
         selected={cuisines}
-        onToggle={k => setCuisines(toggle(cuisines, k))}
+        onToggle={(k: string) => setCuisines(toggle(cuisines, k))}
+        customTags={customTags}
+        onCustomTagsChange={setCustomTags}
         colors={colors}
       />
 
@@ -335,28 +305,25 @@ function Step2Tags({ cuisines, setCuisines, vibes, setVibes, activities, setActi
 
       <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '800', marginBottom: 4 }}>Vibes</Text>
       <Text style={{ color: colors.textSecondary, fontSize: 13, marginBottom: 12 }}>The mood and setting</Text>
-      {VIBE_CATEGORIES.map(cat => (
-        <View key={cat.key} style={{ marginBottom: 16 }}>
-          <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: '700', marginBottom: 8, letterSpacing: 0.5 }}>
-            {cat.label.toUpperCase()} · {cat.blurb}
-          </Text>
-          <ChipGroup
-            options={(VIBES_BY_CATEGORY[cat.key] || []).map((v: any) => ({ key: v.key, label: v.label }))}
-            selected={vibes}
-            onToggle={k => setVibes(toggle(vibes, k))}
-            colors={colors}
-          />
-        </View>
-      ))}
+      <TagPicker
+        type="vibe"
+        selected={vibes}
+        onToggle={(k: string) => setVibes(toggle(vibes, k))}
+        customTags={customTags}
+        onCustomTagsChange={setCustomTags}
+        colors={colors}
+      />
 
       <View style={{ height: 1, backgroundColor: colors.border, marginVertical: 20 }} />
 
       <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '800', marginBottom: 4 }}>Activities</Text>
       <Text style={{ color: colors.textSecondary, fontSize: 13, marginBottom: 12 }}>Things to do at this venue</Text>
-      <ChipGroup
-        options={ACTIVITY_KEYS.map(k => ({ key: k, label: titleCase(k) }))}
+      <TagPicker
+        type="activity"
         selected={activities}
-        onToggle={k => setActivities(toggle(activities, k))}
+        onToggle={(k: string) => setActivities(toggle(activities, k))}
+        customTags={customTags}
+        onCustomTagsChange={setCustomTags}
         colors={colors}
       />
     </View>
@@ -738,6 +705,7 @@ export function AddVenueWizard({ visible, onClose, onComplete }: AddVenueWizardP
   const [cuisines, setCuisines] = useState<string[]>([]);
   const [vibes, setVibes] = useState<string[]>([]);
   const [activities, setActivities] = useState<string[]>([]);
+  const [customTags, setCustomTags] = useState<CustomTag[]>([]);
 
   // Step 3
   const [branchTitle, setBranchTitle] = useState('');
@@ -769,6 +737,7 @@ export function AddVenueWizard({ visible, onClose, onComplete }: AddVenueWizardP
       setMenuMode('csv');
       setCsvRows([]); setCsvFileName('');
       setManualItems([]);
+      fetchCustomTags().then(setCustomTags).catch(() => setCustomTags([]));
     }
   }, [visible]);
 
@@ -933,6 +902,7 @@ export function AddVenueWizard({ visible, onClose, onComplete }: AddVenueWizardP
                 cuisines={cuisines} setCuisines={setCuisines}
                 vibes={vibes} setVibes={setVibes}
                 activities={activities} setActivities={setActivities}
+                customTags={customTags} setCustomTags={setCustomTags}
                 colors={colors}
               />
             )}

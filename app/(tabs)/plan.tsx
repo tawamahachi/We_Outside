@@ -24,17 +24,14 @@ import { useAuth } from "@/context/AuthContext";
 import { ConfettiBurst } from "@/components/ConfettiBurst";
 import { ShimmerSkeleton } from "@/components/ShimmerSkeleton";
 import { trackEvent } from "@/lib/analytics";
-import { copyText } from "@/lib/clipboard";
 import {
   generateAIPlansWithSkeletons,
   reshufflePlanMeals,
   type AIPlan,
-  type MealOption,
   type ItineraryPlanSkeleton,
 } from "@/lib/ai-planner";
 import {
   buildShareUrl,
-  createPlanPoll,
   openShareSheet,
   saveGeneratedPlan,
   trackSharedPlan,
@@ -50,9 +47,7 @@ import { buildSurprisePlanParams, inferCurrentArea, loadStoredPrefs } from "@/li
 import { HOME_VIBE_LABELS } from "@/lib/vibes";
 import { Image } from "expo-image";
 import { brandMedia } from "@/lib/brand-assets";
-import { useSubscription } from "@/context/SubscriptionContext";
 import { PaywallModal } from "@/components/PaywallModal";
-import { buildConciergePaywallMessage } from "@/lib/concierge-paywall";
 import type { FeatureKey } from "@/lib/subscription-tiers";
 
 const VIBE_QUESTIONS = [
@@ -174,18 +169,6 @@ function showNotice(title: string, message: string) {
   Alert.alert(title, message);
 }
 
-function buildSplitCopyText(
-  venue: string,
-  combo: MealOption,
-  people: number,
-): string {
-  return [
-    `${venue} - ${combo.combo_name}`,
-    `Total: $${combo.combo_total.toFixed(2)}`,
-    `Split ${people} ways: $${(combo.combo_total / Math.max(people, 1)).toFixed(2)} each`,
-  ].join("\n");
-}
-
 export default function PlanScreen() {
   const { colors } = useTheme();
   const { width: screenWidth } = useWindowDimensions();
@@ -216,7 +199,6 @@ export default function PlanScreen() {
   const [seenVenueNames, setSeenVenueNames] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const [creatingPoll, setCreatingPoll] = useState(false);
   const [savedPlan, setSavedPlan] = useState<SavedPlanRecord | null>(null);
   const [skeletons, setSkeletons] = useState<ItineraryPlanSkeleton[]>([]);
   const [reshuffling, setReshuffling] = useState(false);
@@ -237,12 +219,6 @@ export default function PlanScreen() {
   const [surprising, setSurprising] = useState(false);
   const [planMode, setPlanMode] = useState<"meal" | "plan">("meal");
   const [setupMealType, setSetupMealType] = useState("dinner");
-  const { canUseConcierge, subscription } = useSubscription();
-  // Itinerary "refine with concierge" box state.
-  const [refineText, setRefineText] = useState("");
-  const [refinePaywallMessage, setRefinePaywallMessage] = useState<string | null>(
-    null,
-  );
   const [paywallFeature, setPaywallFeature] = useState<FeatureKey | null>(null);
 
   useEffect(() => {
@@ -401,28 +377,6 @@ export default function PlanScreen() {
     }
   }
 
-  function handleRefine() {
-    const text = refineText.trim();
-    if (!text) return;
-    tapHaptic().catch(() => {});
-    if (!canUseConcierge()) {
-      // Gated (Weekly, or Free out of credits) — show Tari's in-character teaser
-      // right here at the moment of highest intent. No LLM call.
-      setRefinePaywallMessage(
-        buildConciergePaywallMessage(text, subscription.tier),
-      );
-      trackEvent("concierge_paywall_shown", {
-        tier: subscription.tier,
-        surface: "itinerary_refine",
-      }).catch(() => {});
-      return;
-    }
-    // Allowed — hand off to the concierge as a fresh conversation seeded with the request.
-    setRefineText("");
-    setRefinePaywallMessage(null);
-    router.push({ pathname: "/concierge", params: { seed: text } });
-  }
-
   async function reshuffleMeals() {
     if (selectedIndex == null || !skeletons[selectedIndex]) return;
     setReshuffling(true);
@@ -512,56 +466,6 @@ export default function PlanScreen() {
     } finally {
       setSaving(false);
     }
-  }
-
-  async function handleCreatePoll() {
-    if (
-      !(await requireSignedIn(
-        "Sign in from settings to create a group poll link.",
-      ))
-    )
-      return;
-
-    setCreatingPoll(true);
-    setError("");
-    const pp = lastGenParamsRef.current;
-    trackEvent("plan_poll_requested", {
-      option_count: plans.length,
-      people: pp.people,
-      location: pp.location || null,
-    }).catch(() => {});
-    try {
-      const poll = await createPlanPoll(plans, {
-        title: `${pp.location || pp.vibe || "Crew"} plan poll`,
-        question: `Vote on the move for ${pp.people === 1 ? "solo mode" : `${pp.people} people`}.`,
-      });
-      const shareUrl = buildShareUrl(`/poll/${poll.share_token}`);
-      await openShareSheet(poll.title, shareUrl);
-    } catch (err: any) {
-      trackEvent("plan_poll_failed", {
-        message: err?.message ?? "unknown",
-        option_count: plans.length,
-      }).catch(() => {});
-      setError(err?.message ?? "Failed to create the poll.");
-    } finally {
-      setCreatingPoll(false);
-    }
-  }
-
-  async function handleCopySplit(venue: string, combo: MealOption) {
-    const cp = lastGenParamsRef.current;
-    tapHaptic().catch(() => {});
-    await copyText(buildSplitCopyText(venue, combo, cp.people));
-    trackEvent("split_copied", {
-      venue,
-      combo_name: combo.combo_name,
-      people: cp.people,
-      combo_total: combo.combo_total,
-    }).catch(() => {});
-    showNotice(
-      "Split copied",
-      `Copied ${combo.combo_name} for ${cp.people} people.`,
-    );
   }
 
   function handleCompose() {
@@ -1198,26 +1102,6 @@ export default function PlanScreen() {
             </Pressable>
           </View>
 
-          <View style={{ marginHorizontal: 20, marginBottom: 18 }}>
-            <SoftCard fill={colors.surface} contentStyle={{ padding: 16 }}>
-              <Text style={{ fontFamily: serif, fontSize: 16, fontWeight: "600", color: colors.textPrimary, marginBottom: 6 }}>
-                Planning as a group?
-              </Text>
-              <Text style={{ fontFamily: sans, fontSize: 12.5, color: colors.textSecondary, lineHeight: 19, marginBottom: 13 }}>
-                Turn these 3 routes into one poll link and let everyone vote in WhatsApp or iMessage before anyone moves.
-              </Text>
-              <Pressable
-                onPress={handleCreatePoll}
-                disabled={creatingPoll || plans.length === 0}
-                style={{ backgroundColor: colors.accent, borderRadius: RADIUS.soft, paddingVertical: 13, alignItems: "center", opacity: creatingPoll ? 0.7 : 1 }}
-              >
-                <Text style={{ fontFamily: sans, fontSize: 13, fontWeight: "700", color: "#FFFFFF" }}>
-                  {creatingPoll ? "Building poll…" : "Create group poll"}
-                </Text>
-              </Pressable>
-            </SoftCard>
-          </View>
-
           {error ? (
             <View style={{ marginHorizontal: 20, marginBottom: 16, borderRadius: RADIUS.soft, backgroundColor: "rgba(201,110,63,0.1)", padding: 14 }}>
               <Text style={{ fontFamily: sans, fontSize: 12.5, color: "#b4541f" }}>{error}</Text>
@@ -1330,8 +1214,6 @@ export default function PlanScreen() {
           ) : (
             <RouteTimeline
               stops={selectedPlan.itinerary}
-              people={lastGenParamsRef.current.people}
-              onCopySplit={handleCopySplit}
               onSave={() => handleSavePlan(false)}
               onShare={() => handleSavePlan(true)}
               saving={saving}
@@ -1369,79 +1251,6 @@ export default function PlanScreen() {
             <Text style={{ fontFamily: sans, fontSize: 12.5, color: "#b4541f" }}>{error}</Text>
           </View>
         ) : null}
-
-        {/* Refine with the concierge — the upsell at the moment of highest intent */}
-        <View style={{ marginHorizontal: 20, marginTop: 30 }}>
-          <Text style={{ fontFamily: sans, fontSize: 11, fontWeight: "700", color: colors.textSecondary, letterSpacing: 1.2, textTransform: "uppercase", marginBottom: 10 }}>
-            Don't like this?
-          </Text>
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "flex-end",
-              gap: 8,
-              backgroundColor: colors.surface,
-              borderRadius: RADIUS.xxl,
-              borderWidth: 1,
-              borderColor: colors.border,
-              paddingLeft: 16,
-              paddingRight: 6,
-              paddingVertical: 6,
-              ...SOFT_SHADOW_SM,
-            }}
-          >
-            <TextInput
-              value={refineText}
-              onChangeText={setRefineText}
-              placeholder="Tell the concierge what to change…"
-              placeholderTextColor={colors.textSecondary}
-              multiline
-              style={{
-                flex: 1,
-                maxHeight: 100,
-                color: colors.textPrimary,
-                fontFamily: sans,
-                fontSize: 14,
-                lineHeight: 20,
-                paddingVertical: 8,
-                borderWidth: 0,
-                outlineStyle: "none",
-              } as any}
-            />
-            <Pressable
-              onPress={handleRefine}
-              disabled={refineText.trim().length === 0}
-              hitSlop={6}
-              style={{
-                width: 40,
-                height: 40,
-                borderRadius: RADIUS.pill,
-                alignItems: "center",
-                justifyContent: "center",
-                backgroundColor: refineText.trim().length ? colors.accent : colors.border,
-              }}
-            >
-              <MessageCircleMore size={18} color={refineText.trim().length ? "#FFFFFF" : colors.textSecondary} strokeWidth={2.2} />
-            </Pressable>
-          </View>
-
-          {refinePaywallMessage ? (
-            <View style={{ marginTop: 12, borderRadius: RADIUS.xl, backgroundColor: colors.surface, padding: 14, ...SOFT_SHADOW_SM }}>
-              <Text style={{ fontFamily: sans, fontSize: 13, lineHeight: 19, color: colors.textPrimary }}>
-                {refinePaywallMessage}
-              </Text>
-              <Pressable
-                onPress={() => setPaywallFeature("concierge_chat")}
-                style={{ flexDirection: "row", alignItems: "center", gap: 7, marginTop: 12, alignSelf: "flex-start", borderRadius: RADIUS.pill, backgroundColor: colors.accent, paddingHorizontal: 16, paddingVertical: 9 }}
-              >
-                <Sparkles size={13} color="#FFFFFF" strokeWidth={2.2} />
-                <Text style={{ fontFamily: sans, fontSize: 12.5, fontWeight: "700", color: "#FFFFFF" }}>
-                  Unlock the concierge
-                </Text>
-              </Pressable>
-            </View>
-          ) : null}
-        </View>
 
         <Pressable onPress={() => router.push("/profile")} style={{ alignItems: "center", paddingVertical: 4, marginTop: 30 }}>
           <Text style={{ fontFamily: sans, fontSize: 12.5, color: colors.textSecondary }}>

@@ -5,6 +5,7 @@ import {
 } from 'react-native';
 import { AlertCircle, Inbox } from 'lucide-react-native';
 import { useTheme } from '@/context/ThemeContext';
+import { BrandMark } from '@/components/ui';
 import { serif, sans, RADIUS, SOFT_SHADOW_SM } from '@/lib/design';
 
 /**
@@ -33,6 +34,42 @@ export function useAdminTheme() {
     danger: isDark ? '#D98873' : '#B4532E',
     info: isDark ? '#8FA8C9' : '#5A7699',
   };
+}
+
+// ─── Brand ───────────────────────────────────────────────────────────────────
+
+/** "wo" mark + serif "We Outside" wordmark + green OPERATOR PORTAL kicker. */
+export function PortalWordmark() {
+  const { colors } = useTheme();
+  const admin = useAdminTheme();
+  return (
+    <View style={{ alignItems: 'center' }}>
+      <BrandMark size={56} radius={18} style={{ marginBottom: 14 }} />
+      <Text
+        style={{
+          fontFamily: serif,
+          color: colors.textPrimary,
+          fontSize: 30,
+          fontWeight: '700',
+          letterSpacing: -0.5,
+        }}
+      >
+        We Outside
+      </Text>
+      <Text
+        style={{
+          fontFamily: sans,
+          color: admin.green,
+          fontSize: 11,
+          fontWeight: '800',
+          letterSpacing: 3,
+          marginTop: 6,
+        }}
+      >
+        OPERATOR PORTAL
+      </Text>
+    </View>
+  );
 }
 
 // ─── Surfaces ────────────────────────────────────────────────────────────────

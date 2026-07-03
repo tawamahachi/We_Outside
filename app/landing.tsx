@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated";
 import { Sparkles, MapPin, Heart } from "lucide-react-native";
 import { useTheme } from "@/context/ThemeContext";
+import { BrandMark } from "@/components/ui";
 import { serif, sans, RADIUS, SOFT_SHADOW_SM, SOFT_SHADOW } from "@/lib/design";
 
 const FEATURES = [
@@ -49,8 +50,7 @@ export default function LandingScreen() {
     >
       {/* ── Hero ── */}
       <Animated.View entering={FadeInUp.delay(60).duration(520)} style={s.hero}>
-        {/* Decorative accent bar */}
-        <View style={s.accentBar} />
+        <BrandMark size={52} style={{ marginBottom: 20 }} />
 
         <Text style={s.wordmark}>WE{"\n"}OUTSIDE</Text>
 

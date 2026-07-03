@@ -4,7 +4,7 @@ import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Search, X } from "lucide-react-native";
+import { X } from "lucide-react-native";
 import Animated, {
   useSharedValue,
   useAnimatedScrollHandler,
@@ -180,34 +180,11 @@ export default function HomeScreen() {
             <Text style={{ fontStyle: "italic", color: colors.accent }}>Where to tonight?</Text>
           </Text>
 
-          {/* Search bar */}
-          <PressableScale
-            onPress={() => router.push("/concierge")}
-            style={{
-              marginTop: 18,
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 10,
-              backgroundColor: colors.surface,
-              borderRadius: RADIUS.pill,
-              borderWidth: 1,
-              borderColor: colors.border,
-              paddingHorizontal: 18,
-              paddingVertical: 14,
-              ...SOFT_SHADOW_SM,
-            }}
-          >
-            <Search size={17} color={colors.textSecondary} />
-            <Text style={{ fontFamily: sans, fontSize: 14, color: colors.textSecondary }}>
-              Search restaurants, bars, vibes…
-            </Text>
-          </PressableScale>
-
           {/* Filter chips */}
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            style={{ marginTop: 14 }}
+            style={{ marginTop: 18 }}
             contentContainerStyle={{ gap: 8, flexGrow: 0 }}
           >
             {FILTER_CHIPS.map((chip) => {

@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { ArrowLeft, Copy, RefreshCw, Share2 } from "lucide-react-native";
 import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
+import { ExtrudedText } from "@/components/ui";
 import { ShimmerSkeleton } from "@/components/ShimmerSkeleton";
 import { copyText } from "@/lib/clipboard";
 import {
@@ -209,6 +210,17 @@ export default function SharedPlanScreen() {
         <View
           style={{ paddingHorizontal: 16, paddingTop: 56, paddingBottom: 18 }}
         >
+          <ExtrudedText
+            fontSize={15}
+            depth={3}
+            letterSpacing={-1}
+            color={colors.textPrimary}
+            shadowColor={colors.accent}
+            style={{ marginBottom: 16 }}
+          >
+            WE OUTSIDE
+          </ExtrudedText>
+
           <View
             style={{
               flexDirection: "row",

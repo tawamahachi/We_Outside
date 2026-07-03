@@ -5,7 +5,7 @@ import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
 import { isValidNewPassword } from "@/lib/auth-validation";
 import { serif, sans } from "@/lib/design";
-import { AdminCard, Btn, Field, useAdminTheme } from "@/components/admin/ui";
+import { AdminCard, Btn, Field, PortalWordmark, useAdminTheme } from "@/components/admin/ui";
 import { KeyRound, Shield } from "lucide-react-native";
 
 export default function SetAdminPasswordScreen() {
@@ -69,7 +69,9 @@ export default function SetAdminPasswordScreen() {
           padding: 24,
         }}
       >
-        <AdminCard style={{ width: "100%", maxWidth: 420, padding: 24, alignItems: "center" }} stripe={admin.danger}>
+        <View style={{ width: "100%", maxWidth: 420 }}>
+        <PortalWordmark />
+        <AdminCard style={{ marginTop: 28, padding: 24, alignItems: "center" }} stripe={admin.danger}>
           <View
             style={{
               width: 52,
@@ -109,6 +111,7 @@ export default function SetAdminPasswordScreen() {
           </Text>
           <Btn label="Back to sign in" kind="ghost" onPress={() => router.replace("/admin" as any)} />
         </AdminCard>
+        </View>
       </View>
     );
   }
@@ -124,7 +127,8 @@ export default function SetAdminPasswordScreen() {
       }}
     >
       <View style={{ width: "100%", maxWidth: 400 }}>
-        <View style={{ alignItems: "center", marginBottom: 24 }}>
+        <PortalWordmark />
+        <View style={{ alignItems: "center", marginTop: 28, marginBottom: 24 }}>
           <View
             style={{
               width: 56,

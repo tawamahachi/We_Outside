@@ -5,7 +5,7 @@ import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
 import { getAdminSelf, type AdminSelf } from "@/lib/admin";
 import { serif, sans } from "@/lib/design";
-import { AdminCard, Btn, Field, useAdminTheme } from "@/components/admin/ui";
+import { AdminCard, Btn, Field, PortalWordmark, useAdminTheme } from "@/components/admin/ui";
 import {
   Building2,
   Image as ImageIcon,
@@ -18,52 +18,6 @@ import {
 } from "lucide-react-native";
 
 const EMPTY_ADMIN_SELF: AdminSelf = { isAdmin: false, mustSetPassword: false, role: null };
-
-/** Serif "We Outside" wordmark + green OPERATOR PORTAL kicker. */
-function PortalWordmark() {
-  const { colors } = useTheme();
-  const admin = useAdminTheme();
-  return (
-    <View style={{ alignItems: "center" }}>
-      <View
-        style={{
-          width: 56,
-          height: 56,
-          borderRadius: 18,
-          backgroundColor: admin.green,
-          alignItems: "center",
-          justifyContent: "center",
-          marginBottom: 14,
-        }}
-      >
-        <Text style={{ fontFamily: serif, color: "#F4F1EA", fontSize: 24, fontWeight: "700" }}>wo</Text>
-      </View>
-      <Text
-        style={{
-          fontFamily: serif,
-          color: colors.textPrimary,
-          fontSize: 30,
-          fontWeight: "700",
-          letterSpacing: -0.5,
-        }}
-      >
-        We Outside
-      </Text>
-      <Text
-        style={{
-          fontFamily: sans,
-          color: admin.green,
-          fontSize: 11,
-          fontWeight: "800",
-          letterSpacing: 3,
-          marginTop: 6,
-        }}
-      >
-        OPERATOR PORTAL
-      </Text>
-    </View>
-  );
-}
 
 /** Full-screen cream scaffold used by every pre-auth state. */
 function PortalScaffold({ children }: { children: React.ReactNode }) {

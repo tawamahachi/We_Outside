@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Harare Vibe",
+    "name": "We Outside",
     "slug": "harare-vibe",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -9,7 +9,7 @@
     "newArchEnabled": true,
     "scheme": "harare-vibe",
     "splash": {
-      "backgroundColor": "#000000",
+      "backgroundColor": "#F4F1EA",
       "resizeMode": "contain"
     },
     "ios": {
@@ -24,7 +24,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#000000"
+        "backgroundColor": "#284436"
       },
       "package": "com.hararevibe.app",
       "config": {

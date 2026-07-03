@@ -13,7 +13,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
-import { PressableScale } from "@/components/ui";
+import { BrandMark, PressableScale } from "@/components/ui";
 import { serif, sans, RADIUS, SOFT_SHADOW_SM } from "@/lib/design";
 import { isCompleteOtp, normalizeOtp } from "@/lib/auth-validation";
 
@@ -53,6 +53,7 @@ export default function VerifyScreen() {
           padding: 28,
         }}
       >
+        <BrandMark size={44} style={{ marginBottom: 20 }} />
         <Text
           style={{
             fontFamily: sans,
@@ -128,6 +129,7 @@ export default function VerifyScreen() {
           }}
           keyboardShouldPersistTaps="handled"
         >
+          <BrandMark size={44} style={{ marginBottom: 20 }} />
           <Text
             style={{
               fontFamily: serif,

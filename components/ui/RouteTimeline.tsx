@@ -1,19 +1,17 @@
 import { View, Text } from "react-native";
-import { Bookmark, BookmarkCheck, Copy, MapPin, Share2 } from "lucide-react-native";
+import { Bookmark, BookmarkCheck, MapPin, Share2 } from "lucide-react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { useTheme } from "@/context/ThemeContext";
 import { serif, sans, RADIUS } from "@/lib/design";
 import { SoftCard } from "./SoftCard";
 import { PressableScale } from "./PressableScale";
-import type { ItineraryItem, MealOption } from "@/lib/plan-types";
+import type { ItineraryItem } from "@/lib/plan-types";
 
 const OVER = "#D98A3D";
 const WITHIN = "#7D9B84";
 
 interface RouteTimelineProps {
   stops: ItineraryItem[];
-  people?: number;
-  onCopySplit?: (location: string, combo: MealOption) => void;
   /** Save/share actions for the whole plan, surfaced on the first stop card. */
   onSave?: () => void;
   onShare?: () => void;
@@ -27,7 +25,7 @@ interface RouteTimelineProps {
  * budget meter, role/activity badge, and meal combos with over-budget items
  * stamped. Golden Hour styling — serif venues, soft cards, warm rails.
  */
-export function RouteTimeline({ stops, people = 2, onCopySplit, onSave, onShare, saving, saved }: RouteTimelineProps) {
+export function RouteTimeline({ stops, onSave, onShare, saving, saved }: RouteTimelineProps) {
   const { colors } = useTheme();
 
   return (
@@ -91,14 +89,11 @@ export function RouteTimeline({ stops, people = 2, onCopySplit, onSave, onShare,
                   style={{
                     flexDirection: "row",
                     alignItems: "center",
-                    justifyContent: "space-between",
+                    justifyContent: "flex-end",
                     paddingHorizontal: 16,
                     paddingTop: 14,
                   }}
                 >
-                  <Text style={{ fontFamily: sans, fontSize: 12, fontWeight: "700", color: colors.textSecondary, letterSpacing: 0.5 }}>
-                    {stop.time}
-                  </Text>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                     {index === 0 && (onSave || onShare) ? (
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -231,17 +226,6 @@ export function RouteTimeline({ stops, people = 2, onCopySplit, onSave, onShare,
                             </Text>
                           </View>
                         ))}
-                        {onCopySplit ? (
-                          <PressableScale
-                            onPress={() => onCopySplit(venueName, combo)}
-                            style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 10, borderWidth: 1, borderColor: colors.border, borderRadius: RADIUS.pill, paddingVertical: 9 }}
-                          >
-                            <Copy size={11} color={colors.textSecondary} />
-                            <Text style={{ fontFamily: sans, fontSize: 11, fontWeight: "600", color: colors.textPrimary }}>
-                              Split {people > 1 ? `÷ ${people}` : ""} · ${(combo.combo_total / Math.max(people, 1)).toFixed(2)}/pp
-                            </Text>
-                          </PressableScale>
-                        ) : null}
                       </View>
                     ))}
                   </View>
