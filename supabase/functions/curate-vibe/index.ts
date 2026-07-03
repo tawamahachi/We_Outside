@@ -206,6 +206,12 @@ Deno.serve(async (req) => {
       throw new Error("DEEPSEEK_API_KEY is not configured in the environment.");
     }
 
+    // Model name is env-overridable so the next vendor cutover is a config
+    // change, not a redeploy. deepseek-v4-flash (non-thinking by default) is
+    // the direct successor of the legacy "deepseek-chat" alias, which DeepSeek
+    // retires on 2026-07-24.
+    const DEEPSEEK_MODEL = Deno.env.get("DEEPSEEK_MODEL") ?? "deepseek-v4-flash";
+
     // Every action below ultimately calls DeepSeek, so resolve the tier and
     // meter ALL of them. composeItineraries and the legacy budget/heads/vibe
     // fallback were previously unmetered, letting anyone drain the API key.
@@ -886,8 +892,10 @@ Respond ONLY with valid JSON structure representing the plan.`;
       messages = [{ role: "system", content: systemPrompt }];
     }
 
-    // Call DeepSeek. deepseek-chat sometimes returns EMPTY content (blank string)
-    // even on a 200 with finish_reason "stop" — a known json_object-mode quirk.
+    // Call DeepSeek. The legacy deepseek-chat alias (same underlying model as
+    // v4-flash non-thinking) sometimes returns EMPTY content (blank string)
+    // even on a 200 with finish_reason "stop" — a known json_object-mode quirk;
+    // keep the guard under the new name as cheap insurance.
     // For a given input it is DETERMINISTIC, so a plain retry reproduces the
     // blank. We therefore PERTURB each retry: raise temperature and append an
     // explicit output nudge to the last message, which reliably breaks it loose.
@@ -911,7 +919,7 @@ Respond ONLY with valid JSON structure representing the plan.`;
           Authorization: `Bearer ${DEEPSEEK_API_KEY}`,
         },
         body: JSON.stringify({
-          model: "deepseek-chat",
+          model: DEEPSEEK_MODEL,
           messages: attemptMessages,
           response_format: { type: "json_object" },
           // Concierge replies are small; itinerary composition (3 options ×
