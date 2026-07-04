@@ -6,7 +6,7 @@ import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
 import { ExtrudedText } from "@/components/ui";
 import { ShimmerSkeleton } from "@/components/ShimmerSkeleton";
-import { copyText } from "@/lib/clipboard";
+import * as Clipboard from "expo-clipboard";
 import {
   buildShareUrl,
   getSharedPlan,
@@ -86,7 +86,7 @@ export default function SharedPlanScreen() {
   async function handleCopy() {
     if (!shareUrl) return;
     tapHaptic().catch(() => {});
-    await copyText(shareUrl);
+    await Clipboard.setStringAsync(shareUrl);
   }
 
   async function handleToggleComplete() {

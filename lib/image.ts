@@ -5,6 +5,9 @@ import {
   type StorageTransformOptions,
 } from "./image-utils";
 
+export { extractStoragePathFromPublicUrl, normalizeTransformOptions };
+export type { StorageTransformOptions };
+
 export function getStorageImageUrl(
   bucket: string,
   storagePath: string,

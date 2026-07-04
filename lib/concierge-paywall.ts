@@ -16,7 +16,10 @@ export function buildConciergePaywallMessage(
   userText: string,
   tier: TierKey,
 ): string {
-  const ack = acknowledge(userText);
+  const trimmed = userText.trim();
+  const ack = !trimmed
+    ? "Ooh, I'm on it!"
+    : `“${trimmed.length > 80 ? `${trimmed.slice(0, 77)}…` : trimmed}” — love that.`;
 
   if (tier === "explorer") {
     return `${ack} I'd love to keep planning with you! ✨ You've used up your 3 free credits, though — upgrade to Monthly ($2.99) for unlimited concierge chat, or Weekly ($0.99) for unlimited instant date plans.`;
@@ -24,12 +27,4 @@ export function buildConciergePaywallMessage(
 
   // Weekly (or any tier without the concierge feature).
   return `${ack} Fine-tuning your night with me is a Monthly perk 🌟 — upgrade for just $2.99 to unlock unlimited concierge chat and I'll sort it out right away.`;
-}
-
-/** Echo the user's intent back so the paywall lands on what they just asked for. */
-function acknowledge(userText: string): string {
-  const trimmed = userText.trim();
-  if (!trimmed) return "Ooh, I'm on it!";
-  const shortened = trimmed.length > 80 ? `${trimmed.slice(0, 77)}…` : trimmed;
-  return `“${shortened}” — love that.`;
 }

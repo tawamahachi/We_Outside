@@ -25,9 +25,8 @@ import {
 import { Circle, MapView, Marker } from "@/components/MapView";
 import { WebSafeSlider } from "@/components/WebSafeSlider";
 import { useTheme } from "@/context/ThemeContext";
-import { copyText } from "@/lib/clipboard";
+import * as Clipboard from "expo-clipboard";
 import { DEFAULT_MAP_REGION } from "@/lib/location-config";
-import { blurActiveElementWeb } from "@/lib/web-a11y";
 import { generateRestaurantCombos, type MealOption } from "@/lib/ai-planner";
 import {
   getMapPopularitySnapshot,
@@ -40,6 +39,11 @@ import {
   type RestaurantListItem,
 } from "@/lib/restaurants";
 import { sans, serif, mono, RADIUS, SOFT_SHADOW, SOFT_SHADOW_SM, DEPTH, TRACK } from "@/lib/design";
+
+function blurActiveElementWeb() {
+  if (Platform.OS !== "web") return;
+  (globalThis as any)?.document?.activeElement?.blur?.();
+}
 
 type SortMode = "distance" | "rating" | "price";
 
@@ -258,7 +262,7 @@ export default function InteractiveMapScreen() {
 
   async function handleCopySplit(combo: MealOption) {
     if (!selectedRestaurant) return;
-    await copyText(buildSplitCopyText(selectedRestaurant.name, combo, comboPeople));
+    await Clipboard.setStringAsync(buildSplitCopyText(selectedRestaurant.name, combo, comboPeople));
   }
 
   function requestLocation() {

@@ -5,7 +5,7 @@ import { ArrowLeft, Copy, Share2, Vote } from 'lucide-react-native';
 import { useTheme } from '@/context/ThemeContext';
 import { ExtrudedText } from '@/components/ui';
 import { DEPTH } from '@/lib/design';
-import { copyText } from '@/lib/clipboard';
+import * as Clipboard from 'expo-clipboard';
 import {
   buildShareUrl,
   castPollVote,
@@ -150,7 +150,7 @@ export default function PollScreen() {
               <ArrowLeft size={18} color={colors.textPrimary} />
             </Pressable>
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Pressable onPress={() => copyText(shareUrl)} style={{ borderWidth: 1, borderColor: colors.textPrimary, padding: 8 }}>
+              <Pressable onPress={() => Clipboard.setStringAsync(shareUrl)} style={{ borderWidth: 1, borderColor: colors.textPrimary, padding: 8 }}>
                 <Copy size={16} color={colors.textPrimary} />
               </Pressable>
               <Pressable onPress={() => openShareSheet(poll.title, shareUrl)} style={{ borderWidth: 1, borderColor: colors.textPrimary, padding: 8, backgroundColor: colors.textPrimary }}>

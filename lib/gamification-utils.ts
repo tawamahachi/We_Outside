@@ -1,8 +1,6 @@
 export function levelFloor(level: number): number {
-  return Array.from({ length: Math.max(level - 1, 0) }).reduce(
-    (sum: number, _, index: number) => sum + 120 + index * 60,
-    0,
-  );
+  const n = Math.max(level - 1, 0);
+  return n * 120 + n * (n - 1) * 30;
 }
 
 export function levelRequirement(level: number): number {

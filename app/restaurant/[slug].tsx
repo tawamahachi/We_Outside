@@ -42,7 +42,7 @@ import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
 import { useSubscription } from "@/context/SubscriptionContext";
 import { generateRestaurantCombos, type MealOption } from "@/lib/ai-planner";
-import { copyText } from "@/lib/clipboard";
+import * as Clipboard from "expo-clipboard";
 import { isSaved as checkSaved, toggleSave } from "@/lib/favourites";
 import {
   getRestaurantPopularity,
@@ -287,7 +287,7 @@ export default function RestaurantDetailScreen() {
 
   async function handleCopySplit(combo: MealOption) {
     if (!restaurant) return;
-    await copyText(buildSplitCopyText(restaurant.name, combo, comboPeople));
+    await Clipboard.setStringAsync(buildSplitCopyText(restaurant.name, combo, comboPeople));
     showNotice(
       "Split copied",
       `Copied ${combo.combo_name} for ${comboPeople} people.`,

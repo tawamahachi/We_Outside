@@ -19,8 +19,12 @@ import { SoftCard, PressableScale, DesktopContainer } from "@/components/ui";
 import { serif, sans, RADIUS, SOFT_SHADOW, SOFT_SHADOW_SM, DESKTOP_BREAKPOINT, DESKTOP_MAX_WIDTH } from "@/lib/design";
 import { trackEvent } from "@/lib/analytics";
 import { useTheme } from "@/context/ThemeContext";
-import { blurActiveElementWeb } from "@/lib/web-a11y";
 import { getTimeLabel, inferCurrentArea, loadStoredPrefs } from "@/lib/concierge";
+
+function blurActiveElementWeb() {
+  if (Platform.OS !== "web") return;
+  (globalThis as any)?.document?.activeElement?.blur?.();
+}
 
 function getISOWeek(date: Date): number {
   const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
