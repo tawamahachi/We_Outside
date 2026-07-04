@@ -206,7 +206,7 @@ html[data-theme="night"] .grain{mix-blend-mode:screen;opacity:.06}
   position:absolute;inset:0;z-index:-2;pointer-events:none;
   background:
     linear-gradient(94deg, rgba(36,24,14,.74) 0%, rgba(45,30,18,.5) 34%, rgba(60,40,20,.12) 60%, rgba(244,241,234,0) 78%),
-    linear-gradient(0deg, var(--cream) 1%, rgba(244,241,234,.5) 12%, rgba(244,241,234,0) 30%, rgba(244,241,234,0) 70%, rgba(40,26,14,.28) 100%);
+    linear-gradient(0deg, transparent 0%, transparent 70%, rgba(40,26,14,.28) 100%);
 }
 .hero__sun{
   position:absolute;z-index:-3;width:60vw;height:60vw;max-width:760px;max-height:760px;
@@ -232,8 +232,6 @@ html[data-theme="night"] .grain{mix-blend-mode:screen;opacity:.06}
 .hero__lede b{color:#fff;font-weight:600}
 .hero__cta{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
 .hero__cta .btn--ghost{background:rgba(251,250,245,.92);border-color:transparent}
-.hero__trust{margin-top:30px;font-size:12px;letter-spacing:.3px;color:rgba(255,247,235,.82);display:flex;gap:10px;align-items:center;flex-wrap:wrap;text-transform:uppercase;font-weight:600}
-.hero__trust .sep{opacity:.5}
 html.motion-ok .hero__fade{opacity:0;transform:translateY(26px)}
 
 .scrollcue{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);z-index:5;display:flex;flex-direction:column;align-items:center;gap:8px;color:rgba(255,247,235,.8);font-size:10.5px;letter-spacing:2.5px;text-transform:uppercase;font-weight:600}
@@ -548,12 +546,11 @@ html.motion-ok .rise[data-d="3"].in{transition-delay:.27s}
   .hero__device{display:none}
   .hero__scrim{background:
     linear-gradient(180deg,rgba(28,18,8,.65) 0%,rgba(28,18,8,.32) 45%,transparent 72%),
-    linear-gradient(0deg,var(--cream) 1%,rgba(244,241,234,.55) 16%,transparent 32%)}
+    linear-gradient(0deg,transparent 0%,transparent 32%,rgba(40,26,14,.28) 100%)}
   .hero__title{font-size:clamp(42px,12vw,68px);letter-spacing:-1.5px}
   .hero__lede{font-size:15px;margin-bottom:24px}
   .hero__cta{flex-direction:column;align-items:stretch;width:100%;gap:10px}
   .hero__cta .btn{justify-content:center;width:100%}
-  .hero__trust{font-size:11px;gap:6px}
   .scrollcue{display:none}
   .section{padding:clamp(56px,10vw,80px) clamp(14px,5vw,28px)}
   .shead h2{letter-spacing:-.8px}
@@ -639,9 +636,6 @@ html.motion-ok .rise[data-d="3"].in{transition-delay:.27s}
       <a class="btn btn--solid btn--lg magnet" href="https://app.weoutside.co.zw/onboarding" target="_blank" rel="noopener noreferrer">Open the app ↗</a>
       <a class="btn btn--ghost btn--lg" href="#discover">Follow the evening ↓</a>
     </div>
-    <div class="hero__trust hero__fade">
-      <span>Free to start</span><span class="sep">·</span><span>No card</span><span class="sep">·</span><span>Built in Harare 🇿🇼</span>
-    </div>
   </div>
 
   <!-- floating phone: the real Home screen -->
@@ -684,9 +678,9 @@ html.motion-ok .rise[data-d="3"].in{transition-delay:.27s}
 <!-- ====================== STATS · [ 18:10 ] ====================== -->
 <section class="stats" id="stats" aria-label="The city, mapped">
   <div class="stats__grid">
-    <div class="stat-b rise"><div class="n"><span data-count="256">256</span><span class="a">+</span></div><div class="l">Spots mapped</div></div>
+    <div class="stat-b rise"><div class="n"><span data-count="150">150</span><span class="a">+</span></div><div class="l">Spots mapped</div></div>
     <div class="stat-b rise" data-d="1"><div class="n">~3<span class="a">s</span></div><div class="l">To a full night</div></div>
-    <div class="stat-b rise" data-d="2"><div class="n"><span data-count="5">5</span></div><div class="l">Areas of Harare</div></div>
+    
     <div class="stat-b rise" data-d="3"><div class="n">24<span class="a">/7</span></div><div class="l">AI concierge</div></div>
   </div>
 </section>
