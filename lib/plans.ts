@@ -374,20 +374,21 @@ export async function castPollVote(params: {
   voterName?: string;
 }): Promise<PlanPollVote> {
   const voterToken = await getPollVoterToken();
-  const payload = {
-    poll_id: params.pollId,
-    option_index: params.optionIndex,
-    voter_name: params.voterName?.trim() || null,
-    voter_token: voterToken,
-  };
 
-  const { data, error } = await supabase
-    .from("plan_poll_votes")
-    .upsert(payload, { onConflict: "poll_id,voter_token" })
-    .select("*")
-    .single();
+  // Writes go through a SECURITY DEFINER RPC (migration 20260704000000): it
+  // derives the token from auth.uid() for signed-in users and rejects spoofed
+  // "usr_" tokens from anonymous callers, so a share link can't be used to
+  // overwrite someone else's vote. ponytail: cast — cast_poll_vote isn't in the
+  // generated types yet (regenerate with `supabase gen types`).
+  const { data, error } = await (supabase as any).rpc("cast_poll_vote", {
+    p_poll_id: params.pollId,
+    p_option_index: params.optionIndex,
+    p_voter_name: params.voterName?.trim() || null,
+    p_voter_token: voterToken,
+  });
 
-  if (error || !data) {
+  const row = Array.isArray(data) ? data[0] : data;
+  if (error || !row) {
     throw new Error(error?.message ?? "Failed to cast vote.");
   }
 
@@ -396,5 +397,5 @@ export async function castPollVote(params: {
     option_index: params.optionIndex,
   }).catch(() => {});
 
-  return data as PlanPollVote;
+  return row as PlanPollVote;
 }

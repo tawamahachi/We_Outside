@@ -71,7 +71,7 @@ export default function AddLocationScreen() {
         }
       }
 
-      const { error } = await (supabase as any).from("submissions").insert({
+      const { error } = await supabase.from("submissions").insert({
         name: name.trim(),
         address: address.trim() || null,
         category: category.trim() || null,

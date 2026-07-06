@@ -133,7 +133,17 @@ async function enforceAiRateLimit(req: Request, knownTier?: string): Promise<voi
   );
 
   if (error) {
-    console.error("Rate limit check failed, bypassing:", error);
+    // Fail CLOSED for free/anonymous callers so a transient RPC error can't be
+    // used to strip metering and drain the shared DeepSeek budget. Paying tiers
+    // fail open to protect availability for people who bought access.
+    const paidTier = tier === "vibe_pass" || tier === "weekly_pass";
+    console.error(
+      `Rate limit check failed (tier=${tier}); failing ${paidTier ? "open" : "closed"}:`,
+      error,
+    );
+    if (!paidTier) {
+      throw new Error("AI rate limit exceeded. Try again shortly.");
+    }
     return;
   }
 

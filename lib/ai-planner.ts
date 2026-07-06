@@ -401,7 +401,9 @@ async function buildVenueContext(location?: string): Promise<string> {
   if (!topVenues.length) return "No food venue data available.";
 
   // ── Step 2: fetch menus for all venues in parallel (2 queries, not N) ───────
-  const restaurantIds = topVenues.map((r) => r.id);
+  const restaurantIds = topVenues
+    .map((r) => r.id)
+    .filter((id): id is string => id != null);
   const [{ data: categoriesData }, { data: itemsData }] = await Promise.all([
     supabase
       .from("menu_categories")
@@ -452,7 +454,7 @@ async function buildVenueContext(location?: string): Promise<string> {
 
   const venueBlocks = topVenues
     .map((r: VenueSummaryRow) => {
-      const menuText = buildMenuText(r.id);
+      const menuText = buildMenuText(r.id ?? "");
       if (!menuText.trim()) return null;
       return `--- ${r.name} ---
 Address: ${r.location ?? "Harare"}

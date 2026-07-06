@@ -44,3 +44,15 @@ expo-env.d.ts
 /fix_db.py
 /apply_db_changes.py
 /check_db.ts
+
+# ── Build caches, editor lock files, local tool state ───────────────────────
+.next/
+supabase/.temp/
+__pycache__/
+*.pyc
+~$*
+
+# ── Redundant local data dumps (canonical data lives in Supabase) ───────────
+data/*.backup.json
+data/*.pre_munch.json
+data/merged_test.json

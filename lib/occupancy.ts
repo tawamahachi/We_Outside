@@ -376,7 +376,13 @@ export async function getRestaurantPopularity(
     rating: Number(location.review_rating ?? 4),
     reviewCount: Number(location.review_count ?? 0),
   });
-  const merged = mergePattern(popularTimes, estimated);
+  const merged = mergePattern(
+    popularTimes?.map((row) => ({
+      hour: row.hour,
+      busyness_pct: row.busyness_pct ?? 0,
+    })) ?? null,
+    estimated,
+  );
   const current = merged.find((row) => row.hour === hour) ?? null;
   const bestHour = pickBestHour(merged, openHours?.time_ranges ?? null);
   const source = popularTimes?.length ? "reported" : "estimated";
@@ -432,7 +438,7 @@ export async function getMapPopularitySnapshot(): Promise<PopularityMapSpot[]> {
 
   const restaurantMeta = new Map<string, MapRestaurantMetaRow>();
   for (const row of restaurants ?? []) {
-    restaurantMeta.set(row.slug, row);
+    if (row.slug) restaurantMeta.set(row.slug, row);
   }
 
   const openHoursByLocation = new Map<string, string[]>();
@@ -446,14 +452,14 @@ export async function getMapPopularitySnapshot(): Promise<PopularityMapSpot[]> {
   >();
   for (const row of popularTimes ?? []) {
     const bucket = popularByLocation.get(row.location_id) ?? [];
-    bucket.push({ hour: row.hour, busyness_pct: row.busyness_pct });
+    bucket.push({ hour: row.hour, busyness_pct: row.busyness_pct ?? 0 });
     popularByLocation.set(row.location_id, bucket);
   }
 
   return (locations ?? []).map((location: MapLocationRow) => {
-    const meta = restaurantMeta.get(location.slug);
-    const ranges = openHoursByLocation.get(location.id) ?? null;
-    const reportedRows = popularByLocation.get(location.id) ?? [];
+    const meta = restaurantMeta.get(location.slug ?? "");
+    const ranges = openHoursByLocation.get(location.id ?? "") ?? null;
+    const reportedRows = popularByLocation.get(location.id ?? "") ?? [];
     const estimated = buildEstimatedPattern({
       category: meta?.category ?? location.category,
       rating: Number(location.review_rating ?? meta?.rating ?? 4),
@@ -464,11 +470,11 @@ export async function getMapPopularitySnapshot(): Promise<PopularityMapSpot[]> {
     const bestHour = pickBestHour(merged, ranges);
 
     return {
-      id: location.id,
-      locationId: location.id,
-      restaurantName: location.title ?? location.restaurant_name,
-      slug: location.slug,
-      title: location.title ?? location.restaurant_name,
+      id: location.id ?? "",
+      locationId: location.id ?? "",
+      restaurantName: location.title ?? location.restaurant_name ?? "",
+      slug: location.slug ?? "",
+      title: location.title ?? location.restaurant_name ?? "",
       latitude: Number(location.latitude),
       longitude: Number(location.longitude),
       category: location.category ?? meta?.category ?? "Restaurant",

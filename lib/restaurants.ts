@@ -489,7 +489,7 @@ function mapListRow(r: RestaurantListViewRow): RestaurantListItem {
   const vibes =
     Array.isArray(stored.vibes) && stored.vibes.length
       ? stored.vibes
-      : deriveVibes(r.category, about, r.name);
+      : deriveVibes(r.category, about, r.name ?? "");
   const cuisines =
     Array.isArray(stored.cuisines) && stored.cuisines.length
       ? stored.cuisines
@@ -504,9 +504,9 @@ function mapListRow(r: RestaurantListViewRow): RestaurantListItem {
       : cuisineToCountry(cuisines);
 
   return {
-    id: r.id,
-    name: r.name,
-    slug: r.slug,
+    id: r.id ?? "",
+    name: r.name ?? "",
+    slug: r.slug ?? "",
     location: r.location ?? DEFAULT_CITY_NAME,
     description: r.category ?? "Restaurant",
     rating: r.rating ?? 4.0,
@@ -514,7 +514,7 @@ function mapListRow(r: RestaurantListViewRow): RestaurantListItem {
     image:
       r.image && typeof r.image === "string" && r.image.trim() && r.image.trim() !== "null"
         ? r.image.trim()
-        : placeholderImage(r.slug),
+        : placeholderImage(r.slug ?? ""),
     trending: r.trending ?? false,
     estimatedTaxi: estimateTaxiUsd(r.latitude, r.longitude),
     costPerPerson: r.cost_per_person ?? 15,
@@ -791,16 +791,16 @@ export async function getMapLocations(): Promise<MapLocation[]> {
         row.latitude != null &&
         row.longitude != null &&
         validRestaurantSlugs.has(row.slug) &&
-        !excludedSlugs.has(row.slug),
+        !excludedSlugs.has(row.slug ?? ""),
     )
     .map((row: MapLocationViewRow) => ({
-      id: row.id,
-      name: row.title ?? row.restaurant_name,
-      lat: row.latitude,
-      lng: row.longitude,
+      id: row.id ?? "",
+      name: row.title ?? row.restaurant_name ?? "",
+      lat: row.latitude ?? 0,
+      lng: row.longitude ?? 0,
       type: row.category ?? "Restaurant",
       price: row.price_level ?? "$$",
-      slug: row.slug,
+      slug: row.slug ?? "",
     }));
 }
 
@@ -1462,15 +1462,15 @@ export async function getRestaurantsByFoodCategory(
   if (!venues || venues.length === 0) return [];
 
   const results: FoodCategoryResult[] = venues.map((v) => {
-    const match = byRestaurant.get(v.id)!;
+    const match = byRestaurant.get(v.id ?? "")!;
     const img =
       v.image && typeof v.image === "string" && v.image.trim() && v.image.trim() !== "null"
         ? v.image.trim()
-        : placeholderImage(v.slug);
+        : placeholderImage(v.slug ?? "");
     return {
-      restaurantId: v.id,
-      restaurantName: v.name,
-      slug: v.slug,
+      restaurantId: v.id ?? "",
+      restaurantName: v.name ?? "",
+      slug: v.slug ?? "",
       location: v.location ?? DEFAULT_CITY_NAME,
       image: img,
       rating: v.rating ?? 4.0,
