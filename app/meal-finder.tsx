@@ -15,6 +15,7 @@ import {
   getAllRestaurants,
   type RestaurantListItem,
 } from "@/lib/restaurants";
+import { searchVenuesByIntent } from "@/lib/venue-search";
 import { useTheme } from "@/context/ThemeContext";
 import { trackEvent } from "@/lib/analytics";
 import { ScanlineOverlay } from "@/components/ui";
@@ -57,30 +58,58 @@ export default function MealFinderScreen() {
     try {
       const data = await getAllRestaurants();
       
-      // Filter by cost per person and sort by rating descending (or cost ascending)
-      const validVenues = data.filter((r) => r.costPerPerson <= budget);
-      
-      // Additional simple filtering: if breakfast/snack/drinks, maybe filter by vibes or name, but for now we just show best ones within budget
-      let filtered = validVenues;
-      if (mealType === "breakfast") {
-        filtered = validVenues.filter(r => r.vibes.includes("cozy") || r.name.toLowerCase().includes("cafe") || r.vibes.includes("casual"));
-      } else if (mealType === "drinks") {
-        filtered = validVenues.filter(r => r.vibes.includes("lively") || r.name.toLowerCase().includes("bar"));
+      // ── RAG-powered meal search ────────────────────────────────────────
+      let ragFiltered: RestaurantListItem[] = [];
+      try {
+        const ragQuery = `${mealType ?? "lunch"} spots`;
+        const searchResults = await searchVenuesByIntent(ragQuery, {
+          limit: 30,
+          threshold: 0.2,
+          // Budget is a hard SQL filter — embedding "$X" in the query text does nothing.
+          maxPrice: budget,
+        });
+
+        if (searchResults.length >= 3) {
+          const ragIds = new Set(searchResults.map((r) => r.restaurantId));
+          // Budget is a hard constraint — similarity search can't enforce it.
+          ragFiltered = data.filter((r) => ragIds.has(r.id) && r.costPerPerson <= budget);
+          // Preserve RAG ranking
+          const rank = new Map(searchResults.map((r, i) => [r.restaurantId, i]));
+          ragFiltered.sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0));
+        }
+      } catch {
+        // RAG failed — fall through to legacy
       }
-      
-      // If filtering was too strict, revert to all valid
-      if (filtered.length === 0) {
-        filtered = validVenues;
+
+      let finalResults: RestaurantListItem[];
+      if (ragFiltered.length >= 3) {
+        finalResults = ragFiltered.slice(0, 30);
+      } else {
+        // Legacy fallback: filter by cost and crude vibe matching
+        const validVenues = data.filter((r) => r.costPerPerson <= budget);
+        
+        let filtered = validVenues;
+        if (mealType === "breakfast") {
+          filtered = validVenues.filter(r => r.vibes.includes("cozy") || r.name.toLowerCase().includes("cafe") || r.vibes.includes("casual"));
+        } else if (mealType === "drinks") {
+          filtered = validVenues.filter(r => r.vibes.includes("lively") || r.name.toLowerCase().includes("bar"));
+        }
+        
+        if (filtered.length === 0) {
+          filtered = validVenues;
+        }
+        
+        filtered.sort((a, b) => b.rating - a.rating);
+        finalResults = filtered.slice(0, 30);
       }
-      
-      filtered.sort((a, b) => b.rating - a.rating);
-      
-      setResults(filtered.slice(0, 30));
+      setResults(finalResults);
+
       trackEvent("meal_finder_viewed", {
         budget,
         people,
         mealType,
-        result_count: filtered.length,
+        result_count: finalResults.length,
+        source: ragFiltered.length >= 3 ? "rag" : "legacy",
       }).catch(() => {});
     } catch (e: any) {
       setError(e?.message ?? "Failed to load results.");

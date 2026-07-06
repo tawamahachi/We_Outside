@@ -35,6 +35,13 @@ verify_jwt = true
 import_map = "./functions/admin-invite/deno.json"
 entrypoint = "./functions/admin-invite/index.ts"
 
+[functions.embed-venues]
+enabled = true
+# pg_cron calls this server-to-server with a shared secret (x-embed-secret),
+# not a user JWT — same pattern as send-welcome-email.
+verify_jwt = false
+entrypoint = "./functions/embed-venues/index.ts"
+
 # ── Auth ──────────────────────────────────────────────────────────────────────
 # NOTE: For the HOSTED project, the authoritative source for most of these is the
 # Supabase Dashboard (Auth → URL Config, Providers, Rate Limits, SMTP). This block

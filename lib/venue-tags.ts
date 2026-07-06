@@ -25,6 +25,13 @@ export const CUISINE_REGEXES: Record<string, RegExp> = {
   turkish: /turkish|kebab|shawarma|doner|kofta|baklava|mezze|shisha/,
   italian: /italian|pizza|pasta|spaghetti|lasagn[ae]|risotto|trattoria|napole|margherita|gnocchi/,
   zimbabwean: /zimbabwe|zimbo|sadza|\bnyama\b|mopane|matemba|muriwo|chakalaka|shisa.?nyama|\bbraai\b|umngqusho/,
+  spanish: /spanish|\btapas\b|paella|sangria|chorizo|iberian/,
+  french: /french|bistro|patisserie|croissant|baguette|cr[eê]pe|coq au vin/,
+  fusion: /\bfusion\b/,
+  grills: /\bgrills?\b|\bgrilled\b|steakhouse|barbecue|\bbbq\b|charcoal.?grill|flame.?grilled|smokehouse/,
+  cafe: /\bcaf[eé]\b|coffee shop/,
+  bakery: /bakery|patisserie|\bpastry\b/,
+  desserts: /\bdesserts?\b/,
 };
 
 /** Canonical cuisine → country of origin (for the `country` tag + display). */
@@ -39,6 +46,8 @@ export const CUISINE_COUNTRY: Record<string, string> = {
   turkish: "Turkey",
   italian: "Italy",
   zimbabwean: "Zimbabwe",
+  spanish: "Spain",
+  french: "France",
 };
 
 // ── Activity detection ────────────────────────────────────────────────────────

@@ -1,4 +1,4 @@
-﻿export type Json =
+export type Json =
   | string
   | number
   | boolean
@@ -11,6 +11,31 @@ export type Database = {
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
     PostgrestVersion: "14.1"
+  }
+  graphql_public: {
+    Tables: {
+      [_ in never]: never
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      graphql: {
+        Args: {
+          extensions?: Json
+          operationName?: string
+          query?: string
+          variables?: Json
+        }
+        Returns: Json
+      }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
   }
   public: {
     Tables: {
@@ -149,6 +174,36 @@ export type Database = {
           total_credits?: number
           updated_at?: string | null
           user_id?: string
+        }
+        Relationships: []
+      }
+      custom_tags: {
+        Row: {
+          category: string | null
+          created_at: string
+          created_by: string | null
+          id: string
+          key: string
+          label: string
+          type: string
+        }
+        Insert: {
+          category?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          key: string
+          label: string
+          type: string
+        }
+        Update: {
+          category?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          key?: string
+          label?: string
+          type?: string
         }
         Relationships: []
       }
@@ -711,6 +766,7 @@ export type Database = {
           is_active: boolean
           menu_raw: string | null
           name: string
+          needs_reembed: boolean
           price_range: string | null
           slug: string
           updated_at: string | null
@@ -726,6 +782,7 @@ export type Database = {
           is_active?: boolean
           menu_raw?: string | null
           name: string
+          needs_reembed?: boolean
           price_range?: string | null
           slug: string
           updated_at?: string | null
@@ -741,6 +798,7 @@ export type Database = {
           is_active?: boolean
           menu_raw?: string | null
           name?: string
+          needs_reembed?: boolean
           price_range?: string | null
           slug?: string
           updated_at?: string | null
@@ -1198,6 +1256,51 @@ export type Database = {
         }
         Relationships: []
       }
+      venue_embeddings: {
+        Row: {
+          content_hash: string
+          content_text: string
+          created_at: string | null
+          embedding: string
+          id: string
+          restaurant_id: string
+          updated_at: string | null
+        }
+        Insert: {
+          content_hash: string
+          content_text: string
+          created_at?: string | null
+          embedding: string
+          id?: string
+          restaurant_id: string
+          updated_at?: string | null
+        }
+        Update: {
+          content_hash?: string
+          content_text?: string
+          created_at?: string | null
+          embedding?: string
+          id?: string
+          restaurant_id?: string
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "venue_embeddings_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: true
+            referencedRelation: "restaurant_list_view"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "venue_embeddings_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: true
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       venue_subscriptions: {
         Row: {
           amount_usd: number
@@ -1368,6 +1471,28 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      cast_poll_vote: {
+        Args: {
+          p_option_index: number
+          p_poll_id: string
+          p_voter_name: string
+          p_voter_token: string
+        }
+        Returns: {
+          created_at: string
+          id: string
+          option_index: number
+          poll_id: string
+          voter_name: string | null
+          voter_token: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "plan_poll_votes"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       check_ai_plan_quota: { Args: { p_user_id: string }; Returns: Json }
       check_and_increment_ai_rate_limit: {
         Args: {
@@ -1446,6 +1571,7 @@ export type Database = {
         Args: { p_source?: string; p_user_id: string }
         Returns: undefined
       }
+      invoke_embed_venues: { Args: never; Returns: undefined }
       is_app_admin: { Args: { check_user_id?: string }; Returns: boolean }
       list_app_admins: {
         Args: never
@@ -1465,6 +1591,31 @@ export type Database = {
         Returns: string
       }
       mark_admin_password_set: { Args: never; Returns: boolean }
+      match_venues: {
+        Args: {
+          filter_location?: string
+          match_count?: number
+          match_threshold?: number
+          max_price?: number
+          query_embedding: string
+        }
+        Returns: {
+          activities: string[]
+          category: string
+          cost_per_person: number
+          cuisines: string[]
+          image: string
+          location: string
+          menu_item_count: number
+          price_level: string
+          rating: number
+          restaurant_id: string
+          restaurant_name: string
+          similarity: number
+          slug: string
+          vibes: string[]
+        }[]
+      }
       random_share_token: { Args: never; Returns: string }
       submit_popularity_report: {
         Args: {
@@ -1615,6 +1766,9 @@ export type CompositeTypes<
     : never
 
 export const Constants = {
+  graphql_public: {
+    Enums: {},
+  },
   public: {
     Enums: {},
   },

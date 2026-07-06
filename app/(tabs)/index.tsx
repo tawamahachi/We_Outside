@@ -14,6 +14,7 @@ import { getAllRestaurants, type RestaurantListItem } from "@/lib/restaurants";
 import { useAuth } from "@/context/AuthContext";
 import { generateRestaurantCombos, type MealOption } from "@/lib/ai-planner";
 import { getMapPopularitySnapshot, type PopularityMapSpot } from "@/lib/occupancy";
+import { searchVenuesByIntent } from "@/lib/venue-search";
 import { ShimmerSkeleton } from "@/components/ShimmerSkeleton";
 import { SoftCard, PressableScale, DesktopContainer } from "@/components/ui";
 import { serif, sans, RADIUS, SOFT_SHADOW, SOFT_SHADOW_SM, DESKTOP_BREAKPOINT, DESKTOP_MAX_WIDTH } from "@/lib/design";
@@ -115,19 +116,55 @@ export default function HomeScreen() {
       spots.forEach((s) => { map[s.restaurantName] = s; });
       setPopularityMap(map);
 
-      const now = new Date();
-      const weekSeed = `${session?.user?.id ?? "anon"}-${now.getFullYear()}-${getISOWeek(now)}`;
-      const shuffled = seededShuffle(data, weekSeed);
+      // ── RAG-powered personalized suggestions ─────────────────────────────
+      // Try semantic search using user's vibe prefs + time of day + area.
+      // Falls back to the existing weekly-shuffled approach on failure.
+      let ragResults: RestaurantListItem[] = [];
+      try {
+        const lowerVibes = (prefs.vibes ?? []).map((v) => v.toLowerCase());
+        if (lowerVibes.length > 0 || area) {
+          const ragQuery = [
+            ...lowerVibes,
+            timeLabel,
+            area || "Harare",
+          ].join(" ");
 
-      const lowerVibes = (prefs.vibes ?? []).map((v) => v.toLowerCase());
-      const vibeMatches = lowerVibes.length > 0
-        ? shuffled.filter((r) => r.vibes.some((v) => lowerVibes.includes(v.toLowerCase())))
-        : [];
-      setRestaurants(vibeMatches.length >= 3 ? vibeMatches.slice(0, 8) : shuffled.slice(0, 8));
+          const searchResults = await searchVenuesByIntent(ragQuery, {
+            limit: 8,
+            threshold: 0.2,
+          });
+
+          if (searchResults.length >= 3) {
+            const ragIds = new Set(searchResults.map((r) => r.restaurantId));
+            ragResults = data.filter((r) => ragIds.has(r.id));
+            // Preserve the RAG ranking order
+            const rank = new Map(searchResults.map((r, i) => [r.restaurantId, i]));
+            ragResults.sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0));
+          }
+        }
+      } catch {
+        // RAG failed — will fall through to legacy approach
+      }
+
+      if (ragResults.length >= 3) {
+        setRestaurants(ragResults.slice(0, 8));
+      } else {
+        // Legacy fallback: weekly-seeded shuffle with vibe matching
+        const now = new Date();
+        const weekSeed = `${session?.user?.id ?? "anon"}-${now.getFullYear()}-${getISOWeek(now)}`;
+        const shuffled = seededShuffle(data, weekSeed);
+
+        const lowerVibes = (prefs.vibes ?? []).map((v) => v.toLowerCase());
+        const vibeMatches = lowerVibes.length > 0
+          ? shuffled.filter((r) => r.vibes.some((v) => lowerVibes.includes(v.toLowerCase())))
+          : [];
+        setRestaurants(vibeMatches.length >= 3 ? vibeMatches.slice(0, 8) : shuffled.slice(0, 8));
+      }
 
       trackEvent(refresh ? "home_refreshed" : "home_loaded", {
         suggestion_count: data.length,
         location_hint: area || null,
+        source: ragResults.length >= 3 ? "rag" : "legacy",
       }).catch(() => {});
     } finally {
       setLoading(false);

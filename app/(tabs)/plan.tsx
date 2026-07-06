@@ -92,9 +92,10 @@ const VIBE_QUESTIONS = [
 
 const CUISINE_CHIPS = [
   "CHINESE", "THAI", "INDIAN", "MEXICAN", "PORTUGUESE",
-  "JAPANESE", "GREEK", "TURKISH",
+  "JAPANESE", "GREEK", "TURKISH", "ITALIAN", "ZIMBABWEAN",
+  "SPANISH", "FRENCH", "FUSION", "GRILLS", "CAFE", "BAKERY", "DESSERTS",
 ];
-const ACTIVITY_CHIPS = ["MOVIES", "PARK", "PAINTING", "ROLLER SKATING", "BOWLING"];
+const ACTIVITY_CHIPS = ["MOVIES", "PARK", "PAINTING", "ROLLER SKATING", "BOWLING", "LIVE MUSIC"];
 const FOOD_CHIPS = [
   { key: "pizza",       label: "Pizza",       emoji: "🍕" },
   { key: "burgers",     label: "Burgers",     emoji: "🍔" },

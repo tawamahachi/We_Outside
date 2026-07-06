@@ -8,6 +8,7 @@ import {
   getMapLocations,
 } from "./restaurants";
 import { supabase } from "./supabase";
+import { searchAndFetchVenues } from "./venue-search";
 
 export interface ConciergeStopItem {
   type: "food" | "activity";
@@ -289,6 +290,96 @@ async function buildVenueSnapshot(limit = 30): Promise<VenueSnapshot> {
     .join("\n");
 
   return { context, names, suburbs };
+}
+
+/**
+ * RAG-powered venue snapshot: uses semantic vector search to find venues that
+ * match the user's actual intent, instead of dumping the top 30 popular venues.
+ *
+ * Falls back to the legacy buildVenueSnapshot on any failure so the concierge
+ * never breaks.
+ */
+async function buildVenueSnapshotRAG(
+  userMessage: string,
+  understanding?: ConciergeUnderstanding,
+  prefs?: UserPrefs,
+  area?: string,
+): Promise<VenueSnapshot> {
+  try {
+    // Build a rich search query from all available user context
+    const queryParts: string[] = [];
+    if (userMessage.trim()) queryParts.push(userMessage.trim());
+    if (understanding?.cuisine) queryParts.push(understanding.cuisine);
+    if (understanding?.vibe) queryParts.push(understanding.vibe);
+    if (understanding?.occasion) queryParts.push(understanding.occasion);
+    if (understanding?.location) queryParts.push(understanding.location);
+    else if (area) queryParts.push(area);
+    if (understanding?.dietary) queryParts.push(understanding.dietary);
+    if (understanding?.budget) queryParts.push(`$${understanding.budget} budget`);
+    if (prefs?.vibes?.length) queryParts.push(prefs.vibes.join(" "));
+
+    const searchQuery = queryParts.join(" ").trim();
+    if (!searchQuery) {
+      // No signal — fall back to legacy top-30
+      return buildVenueSnapshot();
+    }
+
+    // Semantic search: find the 12 most relevant venues
+    const { results, venueData } = await searchAndFetchVenues(searchQuery, {
+      limit: 12,
+      threshold: 0.25,
+    });
+
+    if (results.length === 0) {
+      return buildVenueSnapshot();
+    }
+
+    const names = new Set<string>();
+    const suburbs = new Set<string>();
+
+    const context = results
+      .map((result, i) => {
+        const venue = venueData.get(result.restaurantId) as any;
+        if (!venue) return null;
+
+        if (venue.name) names.add(String(venue.name));
+        const rawArea = cleanArea(venue.location);
+        if (rawArea && rawArea !== "Harare") suburbs.add(rawArea);
+
+        const cuisines = Array.isArray(venue.cuisines) && venue.cuisines.length
+          ? venue.cuisines.slice(0, 3).join(", ")
+          : "";
+        const vibes = Array.isArray(venue.vibes) && venue.vibes.length
+          ? venue.vibes.slice(0, 3).join(", ")
+          : "";
+        const activities = Array.isArray(venue.activities) && venue.activities.length
+          ? venue.activities.slice(0, 3).join(", ")
+          : "";
+        const price = venue.cost_per_person
+          ? `~$${Math.round(Number(venue.cost_per_person))}/person`
+          : venue.price_level || "";
+
+        const parts = [
+          `${i + 1}. ${venue.name}`,
+          venue.category,
+          cuisines && `cuisine: ${cuisines}`,
+          vibes && `vibe: ${vibes}`,
+          activities && `activities: ${activities}`,
+          price,
+          rawArea && `area: ${rawArea}`,
+          venue.menu_item_count ? `${venue.menu_item_count} menu items` : "",
+          `relevance: ${Math.round(result.similarity * 100)}%`,
+        ].filter(Boolean);
+        return parts.join(" | ");
+      })
+      .filter(Boolean)
+      .join("\n");
+
+    return { context, names, suburbs };
+  } catch (err) {
+    console.warn("[concierge] RAG snapshot failed, falling back to legacy:", err);
+    return buildVenueSnapshot();
+  }
 }
 
 export async function inferCurrentArea(): Promise<string> {
@@ -588,10 +679,16 @@ export async function runConciergeChat(
     [...turns].reverse().find((turn) => turn.role === "user")?.content ?? "";
 
   const prefs = await loadStoredPrefs();
-  const [area, snapshot] = await Promise.all([
-    inferCurrentArea().catch(() => ""),
-    buildVenueSnapshot().catch(() => ({ context: "", names: new Set<string>(), suburbs: new Set<string>() })),
-  ]);
+  const area = await inferCurrentArea().catch(() => "");
+
+  // Use RAG-powered venue search: finds venues semantically matching the user's
+  // intent instead of dumping the top 30 popular venues into every prompt.
+  const snapshot = await buildVenueSnapshotRAG(
+    latestUserMessage,
+    currentUnderstanding,
+    prefs,
+    area,
+  ).catch(() => ({ context: "", names: new Set<string>(), suburbs: new Set<string>() }));
 
   // Only pass location hint if it's actually a suburb we have in the DB —
   // prevents GPS mismatches or stale data from feeding the AI a wrong city.

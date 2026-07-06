@@ -82,6 +82,8 @@ export const VIBE_DEFS: VibeDef[] = [
   { key: "group hangout", label: "GROUP HANGOUT", category: "occasion" },
   { key: "late night", label: "LATE NIGHT", category: "occasion" },
   { key: "casual", label: "CASUAL", category: "occasion" },
+  { key: "cocktails", label: "COCKTAILS", category: "occasion" },
+  { key: "brunch", label: "BRUNCH", category: "occasion" },
 ];
 
 const KEY_TO_DEF = new Map(VIBE_DEFS.map((v) => [v.key, v] as const));

@@ -22,6 +22,9 @@ import {
   cuisineToCountry,
 } from "../lib/venue-tags";
 import { normalizeVibes } from "../lib/vibes";
+import { config } from "dotenv";
+
+config();
 
 const SUPABASE_URL = process.env.SUPABASE_URL ?? process.env.EXPO_PUBLIC_SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;

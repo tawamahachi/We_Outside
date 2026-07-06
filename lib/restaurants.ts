@@ -23,6 +23,7 @@ import {
   cuisineToCountry,
 } from "./venue-tags";
 import type { MealItem, MealOption } from "./plan-types";
+import { matchVenueRows, searchVenuesByIntent } from "./venue-search";
 
 type RestaurantRow = Database["public"]["Tables"]["restaurants"]["Row"];
 type LocationRow = Database["public"]["Tables"]["locations"]["Row"];
@@ -1324,6 +1325,10 @@ export function assignItineraryVenues(
 /**
  * Select venues for 3 distinct plan options, then fetch menus and build combos.
  * Wraps the pure `assignItineraryVenues` with DB I/O.
+ *
+ * RAG enhancement: when embeddings are available, uses semantic search to
+ * pre-filter the venue pool to the most relevant candidates. Falls back to
+ * the full pool if RAG fails.
  */
 export async function selectItineraryVenues(
   criteria: ItineraryCriteria,
@@ -1338,11 +1343,55 @@ export async function selectItineraryVenues(
     if (pinned.length >= 1) pool = pinned;
   }
 
-  // Prefer venues in the target location when enough local venues exist.
-  if (!criteria.pinnedVenueNames?.length && criteria.location && criteria.location.trim() && criteria.location.toLowerCase() !== "anywhere") {
-    const loc = criteria.location.trim().toLowerCase();
-    const localPool = pool.filter((r) => r.location.toLowerCase().includes(loc));
-    if (localPool.length >= 2) pool = localPool;
+  // ── RAG-powered pool filtering ──────────────────────────────────────────────
+  // Use semantic search to narrow the pool to the most relevant venues for this
+  // plan request. Falls back to the full pool on any failure.
+  if (!criteria.pinnedVenueNames?.length) {
+    try {
+      const queryParts: string[] = [];
+      if (criteria.vibe) queryParts.push(criteria.vibe);
+      if (criteria.cuisines?.length) queryParts.push(criteria.cuisines.join(" "));
+      if (criteria.activities?.length) queryParts.push(criteria.activities.join(" "));
+      if (criteria.location && criteria.location.toLowerCase() !== "anywhere") {
+        queryParts.push(criteria.location);
+      }
+      if (criteria.budget) queryParts.push(`$${criteria.budget} per person`);
+      queryParts.push("dinner restaurant");
+
+      const searchQuery = queryParts.join(" ").trim();
+      if (searchQuery) {
+        const excluded = new Set(
+          (criteria.excludedVenueNames ?? []).map((n) => n.trim().toLowerCase()),
+        );
+        // Exclusions are names (not IDs), so filter results rather than pass excludeIds.
+        // assignItineraryVenues also excludes downstream; this keeps RAG's 30
+        // slots from being wasted on venues that will be dropped anyway.
+        const ragResults = (
+          await searchVenuesByIntent(searchQuery, { limit: 30, threshold: 0.2 })
+        ).filter((r) => !excluded.has(r.restaurantName.trim().toLowerCase()));
+
+        if (ragResults.length >= 6) {
+          // Map RAG results back to the full pool items (which have full RestaurantListItem data)
+          const ragIds = new Set(ragResults.map((r) => r.restaurantId));
+          const ragPool = pool.filter((r) => ragIds.has(r.id));
+
+          // Only use RAG pool if it has enough venues for a meaningful plan
+          if (ragPool.length >= 6) {
+            pool = ragPool;
+          }
+        }
+      }
+    } catch (err) {
+      // RAG failed — fall back to the full pool (existing behaviour)
+      console.warn("[restaurants] RAG pool filtering failed, using full pool", err);
+    }
+
+    // Location fallback: if RAG didn't narrow things, try the old location filter
+    if (criteria.location && criteria.location.trim() && criteria.location.toLowerCase() !== "anywhere") {
+      const loc = criteria.location.trim().toLowerCase();
+      const localPool = pool.filter((r) => r.location.toLowerCase().includes(loc));
+      if (localPool.length >= 2) pool = localPool;
+    }
   }
 
   const rawByVariant = assignItineraryVenues(pool, criteria);
@@ -1409,12 +1458,86 @@ export interface FoodCategoryResult {
 
 /**
  * Find restaurants that serve a given food category within the user's budget.
+ * Uses RAG semantic search when embeddings are available, falling back to
+ * keyword matching.
+ *
  * Sorted: budget-fit restaurants first (cheapest item ≤ budget), then by rating desc.
  */
 export async function getRestaurantsByFoodCategory(
   category: string,
   budget: number,
 ): Promise<FoodCategoryResult[]> {
+  // ── Try RAG semantic search first ───────────────────────────────────────────
+  try {
+    // No budget in the query text — similarity can't do arithmetic. Over-budget
+    // venues stay included by design (fitsBudget drives the UI sort).
+    const venues = await matchVenueRows(`restaurants serving ${category} food`, {
+      limit: 30,
+      threshold: 0.2,
+    });
+
+    if (venues.length > 0) {
+      const ids = venues.map((r) => r.restaurant_id);
+
+      // Fetch matching menu items for price data
+      const keywords = FOOD_CATEGORY_KEYWORDS[category.toLowerCase()] ?? [];
+      let menuMatches: Map<string, { names: string[]; cheapest: number }> = new Map();
+
+      if (keywords.length > 0) {
+        const orFilter = keywords.map((kw) => `name.ilike.%${kw}%`).join(",");
+        const { data: items } = await supabase
+          .from("menu_items")
+          .select("restaurant_id, name, price")
+          .or(orFilter)
+          .in("restaurant_id", ids)
+          .gt("price", 0)
+          .order("price", { ascending: true });
+
+        for (const item of items ?? []) {
+          const price = item.price ?? 0;
+          if (price <= 0) continue;
+          const existing = menuMatches.get(item.restaurant_id);
+          if (existing) {
+            if (price < existing.cheapest) existing.cheapest = price;
+            if (existing.names.length < 3) existing.names.push(item.name);
+          } else {
+            menuMatches.set(item.restaurant_id, { names: [item.name], cheapest: price });
+          }
+        }
+      }
+
+      const results: FoodCategoryResult[] = venues.map((v) => {
+        const match = menuMatches.get(v.restaurant_id);
+        const img =
+          v.image && v.image.trim() && v.image.trim() !== "null"
+            ? v.image.trim()
+            : placeholderImage(v.slug ?? "");
+        return {
+          restaurantId: v.restaurant_id,
+          restaurantName: v.restaurant_name,
+          slug: v.slug ?? "",
+          location: v.location ?? DEFAULT_CITY_NAME,
+          image: img,
+          rating: v.rating ?? 4.0,
+          cheapestMatch: match?.cheapest ?? 0,
+          matchingItems: match?.names ?? [],
+          fitsBudget: (match?.cheapest ?? Infinity) <= budget,
+        };
+      });
+
+      results.sort((a, b) => {
+        if (a.fitsBudget !== b.fitsBudget) return a.fitsBudget ? -1 : 1;
+        return b.rating - a.rating;
+      });
+
+      return results.slice(0, 30);
+    }
+  } catch (err) {
+    // RAG failed — fall through to legacy keyword matching
+    console.warn("[restaurants] RAG food category search failed, using keywords", err);
+  }
+
+  // ── Legacy keyword-based fallback ───────────────────────────────────────────
   const keywords = FOOD_CATEGORY_KEYWORDS[category.toLowerCase()] ?? [];
   if (keywords.length === 0) return [];
 
