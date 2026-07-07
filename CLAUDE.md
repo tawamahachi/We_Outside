@@ -67,7 +67,7 @@ All Supabase queries live in `lib/restaurants.ts`. Key exported types: `Restaura
 - `lib/supabase.ts` — singleton client; `flowType: 'pkce'`. Web uses `localStorage` + no-op lock (avoids React Strict Mode navigator.locks race; localStorage also keeps the PKCE verifier across the OAuth redirect); native encrypts the session via `lib/secure-store-adapter.ts` (`LargeSecureStore`: AES key in Keychain/Keystore, ciphertext in AsyncStorage) and refreshes tokens via an `AppState` listener
 - `lib/auth-validation.ts` — pure, unit-tested auth helpers: `isValidEmail`/`normalizeEmail`, `normalizeOtp`/`isCompleteOtp`, `mapAuthError` (→ typed `AuthResult`), `isPublicRoute` (root gate allow-list)
 - `lib/ai-planner.ts` — constructs prompts and calls the `curate-vibe` Edge Function; sanitises returned `AIPlan[]` before use. Checks `check_ai_plan_quota` before generating and calls `increment_ai_plan_usage` after
-- `lib/credits.ts` — **single source of truth** for the free-credit allowance: `DAILY_CREDITS`, `WEEKLY_CREDITS`, `CONCIERGE_MAX_MESSAGES`. Keep in sync with the constants in `supabase/migrations/20260707120000_free_daily_credits.sql`
+- `lib/credits.ts` — **single source of truth** for the free-credit allowance: `DAILY_CREDITS`, `WEEKLY_CREDITS`, `CONCIERGE_MAX_MESSAGES`. Keep in sync with the constants in `supabase/migrations/20260716000000_free_daily_credits.sql`
 
 ### Supabase Edge Functions (`supabase/functions/`)
 - `curate-vibe/` — main AI function: rate-limits per subject (150/day authed, stricter anon), builds LLM prompt with live venue data, returns `AIPlan[]`; called by `lib/ai-planner.ts`

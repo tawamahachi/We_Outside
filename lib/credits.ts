@@ -5,7 +5,7 @@
  * Credits reset at midnight (Africa/Harare); the weekly cap runs Mon–Sun.
  *
  * Authoritative enforcement lives in the `check_ai_plan_quota` RPC — keep
- * these in sync with supabase/migrations/20260707120000_free_daily_credits.sql.
+ * these in sync with supabase/migrations/20260716000000_free_daily_credits.sql.
  */
 export const DAILY_CREDITS = 5;
 export const WEEKLY_CREDITS = 20;

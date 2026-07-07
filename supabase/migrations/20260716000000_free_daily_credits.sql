@@ -1,5 +1,7 @@
 -- Free app with daily/weekly AI credits — replaces the paid-tier quota model.
--- Migration: 20260707120000_free_daily_credits.sql
+-- Migration: 20260716000000_free_daily_credits.sql
+-- (Timestamp follows the future-dated EcoCash pipeline migrations already
+-- applied remotely; actual date is 2026-07-07.)
 --
 -- Every signed-in user gets the same allowance:
 --   5 credits/day, 20 credits/week (1 credit = one instant itinerary
