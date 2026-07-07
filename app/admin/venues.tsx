@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { View, Text, ScrollView, TextInput, TouchableOpacity, Alert, ActivityIndicator, Platform } from 'react-native';
 import { supabase } from '@/lib/supabase';
 import { Plus, Pencil, Trash2, ChevronLeft } from 'lucide-react-native';
-import { useTheme } from '@/context/ThemeContext';
+import { useAdminTheme } from '@/components/admin/ui';
 import { CUISINE_COUNTRY, ACTIVITY_REGEXES } from '@/lib/venue-tags';
 import { VIBE_CATEGORIES, VIBES_BY_CATEGORY, vibeLabel } from '@/lib/vibes';
 
@@ -17,7 +17,7 @@ type Venue = {
   vibes?: string[] | null;
 };
 
-type ThemeColors = ReturnType<typeof useTheme>['colors'];
+type ThemeColors = ReturnType<typeof useAdminTheme>['colors'];
 
 // Tag vocabularies — single sources of truth shared with the classifier and the
 // home filter, so admin-tagged values match exactly what the planner queries.
@@ -87,7 +87,7 @@ function TagPills({ items, colors }: { items: string[]; colors: ThemeColors }) {
 }
 
 export default function AdminVenues() {
-  const { colors } = useTheme();
+  const { colors } = useAdminTheme();
   const [venues, setVenues] = useState<Venue[]>([]);
   const [loading, setLoading] = useState(true);
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -274,8 +274,8 @@ export default function AdminVenues() {
                     <TouchableOpacity onPress={() => openEditForm(venue)} style={{ backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, zIndex: 10 }} className="p-2.5 rounded-xl">
                       <View style={{ pointerEvents: 'none' }}><Pencil size={20} color={colors.accent} /></View>
                     </TouchableOpacity>
-                    <TouchableOpacity onPress={() => handleDelete(venue.id)} style={{ backgroundColor: '#B4532E20', zIndex: 10 }} className="p-2.5 rounded-xl">
-                      <View style={{ pointerEvents: 'none' }}><Trash2 size={20} color="#B4532E" /></View>
+                    <TouchableOpacity onPress={() => handleDelete(venue.id)} style={{ backgroundColor: '#F27D6620', zIndex: 10 }} className="p-2.5 rounded-xl">
+                      <View style={{ pointerEvents: 'none' }}><Trash2 size={20} color="#F27D66" /></View>
                     </TouchableOpacity>
                   </View>
                 </View>

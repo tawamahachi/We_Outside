@@ -8,7 +8,7 @@ import {
 } from "react-native";
 import { ChevronLeft, Flame } from "lucide-react-native";
 import { useRouter } from "expo-router";
-import { useTheme } from "@/context/ThemeContext";
+import { useAdminTheme } from '@/components/admin/ui';
 import { upsertPopularTime } from "@/lib/occupancy";
 import { supabase } from "@/lib/supabase";
 import { WebSafeSlider } from "@/components/WebSafeSlider";
@@ -29,7 +29,7 @@ function getCurrentDayOfWeek() {
 
 export default function AdminPopularityScreen() {
   const router = useRouter();
-  const { colors } = useTheme();
+  const { colors } = useAdminTheme();
   const [locations, setLocations] = useState<AdminLocation[]>([]);
   const [selectedLocationId, setSelectedLocationId] = useState("");
   const [selectedDay, setSelectedDay] = useState(getCurrentDayOfWeek());

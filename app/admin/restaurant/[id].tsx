@@ -10,7 +10,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { supabase } from '@/lib/supabase';
-import { useTheme } from '@/context/ThemeContext';
+import { useAdminTheme } from '@/components/admin/ui';
 import {
   moderateRestaurantPhoto, adminUploadRestaurantPhoto, deleteRestaurantPhoto,
   type RestaurantPhoto,
@@ -136,7 +136,7 @@ function SectionTitle({ children, colors }: { children: React.ReactNode; colors:
 export default function AdminRestaurantDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const restaurantId = Array.isArray(id) ? id[0] : id;
-  const { colors } = useTheme();
+  const { colors } = useAdminTheme();
   const router = useRouter();
 
   const [loading, setLoading] = useState(true);
@@ -703,9 +703,9 @@ export default function AdminRestaurantDetail() {
             {/* Visibility */}
             <View style={{ borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 24 }}>
               <SectionTitle colors={colors}>Visibility</SectionTitle>
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.surface, borderColor: restaurant.is_active === false ? '#B07818' : colors.border, borderWidth: 1, borderRadius: 12, padding: 16 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.surface, borderColor: restaurant.is_active === false ? '#D98F4A' : colors.border, borderWidth: 1, borderRadius: 12, padding: 16 }}>
                 <View style={{ flex: 1, marginRight: 12 }}>
-                  <Text style={{ color: restaurant.is_active === false ? '#B07818' : colors.textPrimary, fontWeight: '800', fontSize: 15 }}>
+                  <Text style={{ color: restaurant.is_active === false ? '#D98F4A' : colors.textPrimary, fontWeight: '800', fontSize: 15 }}>
                     {restaurant.is_active === false ? 'Hidden from app' : 'Visible in app'}
                   </Text>
                   <Text style={{ color: colors.textSemi, fontSize: 12, marginTop: 4, lineHeight: 17 }}>
@@ -715,8 +715,8 @@ export default function AdminRestaurantDetail() {
                 <TouchableOpacity onPress={toggleVenueVisibility} disabled={visibilitySaving}
                   style={{ backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 96, justifyContent: 'center' }}>
                   {visibilitySaving ? <ActivityIndicator size="small" color={colors.textPrimary} /> : <>
-                    {restaurant.is_active === false ? <Eye size={15} color={colors.accent} /> : <EyeOff size={15} color="#B07818" />}
-                    <Text style={{ color: restaurant.is_active === false ? colors.accent : '#B07818', fontWeight: '800', fontSize: 13 }}>
+                    {restaurant.is_active === false ? <Eye size={15} color={colors.accent} /> : <EyeOff size={15} color="#D98F4A" />}
+                    <Text style={{ color: restaurant.is_active === false ? colors.accent : '#D98F4A', fontWeight: '800', fontSize: 13 }}>
                       {restaurant.is_active === false ? 'Show' : 'Hide'}
                     </Text>
                   </>}
@@ -770,12 +770,12 @@ export default function AdminRestaurantDetail() {
             </View>
 
             {/* Danger zone */}
-            <View style={{ borderTopWidth: 1, borderTopColor: '#B4532E' + '40', marginTop: 32, paddingTop: 24 }}>
-              <Text style={{ color: '#B4532E', fontSize: 14, fontWeight: '700', marginBottom: 12 }}>DANGER ZONE</Text>
+            <View style={{ borderTopWidth: 1, borderTopColor: '#F27D66' + '40', marginTop: 32, paddingTop: 24 }}>
+              <Text style={{ color: '#F27D66', fontSize: 14, fontWeight: '700', marginBottom: 12 }}>DANGER ZONE</Text>
               <TouchableOpacity onPress={deleteRestaurant}
-                style={{ backgroundColor: '#B4532E20', borderColor: '#B4532E', borderWidth: 1, borderRadius: 12, padding: 14, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 8 }}>
-                <Trash2 size={16} color="#B4532E" />
-                <Text style={{ color: '#B4532E', fontWeight: '800', fontSize: 15 }}>Delete Restaurant</Text>
+                style={{ backgroundColor: '#F27D6620', borderColor: '#F27D66', borderWidth: 1, borderRadius: 12, padding: 14, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 8 }}>
+                <Trash2 size={16} color="#F27D66" />
+                <Text style={{ color: '#F27D66', fontWeight: '800', fontSize: 15 }}>Delete Restaurant</Text>
               </TouchableOpacity>
               <Text style={{ color: colors.textSemi, fontSize: 11, marginTop: 6, textAlign: 'center' }}>
                 Removes all locations, menus, and photos. Cannot be undone.
@@ -815,15 +815,15 @@ export default function AdminRestaurantDetail() {
                         <Text style={{ color: colors.textPrimary, fontWeight: '700', fontSize: 15 }}>{loc.title || '(Unnamed branch)'}</Text>
                         <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }} numberOfLines={1}>{loc.address || 'No address'}</Text>
                         <View style={{ flexDirection: 'row', gap: 6, marginTop: 6 }}>
-                          <View style={{ backgroundColor: isOpen ? '#3E7C4F20' : '#B4532E20', borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 }}>
-                            <Text style={{ color: isOpen ? '#3E7C4F' : '#B4532E', fontSize: 11, fontWeight: '700' }}>{loc.status}</Text>
+                          <View style={{ backgroundColor: isOpen ? '#5FD6A420' : '#F27D6620', borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 }}>
+                            <Text style={{ color: isOpen ? '#5FD6A4' : '#F27D66', fontSize: 11, fontWeight: '700' }}>{loc.status}</Text>
                           </View>
-                          <View style={{ backgroundColor: hasCoords ? '#3E7C4F20' : '#B0781820', borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 }}>
-                            <Text style={{ color: hasCoords ? '#3E7C4F' : '#B07818', fontSize: 11, fontWeight: '700' }}>{hasCoords ? 'GPS ✓' : 'No GPS'}</Text>
+                          <View style={{ backgroundColor: hasCoords ? '#5FD6A420' : '#D98F4A20', borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 }}>
+                            <Text style={{ color: hasCoords ? '#5FD6A4' : '#D98F4A', fontSize: 11, fontWeight: '700' }}>{hasCoords ? 'GPS ✓' : 'No GPS'}</Text>
                           </View>
                           {loc.is_active === false && (
-                            <View style={{ backgroundColor: '#B0781820', borderColor: '#B07818', borderWidth: 1, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 }}>
-                              <Text style={{ color: '#B07818', fontSize: 11, fontWeight: '700' }}>HIDDEN</Text>
+                            <View style={{ backgroundColor: '#D98F4A20', borderColor: '#D98F4A', borderWidth: 1, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 }}>
+                              <Text style={{ color: '#D98F4A', fontSize: 11, fontWeight: '700' }}>HIDDEN</Text>
                             </View>
                           )}
                         </View>
@@ -838,10 +838,10 @@ export default function AdminRestaurantDetail() {
                         {loc.category && <Text style={{ color: colors.textSecondary, fontSize: 13, marginBottom: 4 }}>🏷 {loc.category}</Text>}
                         {hasCoords && <Text style={{ color: colors.textSecondary, fontSize: 12, marginBottom: 12 }}>📍 {loc.latitude?.toFixed(5)}, {loc.longitude?.toFixed(5)}</Text>}
                         <TouchableOpacity onPress={() => toggleBranchVisibility(loc)} disabled={branchVisSaving === loc.id}
-                          style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.background, borderColor: loc.is_active === false ? '#B07818' : colors.border, borderWidth: 1, borderRadius: 10, paddingVertical: 10, marginBottom: 10 }}>
+                          style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.background, borderColor: loc.is_active === false ? '#D98F4A' : colors.border, borderWidth: 1, borderRadius: 10, paddingVertical: 10, marginBottom: 10 }}>
                           {branchVisSaving === loc.id ? <ActivityIndicator size="small" color={colors.textSecondary} /> : <>
-                            {loc.is_active === false ? <Eye size={14} color={colors.accent} /> : <EyeOff size={14} color="#B07818" />}
-                            <Text style={{ color: loc.is_active === false ? colors.accent : '#B07818', fontWeight: '700', fontSize: 13 }}>
+                            {loc.is_active === false ? <Eye size={14} color={colors.accent} /> : <EyeOff size={14} color="#D98F4A" />}
+                            <Text style={{ color: loc.is_active === false ? colors.accent : '#D98F4A', fontWeight: '700', fontSize: 13 }}>
                               {loc.is_active === false ? 'Show this branch' : 'Hide this branch'}
                             </Text>
                           </>}
@@ -853,9 +853,9 @@ export default function AdminRestaurantDetail() {
                             <Text style={{ color: colors.accent, fontWeight: '700', fontSize: 13 }}>Edit</Text>
                           </TouchableOpacity>
                           <TouchableOpacity onPress={() => deleteBranch(loc.id)}
-                            style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#B4532E20', borderRadius: 10, paddingVertical: 10 }}>
-                            <Trash2 size={14} color="#B4532E" />
-                            <Text style={{ color: '#B4532E', fontWeight: '700', fontSize: 13 }}>Delete</Text>
+                            style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#F27D6620', borderRadius: 10, paddingVertical: 10 }}>
+                            <Trash2 size={14} color="#F27D66" />
+                            <Text style={{ color: '#F27D66', fontWeight: '700', fontSize: 13 }}>Delete</Text>
                           </TouchableOpacity>
                         </View>
                       </View>
@@ -900,7 +900,7 @@ export default function AdminRestaurantDetail() {
                       <Text style={{ color: selectedCategoryId === cat.id ? colors.background : colors.textPrimary, fontWeight: '700', fontSize: 13 }}>{cat.name}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={() => deleteCategory(cat.id, cat.name)} style={{ marginLeft: 4, padding: 4 }}>
-                      <X size={12} color="#B4532E" />
+                      <X size={12} color="#F27D66" />
                     </TouchableOpacity>
                   </View>
                 ))}
@@ -942,8 +942,8 @@ export default function AdminRestaurantDetail() {
                             <TouchableOpacity onPress={() => openEditItem(item)} style={{ backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, padding: 7, borderRadius: 8 }}>
                               <Pencil size={13} color={colors.accent} />
                             </TouchableOpacity>
-                            <TouchableOpacity onPress={() => deleteItem(item.id)} style={{ backgroundColor: '#B4532E18', padding: 7, borderRadius: 8 }}>
-                              <Trash2 size={13} color="#B4532E" />
+                            <TouchableOpacity onPress={() => deleteItem(item.id)} style={{ backgroundColor: '#F27D6618', padding: 7, borderRadius: 8 }}>
+                              <Trash2 size={13} color="#F27D66" />
                             </TouchableOpacity>
                           </View>
                         </View>
@@ -994,7 +994,7 @@ export default function AdminRestaurantDetail() {
             <SectionTitle colors={colors}>Pending Approval ({pendingPhotos.length})</SectionTitle>
             {pendingPhotos.length === 0 ? (
               <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 24, alignItems: 'center', marginBottom: 24 }}>
-                <Check size={24} color="#3E7C4F" style={{ marginBottom: 6 }} />
+                <Check size={24} color="#5FD6A4" style={{ marginBottom: 6 }} />
                 <Text style={{ color: colors.textSecondary, fontWeight: '600' }}>Queue is clear</Text>
               </View>
             ) : (
@@ -1013,9 +1013,9 @@ export default function AdminRestaurantDetail() {
                         </>}
                       </TouchableOpacity>
                       <TouchableOpacity onPress={() => handleModerate(photo.id, 'rejected')} disabled={moderatingId === photo.id}
-                        style={{ flex: 1, borderColor: '#B4532E', borderWidth: 1, borderRadius: 10, paddingVertical: 10, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 6 }}>
-                        <X size={14} color="#B4532E" />
-                        <Text style={{ color: '#B4532E', fontWeight: '800' }}>REJECT</Text>
+                        style={{ flex: 1, borderColor: '#F27D66', borderWidth: 1, borderRadius: 10, paddingVertical: 10, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 6 }}>
+                        <X size={14} color="#F27D66" />
+                        <Text style={{ color: '#F27D66', fontWeight: '800' }}>REJECT</Text>
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -1040,7 +1040,7 @@ export default function AdminRestaurantDetail() {
                       )}
                       <TouchableOpacity onPress={() => handleDeletePhoto(p)} disabled={deletingPhotoId === p.id}
                         style={{ position: 'absolute', top: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 6, padding: 5 }}>
-                        {deletingPhotoId === p.id ? <ActivityIndicator size="small" color="#fff" /> : <Trash2 size={13} color="#B4532E" />}
+                        {deletingPhotoId === p.id ? <ActivityIndicator size="small" color="#fff" /> : <Trash2 size={13} color="#F27D66" />}
                       </TouchableOpacity>
                     </View>
                   ))}
@@ -1144,8 +1144,8 @@ export default function AdminRestaurantDetail() {
               <View style={{ flexDirection: 'row', borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: colors.border, marginBottom: 20 }}>
                 {[{ label: 'Open', val: 'Open' }, { label: 'Closed', val: 'Temporarily closed' }].map((s, i) => (
                   <TouchableOpacity key={s.val} onPress={() => setBranchForm({ ...branchForm, status: s.val })}
-                    style={{ flex: 1, paddingVertical: 12, alignItems: 'center', backgroundColor: branchForm.status === s.val ? (s.val === 'Open' ? '#3E7C4F' : '#B4532E') : colors.surface, borderLeftWidth: i > 0 ? 1 : 0, borderLeftColor: colors.border }}>
-                    <Text style={{ color: branchForm.status === s.val ? '#fff' : colors.textPrimary, fontWeight: '700' }}>{s.label}</Text>
+                    style={{ flex: 1, paddingVertical: 12, alignItems: 'center', backgroundColor: branchForm.status === s.val ? (s.val === 'Open' ? '#5FD6A4' : '#F27D66') : colors.surface, borderLeftWidth: i > 0 ? 1 : 0, borderLeftColor: colors.border }}>
+                    <Text style={{ color: branchForm.status === s.val ? '#0B100D' : colors.textPrimary, fontWeight: '700' }}>{s.label}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
@@ -1276,25 +1276,25 @@ export default function AdminRestaurantDetail() {
               {csvResults.length > 0 && (
                 <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 16 }}>
                   <View style={{ flexDirection: 'row', gap: 10, marginBottom: 14 }}>
-                    <View style={{ flex: 1, backgroundColor: '#3E7C4F18', borderColor: '#3E7C4F', borderWidth: 1, borderRadius: 10, padding: 10, alignItems: 'center' }}>
-                      <Text style={{ color: '#3E7C4F', fontSize: 20, fontWeight: '800' }}>{csvResults.filter(r => r.status === 'ok').length}</Text>
-                      <Text style={{ color: '#3E7C4F', fontSize: 11, fontWeight: '600' }}>Inserted</Text>
+                    <View style={{ flex: 1, backgroundColor: '#5FD6A418', borderColor: '#5FD6A4', borderWidth: 1, borderRadius: 10, padding: 10, alignItems: 'center' }}>
+                      <Text style={{ color: '#5FD6A4', fontSize: 20, fontWeight: '800' }}>{csvResults.filter(r => r.status === 'ok').length}</Text>
+                      <Text style={{ color: '#5FD6A4', fontSize: 11, fontWeight: '600' }}>Inserted</Text>
                     </View>
-                    <View style={{ flex: 1, backgroundColor: '#B4532E18', borderColor: '#B4532E', borderWidth: 1, borderRadius: 10, padding: 10, alignItems: 'center' }}>
-                      <Text style={{ color: '#B4532E', fontSize: 20, fontWeight: '800' }}>{csvResults.filter(r => r.status === 'error').length}</Text>
-                      <Text style={{ color: '#B4532E', fontSize: 11, fontWeight: '600' }}>Failed</Text>
+                    <View style={{ flex: 1, backgroundColor: '#F27D6618', borderColor: '#F27D66', borderWidth: 1, borderRadius: 10, padding: 10, alignItems: 'center' }}>
+                      <Text style={{ color: '#F27D66', fontSize: 20, fontWeight: '800' }}>{csvResults.filter(r => r.status === 'error').length}</Text>
+                      <Text style={{ color: '#F27D66', fontSize: 11, fontWeight: '600' }}>Failed</Text>
                     </View>
                   </View>
                   {csvResults.filter(r => r.status === 'error').map((r, idx) => (
                     <View key={idx} style={{ flexDirection: 'row', alignItems: 'flex-start', marginBottom: 8, gap: 8 }}>
-                      <AlertCircle size={14} color="#B4532E" />
-                      <Text style={{ color: '#B4532E', fontSize: 12, flex: 1 }}>Row {r.row}: {r.message}</Text>
+                      <AlertCircle size={14} color="#F27D66" />
+                      <Text style={{ color: '#F27D66', fontSize: 12, flex: 1 }}>Row {r.row}: {r.message}</Text>
                     </View>
                   ))}
                   {csvResults.every(r => r.status === 'ok') && (
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                      <Check size={16} color="#3E7C4F" />
-                      <Text style={{ color: '#3E7C4F', fontWeight: '600', fontSize: 13 }}>All items uploaded successfully!</Text>
+                      <Check size={16} color="#5FD6A4" />
+                      <Text style={{ color: '#5FD6A4', fontWeight: '600', fontSize: 13 }}>All items uploaded successfully!</Text>
                     </View>
                   )}
                 </View>

@@ -9,7 +9,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { supabase } from '@/lib/supabase';
 import { Plus, Pencil, Trash2, X, ChevronLeft, Upload, Download, CheckCircle, AlertCircle } from 'lucide-react-native';
-import { useTheme } from '@/context/ThemeContext';
+import { useAdminTheme } from '@/components/admin/ui';
 
 type Restaurant = { id: string; name: string };
 type Category = { id: string; name: string; restaurant_id: string };
@@ -93,7 +93,7 @@ export default function AdminMenus() {
   const { restaurant_id } = useLocalSearchParams<{ restaurant_id: string }>();
   const resolvedId = Array.isArray(restaurant_id) ? restaurant_id[0] : restaurant_id;
 
-  const { colors } = useTheme();
+  const { colors } = useAdminTheme();
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
   const [selectedRestaurant, setSelectedRestaurant] = useState<string | null>(resolvedId || null);
 
@@ -473,29 +473,29 @@ export default function AdminMenus() {
           <View style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 16, padding: 20, marginBottom: 24 }}>
             {/* Summary */}
             <View style={{ flexDirection: 'row', gap: 12, marginBottom: 16 }}>
-              <View style={{ flex: 1, backgroundColor: '#3E7C4F18', borderColor: '#3E7C4F', borderWidth: 1, borderRadius: 10, padding: 12, alignItems: 'center' }}>
-                <Text style={{ color: '#3E7C4F', fontSize: 24, fontWeight: '800' }}>{csvOk}</Text>
-                <Text style={{ color: '#3E7C4F', fontSize: 12, fontWeight: '600' }}>Inserted</Text>
+              <View style={{ flex: 1, backgroundColor: '#5FD6A418', borderColor: '#5FD6A4', borderWidth: 1, borderRadius: 10, padding: 12, alignItems: 'center' }}>
+                <Text style={{ color: '#5FD6A4', fontSize: 24, fontWeight: '800' }}>{csvOk}</Text>
+                <Text style={{ color: '#5FD6A4', fontSize: 12, fontWeight: '600' }}>Inserted</Text>
               </View>
-              <View style={{ flex: 1, backgroundColor: '#B4532E18', borderColor: '#B4532E', borderWidth: 1, borderRadius: 10, padding: 12, alignItems: 'center' }}>
-                <Text style={{ color: '#B4532E', fontSize: 24, fontWeight: '800' }}>{csvErrors}</Text>
-                <Text style={{ color: '#B4532E', fontSize: 12, fontWeight: '600' }}>Failed</Text>
+              <View style={{ flex: 1, backgroundColor: '#F27D6618', borderColor: '#F27D66', borderWidth: 1, borderRadius: 10, padding: 12, alignItems: 'center' }}>
+                <Text style={{ color: '#F27D66', fontSize: 24, fontWeight: '800' }}>{csvErrors}</Text>
+                <Text style={{ color: '#F27D66', fontSize: 12, fontWeight: '600' }}>Failed</Text>
               </View>
             </View>
 
             {/* Error details */}
             {csvResults.filter(r => r.status === 'error').map((r, idx) => (
               <View key={idx} style={{ flexDirection: 'row', alignItems: 'flex-start', marginBottom: 8, gap: 8 }}>
-                <View style={{ pointerEvents: 'none' }}><AlertCircle size={16} color="#B4532E" /></View>
-                <Text style={{ color: '#B4532E', fontSize: 13, flex: 1 }}>
+                <View style={{ pointerEvents: 'none' }}><AlertCircle size={16} color="#F27D66" /></View>
+                <Text style={{ color: '#F27D66', fontSize: 13, flex: 1 }}>
                   Row {r.row}: {r.message}
                 </Text>
               </View>
             ))}
             {csvOk > 0 && csvErrors === 0 && (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <View style={{ pointerEvents: 'none' }}><CheckCircle size={18} color="#3E7C4F" /></View>
-                <Text style={{ color: '#3E7C4F', fontWeight: '600' }}>All items uploaded successfully!</Text>
+                <View style={{ pointerEvents: 'none' }}><CheckCircle size={18} color="#5FD6A4" /></View>
+                <Text style={{ color: '#5FD6A4', fontWeight: '600' }}>All items uploaded successfully!</Text>
               </View>
             )}
           </View>
@@ -519,7 +519,7 @@ export default function AdminMenus() {
           <View>
             <Text style={{ color: colors.textSecondary, marginBottom: 8, fontWeight: '600' }}>Category *</Text>
             {categories.length === 0 ? (
-              <Text style={{ color: '#B4532E' }}>Create a category first.</Text>
+              <Text style={{ color: '#F27D66' }}>Create a category first.</Text>
             ) : (
               <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                 {categories.map(c => (
@@ -613,7 +613,7 @@ export default function AdminMenus() {
                 <View key={c.id} style={{ backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, flexDirection: 'row', alignItems: 'center', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}>
                   <Text style={{ color: colors.textPrimary, fontWeight: '600', marginRight: 8 }}>{c.name}</Text>
                   <TouchableOpacity onPress={() => handleDeleteCategory(c.id)} style={{ zIndex: 10 }}>
-                    <View style={{ pointerEvents: 'none' }}><X size={14} color="#B4532E" /></View>
+                    <View style={{ pointerEvents: 'none' }}><X size={14} color="#F27D66" /></View>
                   </TouchableOpacity>
                 </View>
               ))}
@@ -647,8 +647,8 @@ export default function AdminMenus() {
                 <TouchableOpacity onPress={() => openEditItem(item)} style={{ backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, padding: 10, borderRadius: 10, zIndex: 10 }}>
                   <View style={{ pointerEvents: 'none' }}><Pencil size={17} color={colors.accent} /></View>
                 </TouchableOpacity>
-                <TouchableOpacity onPress={() => handleDeleteItem(item.id)} style={{ backgroundColor: '#B4532E18', padding: 10, borderRadius: 10, zIndex: 10 }}>
-                  <View style={{ pointerEvents: 'none' }}><Trash2 size={17} color="#B4532E" /></View>
+                <TouchableOpacity onPress={() => handleDeleteItem(item.id)} style={{ backgroundColor: '#F27D6618', padding: 10, borderRadius: 10, zIndex: 10 }}>
+                  <View style={{ pointerEvents: 'none' }}><Trash2 size={17} color="#F27D66" /></View>
                 </TouchableOpacity>
               </View>
             </View>

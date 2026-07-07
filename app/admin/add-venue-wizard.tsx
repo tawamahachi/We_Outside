@@ -7,7 +7,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { supabase } from '@/lib/supabase';
-import { useTheme } from '@/context/ThemeContext';
+import { useAdminTheme } from '@/components/admin/ui';
 import { TagPicker } from '@/components/admin/TagPicker';
 import { fetchCustomTags, type CustomTag } from '@/lib/custom-tags';
 import { X, Download, Upload, Trash2 } from 'lucide-react-native';
@@ -424,12 +424,12 @@ function Step3Branch({
             onPress={() => setBranchStatus(s)}
             style={{
               flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: 10,
-              backgroundColor: branchStatus === s ? (s === 'Open' ? '#3E7C4F' : '#B4532E') : colors.surface,
-              borderColor: branchStatus === s ? (s === 'Open' ? '#3E7C4F' : '#B4532E') : colors.border,
+              backgroundColor: branchStatus === s ? (s === 'Open' ? '#5FD6A4' : '#F27D66') : colors.surface,
+              borderColor: branchStatus === s ? (s === 'Open' ? '#5FD6A4' : '#F27D66') : colors.border,
               borderWidth: 1,
             }}
           >
-            <Text style={{ color: branchStatus === s ? '#fff' : colors.textPrimary, fontWeight: '700', fontSize: 13 }}>
+            <Text style={{ color: branchStatus === s ? '#0B100D' : colors.textPrimary, fontWeight: '700', fontSize: 13 }}>
               {s === 'Open' ? 'Open' : 'Closed'}
             </Text>
           </TouchableOpacity>
@@ -568,7 +568,7 @@ function Step4Menu({
               {csvFileName ? csvFileName : 'Tap to select CSV file'}
             </Text>
             {csvRows.length > 0 && (
-              <Text style={{ color: '#3E7C4F', fontWeight: '700', fontSize: 12 }}>
+              <Text style={{ color: '#5FD6A4', fontWeight: '700', fontSize: 12 }}>
                 ✓ {csvRows.length} row{csvRows.length !== 1 ? 's' : ''} parsed
               </Text>
             )}
@@ -580,7 +580,7 @@ function Step4Menu({
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>PREVIEW (first 5 rows)</Text>
                 <TouchableOpacity onPress={() => { setCsvRows([]); setCsvFileName(''); }}>
-                  <Text style={{ color: '#B4532E', fontSize: 12, fontWeight: '700' }}>Clear</Text>
+                  <Text style={{ color: '#F27D66', fontSize: 12, fontWeight: '700' }}>Clear</Text>
                 </TouchableOpacity>
               </View>
               {csvRows.slice(0, 5).map((row: WizardCsvRow, i: number) => (
@@ -659,7 +659,7 @@ function Step4Menu({
                           )}
                         </View>
                         <TouchableOpacity onPress={() => removeManualItem(globalIdx)} style={{ padding: 4 }}>
-                          <Trash2 size={14} color="#B4532E" />
+                          <Trash2 size={14} color="#F27D66" />
                         </TouchableOpacity>
                       </View>
                     );
@@ -688,7 +688,7 @@ interface AddVenueWizardProps {
 export default function AddVenueWizardRoute() { return null; }
 
 export function AddVenueWizard({ visible, onClose, onComplete }: AddVenueWizardProps) {
-  const { colors } = useTheme();
+  const { colors } = useAdminTheme();
   const webFileRef = useRef<HTMLInputElement | null>(null);
 
   // Navigation

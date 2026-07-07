@@ -4,7 +4,6 @@ import {
   ActivityIndicator, Modal, FlatList, Platform, Alert,
 } from 'react-native';
 import { supabase } from '@/lib/supabase';
-import { useTheme } from '@/context/ThemeContext';
 import { TIERS, type TierKey } from '@/lib/subscription-tiers';
 import { serif, sans, SOFT_SHADOW_SM } from '@/lib/design';
 import { EmptyState, LoadingState, useAdminTheme } from '@/components/admin/ui';
@@ -37,7 +36,7 @@ const ALL_TIERS: TierKey[] = ['explorer', 'weekly_pass', 'vibe_pass'];
 // Warm Golden Hour tier palette: neutral taupe / sage-info / terracotta.
 const TIER_COLORS: Record<TierKey, { bg: string; text: string; border: string }> = {
   explorer:    { bg: '#6A625820', text: '#6A6258', border: '#9E8F82' },
-  weekly_pass: { bg: '#5A769920', text: '#5A7699', border: '#5A7699' },
+  weekly_pass: { bg: '#85B8E820', text: '#85B8E8', border: '#85B8E8' },
   vibe_pass:   { bg: '#C96E3F20', text: '#C96E3F', border: '#C96E3F' },
 };
 
@@ -59,8 +58,8 @@ function TierBadge({ tier }: { tier: TierKey }) {
 function StatusBadge({ status }: { status: string }) {
   const isActive = status === 'active';
   return (
-    <View style={{ backgroundColor: isActive ? '#3E7C4F20' : '#B4532E20', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 }}>
-      <Text style={{ fontFamily: sans, color: isActive ? '#3E7C4F' : '#B4532E', fontWeight: '700', fontSize: 11 }}>{status.toUpperCase()}</Text>
+    <View style={{ backgroundColor: isActive ? '#5FD6A420' : '#F27D6620', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 }}>
+      <Text style={{ fontFamily: sans, color: isActive ? '#5FD6A4' : '#F27D66', fontWeight: '700', fontSize: 11 }}>{status.toUpperCase()}</Text>
     </View>
   );
 }
@@ -70,7 +69,7 @@ function StatusBadge({ status }: { status: string }) {
 // ════════════════════════════════════════════════════════════════════════════
 
 export default function AdminUsers() {
-  const { colors } = useTheme();
+  const { colors } = useAdminTheme();
   const admin = useAdminTheme();
 
   const [loading, setLoading] = useState(true);
@@ -90,73 +89,21 @@ export default function AdminUsers() {
   const fetchUsers = useCallback(async () => {
     setLoading(true);
     try {
-      // Fetch subscription rows
-      const { data: subs, error: subErr } = await (supabase as any)
-        .from('user_subscriptions')
-        .select('user_id, tier, status, billing_cycle, current_period_end')
-        .order('current_period_end', { ascending: false, nullsFirst: false });
+      // Starts from auth.users (via admin_list_users RPC) so every registered
+      // user shows up, not just those with a subscription or payment row.
+      const { data, error } = await (supabase as any).rpc('admin_list_users');
+      if (error) throw error;
 
-      if (subErr) throw subErr;
-
-      // Fetch payment submissions (for emails + counts)
-      const { data: pays } = await (supabase as any)
-        .from('payment_submissions')
-        .select('user_id, user_email, status');
-
-      // Fetch AI usage for current month
-      const monthKey = new Date().toISOString().slice(0, 7); // "YYYY-MM"
-      const { data: usage } = await (supabase as any)
-        .from('ai_plan_usage')
-        .select('user_id, plan_count')
-        .eq('month_key', monthKey);
-
-      // Build index maps
-      const emailMap: Record<string, string> = {};
-      const payCountMap: Record<string, number> = {};
-      for (const p of pays ?? []) {
-        if (p.user_email && !emailMap[p.user_id]) emailMap[p.user_id] = p.user_email;
-        payCountMap[p.user_id] = (payCountMap[p.user_id] ?? 0) + 1;
-      }
-      const usageMap: Record<string, number> = {};
-      for (const u of usage ?? []) usageMap[u.user_id] = u.plan_count;
-
-      // Merge into UserRow list
-      const seen = new Set<string>();
-      const merged: UserRow[] = [];
-      for (const s of (subs ?? []) as any[]) {
-        if (seen.has(s.user_id)) continue;
-        seen.add(s.user_id);
-        merged.push({
-          user_id: s.user_id,
-          email: emailMap[s.user_id] ?? null,
-          tier: (s.tier ?? 'explorer') as TierKey,
-          status: s.status ?? 'inactive',
-          billing_cycle: s.billing_cycle ?? null,
-          current_period_end: s.current_period_end ?? null,
-          plan_count: usageMap[s.user_id] ?? 0,
-          payment_count: payCountMap[s.user_id] ?? 0,
-        });
-      }
-
-      // Append users who only have payments (no sub row yet)
-      for (const p of pays ?? []) {
-        if (seen.has(p.user_id)) continue;
-        seen.add(p.user_id);
-        if (p.user_email) {
-          merged.push({
-            user_id: p.user_id,
-            email: p.user_email,
-            tier: 'explorer',
-            status: 'inactive',
-            billing_cycle: null,
-            current_period_end: null,
-            plan_count: usageMap[p.user_id] ?? 0,
-            payment_count: payCountMap[p.user_id] ?? 0,
-          });
-        }
-      }
-
-      setUsers(merged);
+      setUsers((data ?? []).map((u: any): UserRow => ({
+        user_id: u.user_id,
+        email: u.email ?? null,
+        tier: (u.tier ?? 'explorer') as TierKey,
+        status: u.status ?? 'inactive',
+        billing_cycle: u.billing_cycle ?? null,
+        current_period_end: u.current_period_end ?? null,
+        plan_count: u.plan_count ?? 0,
+        payment_count: u.payment_count ?? 0,
+      })));
     } catch (e: any) {
       if (Platform.OS === 'web') window.alert('Error: ' + e.message);
       else Alert.alert('Error', e.message);
@@ -298,7 +245,7 @@ export default function AdminUsers() {
           return (
             <TouchableOpacity key={t} onPress={() => setFilterTier(t as any)}
               style={{ backgroundColor: active ? col : colors.surface, borderColor: col, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 }}>
-              <Text style={{ color: active ? (t === 'all' ? colors.background : '#fff') : col, fontWeight: '700', fontSize: 13 }}>
+              <Text style={{ color: active ? (t === 'all' ? colors.background : '#0B100D') : col, fontWeight: '700', fontSize: 13 }}>
                 {t === 'all' ? 'All' : TIER_LABELS[t]}
               </Text>
             </TouchableOpacity>
@@ -370,7 +317,7 @@ export default function AdminUsers() {
                   return (
                     <TouchableOpacity key={t} onPress={() => setAdjustingTier(t)}
                       style={{ backgroundColor: selected ? c.border : colors.surface, borderColor: c.border, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10 }}>
-                      <Text style={{ color: selected ? '#fff' : c.text, fontWeight: '700', fontSize: 13 }}>{TIER_LABELS[t]}</Text>
+                      <Text style={{ color: selected ? '#0B100D' : c.text, fontWeight: '700', fontSize: 13 }}>{TIER_LABELS[t]}</Text>
                     </TouchableOpacity>
                   );
                 })}
@@ -380,8 +327,8 @@ export default function AdminUsers() {
               </Text>
               <TouchableOpacity onPress={saveTierAdjustment} disabled={saving || adjustingTier === selectedUser?.tier}
                 style={{ backgroundColor: adjustingTier !== selectedUser?.tier ? admin.green : colors.border, borderRadius: 999, padding: 14, alignItems: 'center', marginBottom: 28 }}>
-                {saving ? <ActivityIndicator color="#FBFAF5" /> : (
-                  <Text style={{ fontFamily: sans, color: adjustingTier !== selectedUser?.tier ? '#FBFAF5' : colors.textSecondary, fontWeight: '800', fontSize: 15 }}>
+                {saving ? <ActivityIndicator color="#0B100D" /> : (
+                  <Text style={{ fontFamily: sans, color: adjustingTier !== selectedUser?.tier ? '#0B100D' : colors.textSecondary, fontWeight: '800', fontSize: 15 }}>
                     {adjustingTier === selectedUser?.tier ? 'No Change' : `Set to ${TIER_LABELS[adjustingTier ?? 'explorer']}`}
                   </Text>
                 )}

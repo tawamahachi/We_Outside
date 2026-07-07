@@ -18,9 +18,8 @@ import {
   type TierKey,
   type BillingCycle,
 } from "@/lib/subscription-tiers";
-import { useTheme } from "@/context/ThemeContext";
 import { serif, sans, SOFT_SHADOW_SM } from "@/lib/design";
-import { Chip, EmptyState, LoadingState } from "@/components/admin/ui";
+import { useAdminTheme, Chip, EmptyState, LoadingState } from "@/components/admin/ui";
 import {
   CheckCircle2,
   XCircle,
@@ -54,9 +53,9 @@ type PaymentSubmission = {
 
 // Warm Golden Hour status palette (amber / forest / rust).
 const STATUS_COLORS: Record<SubmissionStatus, string> = {
-  pending: "#B07818",
-  approved: "#3E7C4F",
-  rejected: "#B4532E",
+  pending: "#D98F4A",
+  approved: "#5FD6A4",
+  rejected: "#F27D66",
 };
 
 const STATUS_ICONS = {
@@ -84,7 +83,7 @@ function ReviewModal({
   onClose: () => void;
   onDone: () => void;
 }) {
-  const { colors } = useTheme();
+  const { colors } = useAdminTheme();
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [proofExpanded, setProofExpanded] = useState(true);
@@ -359,8 +358,8 @@ function ReviewModal({
               <View
                 style={{
                   borderWidth: 1,
-                  borderColor: "#B4532E40",
-                  backgroundColor: "#B4532E12",
+                  borderColor: "#F27D6640",
+                  backgroundColor: "#F27D6612",
                   borderRadius: 14,
                   padding: 12,
                   marginBottom: 12,
@@ -369,12 +368,12 @@ function ReviewModal({
                   gap: 8,
                 }}
               >
-                <AlertCircle size={14} color="#B4532E" />
+                <AlertCircle size={14} color="#F27D66" />
                 <Text
                   style={{
                     fontFamily: sans,
                     fontSize: 10,
-                    color: "#B4532E",
+                    color: "#F27D66",
                     fontWeight: "700",
                   }}
                 >
@@ -431,21 +430,21 @@ function ReviewModal({
                       flex: 1,
                       paddingVertical: 14,
                       alignItems: "center",
-                      backgroundColor: "#B4532E14",
+                      backgroundColor: "#F27D6614",
                       borderWidth: 1,
-                      borderColor: "#B4532E",
+                      borderColor: "#F27D66",
                       borderRadius: 999,
                     }}
                   >
                     {saving ? (
-                      <ActivityIndicator color="#B4532E" />
+                      <ActivityIndicator color="#F27D66" />
                     ) : (
                       <Text
                         style={{
                           fontFamily: sans,
                           fontSize: 13,
                           fontWeight: "800",
-                          color: "#B4532E",
+                          color: "#F27D66",
                         }}
                       >
                         Reject
@@ -461,19 +460,19 @@ function ReviewModal({
                       flex: 2,
                       paddingVertical: 14,
                       alignItems: "center",
-                      backgroundColor: "#3E7C4F",
+                      backgroundColor: "#5FD6A4",
                       borderRadius: 999,
                     }}
                   >
                     {saving ? (
-                      <ActivityIndicator color="#fff" />
+                      <ActivityIndicator color="#0B100D" />
                     ) : (
                       <Text
                         style={{
                           fontFamily: sans,
                           fontSize: 13,
                           fontWeight: "800",
-                          color: "#fff",
+                          color: "#0B100D",
                         }}
                       >
                         Approve & activate
@@ -545,7 +544,7 @@ function ReviewModal({
 // ─── Main Admin Payments Screen ───────────────────────────────────────────────
 
 export default function AdminPaymentsScreen() {
-  const { colors } = useTheme();
+  const { colors } = useAdminTheme();
   const [submissions, setSubmissions] = useState<PaymentSubmission[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState<SubmissionStatus | "all">("pending");
@@ -621,7 +620,7 @@ export default function AdminPaymentsScreen() {
               style={{
                 fontFamily: sans,
                 fontSize: 12,
-                color: "#B07818",
+                color: "#D98F4A",
                 fontWeight: "700",
                 marginTop: 2,
               }}
@@ -694,7 +693,7 @@ export default function AdminPaymentsScreen() {
                   borderColor: colors.border,
                   borderLeftWidth: sub.status === "pending" ? 3 : 1,
                   borderLeftColor:
-                    sub.status === "pending" ? "#B07818" : colors.border,
+                    sub.status === "pending" ? "#D98F4A" : colors.border,
                   borderRadius: 16,
                   padding: 14,
                   flexDirection: "row",
@@ -785,13 +784,13 @@ export default function AdminPaymentsScreen() {
                   >
                     <Eye
                       size={10}
-                      color={sub.proof_url ? "#3E7C4F" : "#B4532E"}
+                      color={sub.proof_url ? "#5FD6A4" : "#F27D66"}
                     />
                     <Text
                       style={{
                         fontFamily: sans,
                         fontSize: 9,
-                        color: sub.proof_url ? "#3E7C4F" : "#B4532E",
+                        color: sub.proof_url ? "#5FD6A4" : "#F27D66",
                       }}
                     >
                       {sub.proof_url ? "proof" : "no proof"}

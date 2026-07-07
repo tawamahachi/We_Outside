@@ -1,15 +1,16 @@
 import { useState, useCallback } from 'react';
-import { View, Text, ScrollView, TouchableOpacity } from 'react-native';
+import { View, Text, ScrollView } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
-import { useTheme } from '@/context/ThemeContext';
-import { serif, sans } from '@/lib/design';
+import { sans, mono } from '@/lib/design';
 import {
   getAdminDashboardMetrics, type DashboardMetrics,
 } from '@/lib/admin-analytics';
 import {
-  AdminCard, AdminColumn, BarMeter, Btn, ErrorState, LoadingState,
-  PageHeader, SectionHeading, Sparkbars, StatCard, Badge, useAdminTheme,
+  AdminCard, AdminColumn, AreaChart, BarMeter, Btn, DonutChart, ErrorState,
+  LoadingState, PageHeader, Reveal, SectionHeading, Sparkbars, StatCard, Badge,
+  useAdminTheme,
 } from '@/components/admin/ui';
+import { PressableScale } from '@/components/ui';
 import {
   RefreshCw, CreditCard, DollarSign, Users, TrendingUp,
   Activity, Building2, ChevronRight, Image as ImageIcon,
@@ -50,8 +51,8 @@ function momDelta(current: number, previous: number | undefined): { text: string
 // ════════════════════════════════════════════════════════════════════════════
 
 export default function AdminDashboard() {
-  const { colors } = useTheme();
   const admin = useAdminTheme();
+  const { colors } = admin;
   const router = useRouter();
 
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
@@ -100,11 +101,11 @@ export default function AdminDashboard() {
 
   const tierEntries = Object.entries(subscribers.by_tier ?? {})
     .sort((a, b) => Number(b[1]) - Number(a[1]));
-  const maxTier = tierEntries.reduce((m, [, c]) => Math.max(m, Number(c)), 0);
+  const tierTotal = tierEntries.reduce((s, [, c]) => s + Number(c), 0);
   const tierColor: Record<string, string> = {
-    explorer: colors.textSecondary,
+    explorer: colors.textSemi,
     weekly_pass: admin.info,
-    vibe_pass: colors.accent,
+    vibe_pass: admin.gold,
     spot_partner: admin.green,
     city_curator: admin.warn,
   };
@@ -125,165 +126,179 @@ export default function AdminDashboard() {
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 48 }} showsVerticalScrollIndicator={false}>
         <AdminColumn>
 
-          <PageHeader
-            title="Dashboard"
-            subtitle={`Updated ${new Date(metrics.generated_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
-            right={
-              <TouchableOpacity
-                onPress={() => fetchMetrics(true)}
-                style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 999, padding: 11 }}
-              >
-                <RefreshCw size={17} color={colors.textSecondary} />
-              </TouchableOpacity>
-            }
-          />
+          <Reveal>
+            <PageHeader
+              title="Dashboard"
+              subtitle={`Updated ${new Date(metrics.generated_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
+              right={
+                <PressableScale
+                  onPress={() => fetchMetrics(true)}
+                  style={{
+                    backgroundColor: colors.surfaceRaised,
+                    borderColor: colors.borderStrong,
+                    borderWidth: 1,
+                    borderRadius: 999,
+                    padding: 11,
+                  }}
+                >
+                  <RefreshCw size={17} color={colors.textSecondary} />
+                </PressableScale>
+              }
+            />
+          </Reveal>
 
           {/* ── Hero KPIs ── */}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-            <StatCard
-              label="Revenue (this month)"
-              value={money(revenue.approved_mtd)}
-              color={admin.ok}
-              delta={delta?.text}
-              deltaPositive={delta?.positive}
-              hint={`${money(revenue.approved_total)} all-time · ${money(revenue.pending_value)} pending`}
-            />
-            <StatCard
-              label="Active paid subs"
-              value={String(subscribers.active_paid)}
-              color={admin.green}
-              hint={`${usersTotal} registered users`}
-            />
-            <StatCard
-              label="New subs (this month)"
-              value={String(subscribers.new_mtd)}
-              hint={subscribers.cancelled_mtd > 0 ? `${subscribers.cancelled_mtd} cancelled` : 'no cancellations'}
-            />
-            <StatCard
-              label="Paid conversion"
-              value={`${conversion}%`}
-              color={conversion >= 10 ? admin.ok : admin.warn}
-              hint={arppu != null ? `ARPPU ${money(arppu)}` : 'active paid / registered users'}
-            />
-          </View>
+          <Reveal index={1}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+              <StatCard
+                label="Revenue (this month)"
+                value={money(revenue.approved_mtd)}
+                color={admin.gold}
+                delta={delta?.text}
+                deltaPositive={delta?.positive}
+                hint={`${money(revenue.approved_total)} all-time · ${money(revenue.pending_value)} pending`}
+              />
+              <StatCard
+                label="Active paid subs"
+                value={String(subscribers.active_paid)}
+                color={admin.green}
+                hint={`${usersTotal} registered users`}
+              />
+              <StatCard
+                label="New subs (this month)"
+                value={String(subscribers.new_mtd)}
+                hint={subscribers.cancelled_mtd > 0 ? `${subscribers.cancelled_mtd} cancelled` : 'no cancellations'}
+              />
+              <StatCard
+                label="Paid conversion"
+                value={`${conversion}%`}
+                color={conversion >= 10 ? admin.ok : admin.warn}
+                hint={arppu != null ? `ARPPU ${money(arppu)}` : 'active paid / registered users'}
+              />
+            </View>
+          </Reveal>
 
           {/* ── Needs attention ── */}
-          <SectionHeading icon={<Activity size={15} color={admin.warn} />}>Needs attention</SectionHeading>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-            <AdminCard
-              onPress={() => router.push('/admin/payments' as any)}
-              stripe={pending.payments > 0 ? admin.warn : undefined}
-              style={{ flex: 1, minWidth: '30%', padding: 14 }}
-            >
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                <CreditCard size={17} color={pending.payments > 0 ? admin.warn : colors.textSecondary} />
-                <ChevronRight size={15} color={colors.textSemi} />
-              </View>
-              <Text style={{ fontFamily: serif, color: pending.payments > 0 ? admin.warn : colors.textPrimary, fontSize: 24, fontWeight: '700', marginTop: 8 }}>
-                {pending.payments}
-              </Text>
-              <Text style={{ fontFamily: sans, color: colors.textSecondary, fontSize: 12, fontWeight: '600' }}>Payments to review</Text>
-              {revenue.pending_value > 0 && (
-                <Text style={{ fontFamily: sans, color: colors.textSemi, fontSize: 10, marginTop: 2 }}>{money(revenue.pending_value)} pending value</Text>
-              )}
-            </AdminCard>
-
-            <AdminCard
-              onPress={() => router.push('/admin/photos' as any)}
-              stripe={pending.photos > 0 ? admin.warn : undefined}
-              style={{ flex: 1, minWidth: '30%', padding: 14 }}
-            >
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                <ImageIcon size={17} color={pending.photos > 0 ? admin.warn : colors.textSecondary} />
-                <ChevronRight size={15} color={colors.textSemi} />
-              </View>
-              <Text style={{ fontFamily: serif, color: pending.photos > 0 ? admin.warn : colors.textPrimary, fontSize: 24, fontWeight: '700', marginTop: 8 }}>
-                {pending.photos}
-              </Text>
-              <Text style={{ fontFamily: sans, color: colors.textSecondary, fontSize: 12, fontWeight: '600' }}>Photos to moderate</Text>
-            </AdminCard>
-
-            {subscribers.expiring_7d !== undefined && (
+          <Reveal index={2}>
+            <SectionHeading icon={<Activity size={15} color={admin.warn} />}>Needs attention</SectionHeading>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
               <AdminCard
-                onPress={() => router.push('/admin/users' as any)}
-                stripe={subscribers.expiring_7d > 0 ? admin.danger : undefined}
-                style={{ flex: 1, minWidth: '30%', padding: 14 }}
+                onPress={() => router.push('/admin/payments' as any)}
+                stripe={pending.payments > 0 ? admin.warn : undefined}
+                style={{ flex: 1, minWidth: '30%' }}
               >
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <CalendarClock size={17} color={subscribers.expiring_7d > 0 ? admin.danger : colors.textSecondary} />
+                  <CreditCard size={17} color={pending.payments > 0 ? admin.warn : colors.textSecondary} />
                   <ChevronRight size={15} color={colors.textSemi} />
                 </View>
-                <Text style={{ fontFamily: serif, color: subscribers.expiring_7d > 0 ? admin.danger : colors.textPrimary, fontSize: 24, fontWeight: '700', marginTop: 8 }}>
-                  {subscribers.expiring_7d}
+                <Text style={{ fontFamily: mono, color: pending.payments > 0 ? admin.warn : colors.textPrimary, fontSize: 24, fontWeight: '700', marginTop: 8 }}>
+                  {pending.payments}
                 </Text>
-                <Text style={{ fontFamily: sans, color: colors.textSecondary, fontSize: 12, fontWeight: '600' }}>Subs expiring in 7 days</Text>
+                <Text style={{ fontFamily: sans, color: colors.textSecondary, fontSize: 12, fontWeight: '600' }}>Payments to review</Text>
+                {revenue.pending_value > 0 && (
+                  <Text style={{ fontFamily: sans, color: colors.textSemi, fontSize: 10, marginTop: 2 }}>{money(revenue.pending_value)} pending value</Text>
+                )}
+              </AdminCard>
+
+              <AdminCard
+                onPress={() => router.push('/admin/photos' as any)}
+                stripe={pending.photos > 0 ? admin.warn : undefined}
+                style={{ flex: 1, minWidth: '30%' }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <ImageIcon size={17} color={pending.photos > 0 ? admin.warn : colors.textSecondary} />
+                  <ChevronRight size={15} color={colors.textSemi} />
+                </View>
+                <Text style={{ fontFamily: mono, color: pending.photos > 0 ? admin.warn : colors.textPrimary, fontSize: 24, fontWeight: '700', marginTop: 8 }}>
+                  {pending.photos}
+                </Text>
+                <Text style={{ fontFamily: sans, color: colors.textSecondary, fontSize: 12, fontWeight: '600' }}>Photos to moderate</Text>
+              </AdminCard>
+
+              {subscribers.expiring_7d !== undefined && (
+                <AdminCard
+                  onPress={() => router.push('/admin/users' as any)}
+                  stripe={subscribers.expiring_7d > 0 ? admin.danger : undefined}
+                  style={{ flex: 1, minWidth: '30%' }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <CalendarClock size={17} color={subscribers.expiring_7d > 0 ? admin.danger : colors.textSecondary} />
+                    <ChevronRight size={15} color={colors.textSemi} />
+                  </View>
+                  <Text style={{ fontFamily: mono, color: subscribers.expiring_7d > 0 ? admin.danger : colors.textPrimary, fontSize: 24, fontWeight: '700', marginTop: 8 }}>
+                    {subscribers.expiring_7d}
+                  </Text>
+                  <Text style={{ fontFamily: sans, color: colors.textSecondary, fontSize: 12, fontWeight: '600' }}>Subs expiring in 7 days</Text>
+                </AdminCard>
+              )}
+            </View>
+
+            {/* Renewal risk list */}
+            {expiring.length > 0 && (
+              <AdminCard style={{ marginTop: 10, gap: 10 }}>
+                {expiring.map((e, i) => (
+                  <View key={`${e.email ?? 'user'}-${i}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontFamily: sans, color: colors.textPrimary, fontSize: 13, fontWeight: '700' }} numberOfLines={1}>
+                        {e.email ?? 'Unknown user'}
+                      </Text>
+                      <Text style={{ fontFamily: sans, color: colors.textSemi, fontSize: 11, marginTop: 1 }}>
+                        ends {e.ends_on}
+                      </Text>
+                    </View>
+                    <Badge label={TIER_LABEL[e.tier] ?? e.tier} tone="warn" />
+                  </View>
+                ))}
               </AdminCard>
             )}
-          </View>
-
-          {/* ── Renewal risk list ── */}
-          {expiring.length > 0 && (
-            <AdminCard style={{ marginTop: 10, gap: 10 }}>
-              {expiring.map((e, i) => (
-                <View key={`${e.email ?? 'user'}-${i}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontFamily: sans, color: colors.textPrimary, fontSize: 13, fontWeight: '700' }} numberOfLines={1}>
-                      {e.email ?? 'Unknown user'}
-                    </Text>
-                    <Text style={{ fontFamily: sans, color: colors.textSemi, fontSize: 11, marginTop: 1 }}>
-                      ends {e.ends_on}
-                    </Text>
-                  </View>
-                  <Badge label={TIER_LABEL[e.tier] ?? e.tier} tone="warn" />
-                </View>
-              ))}
-            </AdminCard>
-          )}
+          </Reveal>
 
           {/* ── Revenue trend ── */}
-          <SectionHeading
-            icon={<TrendingUp size={15} color={admin.ok} />}
-            right={<Text style={{ fontFamily: sans, color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>{money(revenue30dTotal)} / 30d</Text>}
-          >
-            Revenue · last {revenueDays.length || 30} days
-          </SectionHeading>
-          <AdminCard>
-            <Sparkbars
-              data={revenueDays.map((d) => d.amount)}
-              color={admin.ok}
-              emptyLabel="No approved revenue yet."
-            />
-            {revenueDays.length > 0 && peakDay > 0 && (
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
-                <Text style={{ fontFamily: sans, color: colors.textSemi, fontSize: 10 }}>{revenueDays[0]?.day.slice(5)}</Text>
-                <Text style={{ fontFamily: sans, color: colors.textSecondary, fontSize: 10, fontWeight: '700' }}>peak {money(peakDay)}/day</Text>
-                <Text style={{ fontFamily: sans, color: colors.textSemi, fontSize: 10 }}>{revenueDays[revenueDays.length - 1]?.day.slice(5)}</Text>
-              </View>
-            )}
-          </AdminCard>
+          <Reveal index={3}>
+            <SectionHeading
+              icon={<TrendingUp size={15} color={admin.gold} />}
+              right={<Text style={{ fontFamily: mono, color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>{money(revenue30dTotal)} / 30d</Text>}
+            >
+              Revenue · last {revenueDays.length || 30} days
+            </SectionHeading>
+            <AdminCard>
+              <AreaChart
+                data={revenueDays.map((d) => d.amount)}
+                color={admin.gold}
+                emptyLabel="No approved revenue yet."
+              />
+              {revenueDays.length > 0 && peakDay > 0 && (
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
+                  <Text style={{ fontFamily: mono, color: colors.textSemi, fontSize: 10 }}>{revenueDays[0]?.day.slice(5)}</Text>
+                  <Text style={{ fontFamily: mono, color: colors.textSecondary, fontSize: 10, fontWeight: '700' }}>peak {money(peakDay)}/day</Text>
+                  <Text style={{ fontFamily: mono, color: colors.textSemi, fontSize: 10 }}>{revenueDays[revenueDays.length - 1]?.day.slice(5)}</Text>
+                </View>
+              )}
+            </AdminCard>
+          </Reveal>
 
           {/* ── Growth ── */}
           {signups.length > 0 && (
-            <>
+            <Reveal index={4}>
               <SectionHeading
                 icon={<Users size={15} color={admin.green} />}
-                right={<Text style={{ fontFamily: sans, color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>{signups14d} in 14 days</Text>}
+                right={<Text style={{ fontFamily: mono, color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>{signups14d} in 14 days</Text>}
               >
                 New signups
               </SectionHeading>
               <AdminCard>
                 <Sparkbars data={signups.map((d) => d.count)} height={72} emptyLabel="No signups in the last 14 days." />
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
-                  <Text style={{ fontFamily: sans, color: colors.textSemi, fontSize: 10 }}>{signups[0]?.day.slice(5)}</Text>
-                  <Text style={{ fontFamily: sans, color: colors.textSemi, fontSize: 10 }}>{signups[signups.length - 1]?.day.slice(5)}</Text>
+                  <Text style={{ fontFamily: mono, color: colors.textSemi, fontSize: 10 }}>{signups[0]?.day.slice(5)}</Text>
+                  <Text style={{ fontFamily: mono, color: colors.textSemi, fontSize: 10 }}>{signups[signups.length - 1]?.day.slice(5)}</Text>
                 </View>
               </AdminCard>
-            </>
+            </Reveal>
           )}
 
           {/* ── Conversion funnel ── */}
           {everPaid !== undefined && (
-            <>
+            <Reveal index={5}>
               <SectionHeading icon={<Filter size={15} color={admin.info} />}>Conversion funnel</SectionHeading>
               <AdminCard style={{ gap: 12 }}>
                 <BarMeter label="Registered users" value={usersTotal} max={usersTotal} color={admin.info} />
@@ -292,7 +307,7 @@ export default function AdminDashboard() {
                   value={everPaid}
                   max={usersTotal}
                   display={`${everPaid}${usersTotal > 0 ? ` · ${Math.round((everPaid / usersTotal) * 100)}%` : ''}`}
-                  color={colors.accent}
+                  color={admin.gold}
                 />
                 <BarMeter
                   label="Currently paying"
@@ -302,48 +317,65 @@ export default function AdminDashboard() {
                   color={admin.green}
                 />
               </AdminCard>
-            </>
+            </Reveal>
           )}
 
           {/* ── Subscribers by tier + revenue by method ── */}
-          <SectionHeading icon={<Users size={15} color={admin.green} />}>Subscribers by tier</SectionHeading>
-          <AdminCard style={{ gap: 12 }}>
-            {tierEntries.length === 0 ? (
-              <Text style={{ fontFamily: sans, color: colors.textSemi, fontSize: 13, textAlign: 'center' }}>No active subscriptions yet.</Text>
-            ) : (
-              tierEntries.map(([tier, count]) => (
-                <BarMeter
-                  key={tier}
-                  label={TIER_LABEL[tier] ?? tier}
-                  value={Number(count)}
-                  max={maxTier}
-                  color={tierColor[tier] ?? colors.textSecondary}
-                />
-              ))
-            )}
-          </AdminCard>
-
-          {methodEntries.length > 0 && (
-            <>
-              <SectionHeading icon={<DollarSign size={15} color={admin.ok} />}>Revenue by payment method</SectionHeading>
-              <AdminCard style={{ gap: 12 }}>
-                {methodEntries.map(([method, amount]) => (
-                  <BarMeter
-                    key={method}
-                    label={METHOD_LABEL[method] ?? method}
-                    value={Number(amount)}
-                    max={maxMethod}
-                    display={money(Number(amount))}
-                    color={admin.ok}
+          <Reveal index={6}>
+            <SectionHeading icon={<Users size={15} color={admin.green} />}>Subscribers by tier</SectionHeading>
+            <AdminCard>
+              {tierEntries.length === 0 ? (
+                <Text style={{ fontFamily: sans, color: colors.textSemi, fontSize: 13, textAlign: 'center', paddingVertical: 12 }}>
+                  No active subscriptions yet.
+                </Text>
+              ) : (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 20 }}>
+                  <DonutChart
+                    segments={tierEntries.map(([tier, count]) => ({
+                      value: Number(count),
+                      color: tierColor[tier] ?? colors.textSecondary,
+                      label: TIER_LABEL[tier] ?? tier,
+                    }))}
+                    centerValue={String(tierTotal)}
+                    centerLabel="SUBS"
                   />
-                ))}
-              </AdminCard>
-            </>
-          )}
+                  <View style={{ flex: 1, minWidth: 220, gap: 12 }}>
+                    {tierEntries.map(([tier, count]) => (
+                      <BarMeter
+                        key={tier}
+                        label={TIER_LABEL[tier] ?? tier}
+                        value={Number(count)}
+                        max={tierTotal}
+                        color={tierColor[tier] ?? colors.textSecondary}
+                      />
+                    ))}
+                  </View>
+                </View>
+              )}
+            </AdminCard>
+
+            {methodEntries.length > 0 && (
+              <>
+                <SectionHeading icon={<DollarSign size={15} color={admin.gold} />}>Revenue by payment method</SectionHeading>
+                <AdminCard style={{ gap: 12 }}>
+                  {methodEntries.map(([method, amount]) => (
+                    <BarMeter
+                      key={method}
+                      label={METHOD_LABEL[method] ?? method}
+                      value={Number(amount)}
+                      max={maxMethod}
+                      display={money(Number(amount))}
+                      color={admin.gold}
+                    />
+                  ))}
+                </AdminCard>
+              </>
+            )}
+          </Reveal>
 
           {/* ── Top venues ── */}
           {topVenues.length > 0 && (
-            <>
+            <Reveal index={6}>
               <SectionHeading icon={<Trophy size={15} color={admin.warn} />}>Top venues by engagement</SectionHeading>
               <AdminCard style={{ gap: 12 }}>
                 {topVenues.map((v) => (
@@ -357,50 +389,54 @@ export default function AdminDashboard() {
                   />
                 ))}
               </AdminCard>
-            </>
+            </Reveal>
           )}
 
           {/* ── Engagement ── */}
-          <SectionHeading icon={<Sparkles size={15} color={colors.accent} />}>Engagement</SectionHeading>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-            <StatCard label="AI plans (this month)" value={String(engagement.ai_plans_mtd)} color={colors.accent} />
-            <StatCard label="Plans saved (7 days)" value={String(engagement.saved_plans_7d)} hint={`${engagement.saved_plans_total} all-time`} />
-            <StatCard label="Completed outings" value={String(engagement.completed_plans)} color={admin.ok} />
-            <StatCard
-              label="Reviews"
-              value={String(engagement.reviews_total ?? engagement.saved_plans_total)}
-              hint={engagement.avg_rating != null ? `★ ${engagement.avg_rating} average` : undefined}
-            />
-          </View>
+          <Reveal index={6}>
+            <SectionHeading icon={<Sparkles size={15} color={admin.green} />}>Engagement</SectionHeading>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+              <StatCard label="AI plans (this month)" value={String(engagement.ai_plans_mtd)} color={admin.green} />
+              <StatCard label="Plans saved (7 days)" value={String(engagement.saved_plans_7d)} hint={`${engagement.saved_plans_total} all-time`} />
+              <StatCard label="Completed outings" value={String(engagement.completed_plans)} color={admin.ok} />
+              <StatCard
+                label="Reviews"
+                value={String(engagement.reviews_total ?? engagement.saved_plans_total)}
+                hint={engagement.avg_rating != null ? `★ ${engagement.avg_rating} average` : undefined}
+              />
+            </View>
+          </Reveal>
 
           {/* ── Catalog health ── */}
-          <SectionHeading icon={<Building2 size={15} color={admin.green} />}>Catalog health</SectionHeading>
-          <AdminCard onPress={() => router.push('/admin/restaurants' as any)}>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-              {[
-                { label: 'Venues', value: catalog.venues, color: colors.textPrimary },
-                { label: 'Hidden', value: catalog.venues_hidden, color: catalog.venues_hidden > 0 ? admin.warn : colors.textPrimary },
-                { label: 'No menu', value: catalog.venues_no_menu, color: catalog.venues_no_menu > 0 ? admin.danger : admin.ok },
-                { label: 'No coords', value: catalog.venues_no_coords, color: catalog.venues_no_coords > 0 ? admin.warn : admin.ok },
-                { label: 'Branches', value: catalog.branches, color: colors.textPrimary },
-                { label: 'Menu items', value: catalog.menu_items, color: colors.textPrimary },
-                { label: 'Approved photos', value: catalog.approved_photos, color: colors.textPrimary },
-              ].map((c) => (
-                <View key={c.label} style={{ width: '33%', paddingVertical: 8 }}>
-                  <Text style={{ fontFamily: serif, color: c.color, fontSize: 20, fontWeight: '700' }}>{c.value}</Text>
-                  <Text style={{ fontFamily: sans, color: colors.textSecondary, fontSize: 11, fontWeight: '600' }}>{c.label}</Text>
-                </View>
-              ))}
-            </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 8 }}>
-              <Text style={{ fontFamily: sans, color: admin.green, fontSize: 12, fontWeight: '700' }}>Manage restaurants</Text>
-              <ChevronRight size={14} color={admin.green} />
-            </View>
-          </AdminCard>
+          <Reveal index={6}>
+            <SectionHeading icon={<Building2 size={15} color={admin.green} />}>Catalog health</SectionHeading>
+            <AdminCard onPress={() => router.push('/admin/restaurants' as any)}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+                {[
+                  { label: 'Venues', value: catalog.venues, color: colors.textPrimary },
+                  { label: 'Hidden', value: catalog.venues_hidden, color: catalog.venues_hidden > 0 ? admin.warn : colors.textPrimary },
+                  { label: 'No menu', value: catalog.venues_no_menu, color: catalog.venues_no_menu > 0 ? admin.danger : admin.ok },
+                  { label: 'No coords', value: catalog.venues_no_coords, color: catalog.venues_no_coords > 0 ? admin.warn : admin.ok },
+                  { label: 'Branches', value: catalog.branches, color: colors.textPrimary },
+                  { label: 'Menu items', value: catalog.menu_items, color: colors.textPrimary },
+                  { label: 'Approved photos', value: catalog.approved_photos, color: colors.textPrimary },
+                ].map((c) => (
+                  <View key={c.label} style={{ width: '33%', paddingVertical: 8 }}>
+                    <Text style={{ fontFamily: mono, color: c.color, fontSize: 20, fontWeight: '700' }}>{c.value}</Text>
+                    <Text style={{ fontFamily: sans, color: colors.textSecondary, fontSize: 11, fontWeight: '600' }}>{c.label}</Text>
+                  </View>
+                ))}
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 8 }}>
+                <Text style={{ fontFamily: sans, color: admin.green, fontSize: 12, fontWeight: '700' }}>Manage restaurants</Text>
+                <ChevronRight size={14} color={admin.green} />
+              </View>
+            </AdminCard>
+          </Reveal>
 
           {/* ── Recent payments ── */}
           {(metrics.recent_payments ?? []).length > 0 && (
-            <>
+            <Reveal index={6}>
               <SectionHeading icon={<CreditCard size={15} color={colors.textSecondary} />}>Recent payments</SectionHeading>
               <AdminCard style={{ gap: 12 }}>
                 {metrics.recent_payments.map((p) => (
@@ -413,7 +449,7 @@ export default function AdminDashboard() {
                         {TIER_LABEL[p.tier ?? ''] ?? p.tier ?? '—'} · {new Date(p.created_at).toLocaleDateString()}
                       </Text>
                     </View>
-                    <Text style={{ fontFamily: serif, color: colors.textPrimary, fontSize: 15, fontWeight: '700' }}>
+                    <Text style={{ fontFamily: mono, color: admin.gold, fontSize: 14, fontWeight: '700' }}>
                       {money(p.amount_usd)}
                     </Text>
                     <Badge
@@ -424,7 +460,7 @@ export default function AdminDashboard() {
                 ))}
                 <Btn label="Review payments" kind="ghost" small onPress={() => router.push('/admin/payments' as any)} />
               </AdminCard>
-            </>
+            </Reveal>
           )}
 
         </AdminColumn>

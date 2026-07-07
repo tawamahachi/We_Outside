@@ -3,7 +3,6 @@ import {
   View, Text, ScrollView, TouchableOpacity,
   Modal, FlatList, Platform, Alert,
 } from 'react-native';
-import { useTheme } from '@/context/ThemeContext';
 import { useAuth } from '@/context/AuthContext';
 import { serif, sans } from '@/lib/design';
 import {
@@ -22,7 +21,7 @@ import { UserPlus, X, Shield, Trash2 } from 'lucide-react-native';
 type Role = 'admin' | 'editor';
 
 export default function AdminTeam() {
-  const { colors } = useTheme();
+  const { colors } = useAdminTheme();
   const admin = useAdminTheme();
   const { user } = useAuth();
 
@@ -160,7 +159,7 @@ export default function AdminTeam() {
                 label="Invite"
                 small
                 onPress={openInvite}
-                icon={<UserPlus size={15} color="#FBFAF5" />}
+                icon={<UserPlus size={15} color="#0B100D" />}
               />
             }
           />

@@ -5,7 +5,6 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import { supabase } from '@/lib/supabase';
-import { useTheme } from '@/context/ThemeContext';
 import { useRouter, useFocusEffect } from 'expo-router';
 import {
   Search, Plus, X, CheckCircle2,
@@ -76,7 +75,7 @@ function applyFilter(items: RestaurantCard[], filter: FilterKey): RestaurantCard
 // ════════════════════════════════════════════════════════════════════════════
 
 export default function AdminRestaurantList() {
-  const { colors } = useTheme();
+  const { colors } = useAdminTheme();
   const admin = useAdminTheme();
   const router = useRouter();
 
@@ -216,7 +215,7 @@ export default function AdminRestaurantList() {
           {search.length > 0 && <TouchableOpacity onPress={() => setSearch('')}><X size={14} color={colors.textSecondary} /></TouchableOpacity>}
         </View>
         <TouchableOpacity onPress={() => setWizardVisible(true)} style={{ backgroundColor: admin.green, borderRadius: 999, padding: 11, marginRight: 8 }}>
-          <Plus size={20} color="#FBFAF5" />
+          <Plus size={20} color="#0B100D" />
         </TouchableOpacity>
         <TouchableOpacity onPress={() => fetchData(true)} style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 999, padding: 11 }}>
           <RefreshCw size={20} color={colors.textSecondary} />
@@ -283,9 +282,9 @@ export default function AdminRestaurantList() {
                   </View>
                   {/* Hidden badge overlay */}
                   {!r.is_active && (
-                    <View style={{ position: 'absolute', top: 8, left: 8, backgroundColor: 'rgba(0,0,0,0.7)', borderColor: '#B07818', borderWidth: 1, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                      <EyeOff size={11} color="#B07818" />
-                      <Text style={{ color: '#B07818', fontWeight: '800', fontSize: 10, letterSpacing: 0.5 }}>HIDDEN</Text>
+                    <View style={{ position: 'absolute', top: 8, left: 8, backgroundColor: 'rgba(0,0,0,0.7)', borderColor: '#D98F4A', borderWidth: 1, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                      <EyeOff size={11} color="#D98F4A" />
+                      <Text style={{ color: '#D98F4A', fontWeight: '800', fontSize: 10, letterSpacing: 0.5 }}>HIDDEN</Text>
                     </View>
                   )}
                   {/* Delete button overlay */}
@@ -293,7 +292,7 @@ export default function AdminRestaurantList() {
                     onPress={() => deleteVenue(r.id, r.name)}
                     style={{ position: 'absolute', top: 8, right: 8, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 8, padding: 6 }}
                   >
-                    <Trash2 size={14} color="#B4532E" />
+                    <Trash2 size={14} color="#F27D66" />
                   </TouchableOpacity>
                   {/* Completeness badge */}
                   <View style={{ position: 'absolute', bottom: 8, right: 8, backgroundColor: pctColor + 'ee', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 }}>

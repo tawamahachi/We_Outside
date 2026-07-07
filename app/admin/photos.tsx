@@ -2,13 +2,12 @@ import { useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { Check, ImageOff, X } from 'lucide-react-native';
 import { Image } from 'expo-image';
-import { useTheme } from '@/context/ThemeContext';
 import { serif, sans, RADIUS } from '@/lib/design';
 import { AdminCard, AdminColumn, Badge, Btn, EmptyState, LoadingState, PageHeader, useAdminTheme } from '@/components/admin/ui';
 import { listPendingRestaurantPhotos, moderateRestaurantPhoto, type RestaurantPhoto } from '@/lib/photos';
 
 export default function AdminPhotoModerationScreen() {
-  const { colors } = useTheme();
+  const { colors } = useAdminTheme();
   const admin = useAdminTheme();
   const [photos, setPhotos] = useState<RestaurantPhoto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -85,7 +84,7 @@ export default function AdminPhotoModerationScreen() {
                       onPress={() => handleModeration(photo.id, 'approved')}
                       loading={processingId === photo.id}
                       disabled={processingId === photo.id}
-                      icon={<Check size={15} color="#FBFAF5" />}
+                      icon={<Check size={15} color="#0B100D" />}
                       style={{ flex: 1, borderRadius: RADIUS.soft }}
                     />
                     <Btn

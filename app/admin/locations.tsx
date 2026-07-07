@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { View, Text, ScrollView, TextInput, TouchableOpacity, Alert, ActivityIndicator, Platform } from 'react-native';
 import { supabase } from '@/lib/supabase';
 import { Plus, Pencil, Trash2, ChevronLeft } from 'lucide-react-native';
-import { useTheme } from '@/context/ThemeContext';
+import { useAdminTheme } from '@/components/admin/ui';
 
 type Restaurant = { id: string; name: string; };
 type Location = {
@@ -19,7 +19,7 @@ type Location = {
   restaurants?: Restaurant;
 };
 
-type ThemeColors = ReturnType<typeof useTheme>['colors'];
+type ThemeColors = ReturnType<typeof useAdminTheme>['colors'];
 
 /**
  * Location category vocab — drives deriveVibes() and classifyActivities() in
@@ -120,7 +120,7 @@ function CategoryChips({
 }
 
 export default function AdminLocations() {
-  const { colors } = useTheme();
+  const { colors } = useAdminTheme();
   const [locations, setLocations] = useState<Location[]>([]);
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
   const [loading, setLoading] = useState(true);
@@ -295,8 +295,8 @@ export default function AdminLocations() {
               <TouchableOpacity onPress={() => setFormData({ ...formData, status: 'Open' })} style={{ backgroundColor: formData.status === 'Open' ? colors.accent : colors.surface }} className="flex-1 py-3 items-center">
                 <Text style={{ color: formData.status === 'Open' ? colors.background : colors.textPrimary, fontWeight: '700' }}>Open</Text>
               </TouchableOpacity>
-              <TouchableOpacity onPress={() => setFormData({ ...formData, status: 'Temporarily closed' })} style={{ backgroundColor: formData.status === 'Temporarily closed' ? '#B4532E' : colors.surface }} className="flex-1 py-3 items-center border-l">
-                <Text style={{ color: formData.status === 'Temporarily closed' ? '#ffffff' : colors.textPrimary, fontWeight: '700' }}>Closed</Text>
+              <TouchableOpacity onPress={() => setFormData({ ...formData, status: 'Temporarily closed' })} style={{ backgroundColor: formData.status === 'Temporarily closed' ? '#F27D66' : colors.surface }} className="flex-1 py-3 items-center border-l">
+                <Text style={{ color: formData.status === 'Temporarily closed' ? '#0B100D' : colors.textPrimary, fontWeight: '700' }}>Closed</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -336,8 +336,8 @@ export default function AdminLocations() {
                       {loc.address || 'No address provided'}
                     </Text>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <View style={{ backgroundColor: loc.status === 'Open' ? '#3E7C4F20' : '#B4532E20', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 }}>
-                        <Text style={{ color: loc.status === 'Open' ? '#3E7C4F' : '#B4532E', fontSize: 12, fontWeight: '700' }}>{loc.status}</Text>
+                      <View style={{ backgroundColor: loc.status === 'Open' ? '#5FD6A420' : '#F27D6620', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 }}>
+                        <Text style={{ color: loc.status === 'Open' ? '#5FD6A4' : '#F27D66', fontSize: 12, fontWeight: '700' }}>{loc.status}</Text>
                       </View>
                       {categoryDef ? (
                         <View style={{ backgroundColor: colors.accent + '20', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 }}>
@@ -356,8 +356,8 @@ export default function AdminLocations() {
                     <TouchableOpacity onPress={() => openEditForm(loc)} style={{ backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, zIndex: 10 }} className="p-2.5 rounded-xl">
                       <View style={{ pointerEvents: 'none' }}><Pencil size={20} color={colors.accent} /></View>
                     </TouchableOpacity>
-                    <TouchableOpacity onPress={() => handleDelete(loc.id)} style={{ backgroundColor: '#B4532E20', zIndex: 10 }} className="p-2.5 rounded-xl">
-                      <View style={{ pointerEvents: 'none' }}><Trash2 size={20} color="#B4532E" /></View>
+                    <TouchableOpacity onPress={() => handleDelete(loc.id)} style={{ backgroundColor: '#F27D6620', zIndex: 10 }} className="p-2.5 rounded-xl">
+                      <View style={{ pointerEvents: 'none' }}><Trash2 size={20} color="#F27D66" /></View>
                     </TouchableOpacity>
                   </View>
                 </View>
