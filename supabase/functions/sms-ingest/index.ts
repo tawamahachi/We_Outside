@@ -59,8 +59,10 @@ Deno.serve(async (req) => {
     return json({ error: "Method not allowed." }, 405);
   }
 
-  const provided = req.headers.get("x-sms-secret") ?? "";
-  if (!SMS_HOOK_SECRET || !constantTimeEqual(provided, SMS_HOOK_SECRET)) {
+  // trim(): phone-side copy-paste loves to smuggle in trailing whitespace,
+  // and whitespace can never be part of the hex secret.
+  const provided = (req.headers.get("x-sms-secret") ?? "").trim();
+  if (!SMS_HOOK_SECRET || !constantTimeEqual(provided, SMS_HOOK_SECRET.trim())) {
     return json({ error: "Unauthorized." }, 401);
   }
 

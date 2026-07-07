@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;1,9..144,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1080px; height: 1350px; overflow: hidden; }
+  body {
+    background: #F4F1EA;
+    font-family: 'Inter', sans-serif;
+    color: #2E2A24;
+    position: relative;
+  }
+  .glow {
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(900px 600px at 85% -5%, rgba(201,110,63,.16), transparent 70%),
+      radial-gradient(700px 500px at -10% 100%, rgba(125,155,132,.14), transparent 70%);
+  }
+  .frame { position: absolute; inset: 28px; border: 1.5px solid rgba(46,42,36,.14); }
+  .page { position: absolute; inset: 0; padding: 76px 84px; display: flex; flex-direction: column; }
+
+  .eyebrow { display: flex; justify-content: space-between; align-items: baseline; }
+  .wordmark { font-family: 'Fraunces', serif; font-weight: 700; font-size: 30px; letter-spacing: .04em; }
+  .wordmark .dot { color: #C96E3F; }
+  .tag { font-size: 15px; letter-spacing: .28em; color: #8A7E6F; font-weight: 600; }
+
+  h1 {
+    font-family: 'Fraunces', serif; font-weight: 600;
+    font-size: 88px; line-height: 1.04; letter-spacing: -0.015em;
+    margin-top: 54px; max-width: 900px;
+  }
+  h1 em { font-style: italic; color: #C96E3F; font-weight: 500; }
+  .sub { margin-top: 26px; font-size: 25px; line-height: 1.5; color: #6E6354; max-width: 700px; }
+
+  .stage { position: relative; flex: 1; margin-top: 20px; }
+
+  .ticket {
+    position: absolute; left: 50%; top: 54%; transform: translate(-50%,-50%) rotate(-2deg);
+    width: 660px; background: #FBFAF5; border-radius: 26px;
+    box-shadow: 0 30px 60px rgba(46,42,36,.16), 0 6px 16px rgba(46,42,36,.08);
+    padding: 44px 48px 38px;
+  }
+  .ticket-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 24px; border-bottom: 2px dashed rgba(46,42,36,.15); }
+  .ticket-head .t { font-family: 'Fraunces', serif; font-size: 27px; font-weight: 600; }
+  .chip { font-size: 14px; font-weight: 700; letter-spacing: .12em; color: #FBFAF5; background: #C96E3F; padding: 8px 16px; border-radius: 999px; }
+  .stop { display: flex; gap: 24px; padding-top: 28px; }
+  .time { font-size: 19px; font-weight: 700; color: #C96E3F; width: 76px; padding-top: 3px; letter-spacing: .02em; }
+  .rail { display: flex; flex-direction: column; align-items: center; }
+  .node { width: 13px; height: 13px; border-radius: 50%; background: #7D9B84; margin-top: 6px; }
+  .line { width: 2px; flex: 1; background: rgba(125,155,132,.4); margin-top: 4px; }
+  .stop:last-child .line { display: none; }
+  .what .name { font-size: 24px; font-weight: 600; }
+  .what .where { font-size: 18px; color: #8A7E6F; margin-top: 5px; padding-bottom: 6px; }
+  .where b { color: #7D9B84; font-weight: 600; }
+  .ticket-foot { margin-top: 26px; padding-top: 20px; border-top: 2px dashed rgba(46,42,36,.15); display: flex; justify-content: space-between; font-size: 16px; color: #8A7E6F; font-weight: 600; letter-spacing: .06em; }
+  .ticket-foot .total { color: #2E2A24; }
+
+  .food {
+    position: absolute; object-fit: cover; object-position: 50% 18%;
+    border: 8px solid #FBFAF5; border-radius: 18px;
+    box-shadow: 0 20px 32px rgba(46,42,36,.28);
+  }
+  .food.coffee { width: 200px; height: 150px; object-position: 50% 10%; right: 10px; top: -14px; transform: rotate(8deg); }
+  .food.dessert { width: 200px; height: 150px; object-position: 50% 35%; left: -18px; bottom: 10px; transform: rotate(-9deg); }
+  .food.pasta { width: 185px; height: 150px; object-position: 50% 30%; right: -14px; bottom: -6px; transform: rotate(5deg); }
+
+  .foot { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; }
+  .cta { background: #C96E3F; color: #FBFAF5; font-size: 23px; font-weight: 700; padding: 24px 44px; border-radius: 999px; box-shadow: 0 14px 28px rgba(201,110,63,.35); }
+  .foot .note { font-size: 18px; color: #8A7E6F; font-weight: 500; }
+</style>
+</head>
+<body>
+  <div class="glow"></div>
+  <div class="frame"></div>
+  <div class="page">
+    <div class="eyebrow">
+      <div class="wordmark">WE OUTSIDE<span class="dot">.</span></div>
+      <div class="tag">HARARE &nbsp;·&nbsp; DATE NIGHT</div>
+    </div>
+
+    <h1>Your whole date night, <em>planned</em> in seconds.</h1>
+    <p class="sub">Tell us the vibe. We line up the evening — sunset drinks, dinner, dessert — spot by spot.</p>
+
+    <div class="stage">
+      <div class="ticket">
+        <div class="ticket-head">
+          <div class="t">Tonight’s plan</div>
+          <div class="chip">FOR TWO</div>
+        </div>
+        <div class="stop">
+          <div class="time">6:45</div>
+          <div class="rail"><div class="node"></div><div class="line"></div></div>
+          <div class="what">
+            <div class="name">Golden-hour cocktails</div>
+            <div class="where">Rooftop bar, Borrowdale &nbsp;·&nbsp; <b>Quiet now</b></div>
+          </div>
+        </div>
+        <div class="stop">
+          <div class="time">8:00</div>
+          <div class="rail"><div class="node"></div><div class="line"></div></div>
+          <div class="what">
+            <div class="name">Dinner for two</div>
+            <div class="where">Wood-fired kitchen, Avondale &nbsp;·&nbsp; <b>Table saved</b></div>
+          </div>
+        </div>
+        <div class="stop">
+          <div class="time">9:30</div>
+          <div class="rail"><div class="node"></div><div class="line"></div></div>
+          <div class="what">
+            <div class="name">Dessert &amp; a slow walk</div>
+            <div class="where">Gelato garden, First Street</div>
+          </div>
+        </div>
+        <div class="ticket-foot">
+          <span>3 STOPS &nbsp;·&nbsp; ONE EVENING</span>
+          <span class="total">FITS YOUR BUDGET ✓</span>
+        </div>
+      </div>
+      <img class="food coffee" src="../../landing/media/food/food-coffee.webp">
+      <img class="food dessert" src="../../landing/media/food/food-desserts.webp">
+      <img class="food pasta" src="../../landing/media/food/food-pasta.webp">
+    </div>
+
+    <div class="foot">
+      <div class="cta">Plan my date →</div>
+      <div class="note">Free to start · We Outside</div>
+    </div>
+  </div>
+</body>
+</html>

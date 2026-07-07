@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;1,9..144,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1080px; height: 1350px; overflow: hidden; }
+  body {
+    background: #2E2A24;
+    font-family: 'Inter', sans-serif;
+    color: #F4F1EA;
+    position: relative;
+  }
+  .glow {
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(1000px 700px at 50% -10%, rgba(201,110,63,.30), transparent 65%),
+      radial-gradient(700px 500px at 100% 105%, rgba(125,155,132,.18), transparent 70%);
+  }
+  .frame { position: absolute; inset: 28px; border: 1.5px solid rgba(244,241,234,.16); }
+  .page { position: absolute; inset: 0; padding: 76px 84px; display: flex; flex-direction: column; }
+
+  .eyebrow { display: flex; justify-content: space-between; align-items: baseline; }
+  .wordmark { font-family: 'Fraunces', serif; font-weight: 700; font-size: 30px; letter-spacing: .04em; }
+  .wordmark .dot { color: #C96E3F; }
+  .tag { font-size: 15px; letter-spacing: .28em; color: #B4A794; font-weight: 600; }
+
+  h1 {
+    font-family: 'Fraunces', serif; font-weight: 600;
+    font-size: 96px; line-height: 1.02; letter-spacing: -0.015em;
+    margin-top: 56px;
+  }
+  h1 em { font-style: italic; color: #E0A184; font-weight: 500; }
+  .sub { margin-top: 26px; font-size: 25px; line-height: 1.5; color: #C9BCA9; max-width: 760px; }
+
+  .slider { margin-top: 64px; }
+  .slider .lab { display: flex; justify-content: space-between; font-size: 17px; font-weight: 600; color: #B4A794; letter-spacing: .08em; margin-bottom: 18px; }
+  .track { position: relative; height: 14px; border-radius: 999px; background: rgba(244,241,234,.14); }
+  .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 38%; border-radius: 999px; background: linear-gradient(90deg, #C96E3F, #E0A184); }
+  .knob {
+    position: absolute; left: 38%; top: 50%; transform: translate(-50%,-50%);
+    background: #F4F1EA; color: #2E2A24; font-weight: 700; font-size: 22px;
+    padding: 12px 22px; border-radius: 999px; box-shadow: 0 10px 24px rgba(0,0,0,.4);
+    white-space: nowrap;
+  }
+  .knob::after { content: ""; position: absolute; left: 50%; top: 100%; transform: translateX(-50%); border: 9px solid transparent; border-top-color: #F4F1EA; }
+
+  .found { margin-top: 58px; font-size: 18px; font-weight: 700; letter-spacing: .2em; color: #7D9B84; }
+
+  .cards { display: flex; gap: 26px; margin-top: 44px; flex: 1; }
+  .card {
+    flex: 1; background: #FBFAF5; color: #2E2A24; border-radius: 24px;
+    padding: 26px 26px 24px; box-shadow: 0 24px 48px rgba(0,0,0,.35);
+    display: flex; flex-direction: column; align-items: flex-start;
+    position: relative;
+  }
+  .card.mid { transform: translateY(-16px); }
+  .card img { width: 100%; height: 190px; object-fit: cover; object-position: 50% 22%; border-radius: 16px; align-self: center; box-shadow: 0 14px 18px rgba(46,42,36,.2); }
+  .price { font-family: 'Fraunces', serif; font-size: 40px; font-weight: 700; margin-top: 8px; }
+  .price span { font-size: 19px; font-family: 'Inter', sans-serif; font-weight: 600; color: #8A7E6F; }
+  .desc { font-size: 19px; line-height: 1.4; color: #6E6354; margin-top: 8px; font-weight: 500; }
+  .fit { margin-top: auto; padding-top: 16px; font-size: 14px; font-weight: 700; letter-spacing: .1em; color: #7D9B84; }
+  .badge {
+    position: absolute; top: -14px; right: 20px;
+    background: #C96E3F; color: #FBFAF5; font-size: 13px; font-weight: 700; letter-spacing: .1em;
+    padding: 8px 14px; border-radius: 999px; box-shadow: 0 8px 18px rgba(0,0,0,.3);
+  }
+
+  .foot { display: flex; align-items: center; justify-content: space-between; margin-top: 46px; }
+  .cta { background: #F4F1EA; color: #2E2A24; font-size: 23px; font-weight: 700; padding: 24px 44px; border-radius: 999px; box-shadow: 0 14px 28px rgba(0,0,0,.35); }
+  .foot .note { font-size: 18px; color: #B4A794; font-weight: 500; }
+</style>
+</head>
+<body>
+  <div class="glow"></div>
+  <div class="frame"></div>
+  <div class="page">
+    <div class="eyebrow">
+      <div class="wordmark">WE OUTSIDE<span class="dot">.</span></div>
+      <div class="tag">HARARE &nbsp;·&nbsp; EVERY BUDGET</div>
+    </div>
+
+    <h1>Big night.<br><em>Any</em> budget.</h1>
+    <p class="sub">Set what you’re happy to spend — we only show you spots that fit.</p>
+
+    <div class="slider">
+      <div class="lab"><span>$5</span><span>YOUR BUDGET</span><span>$100+</span></div>
+      <div class="track">
+        <div class="fill"></div>
+        <div class="knob">$30</div>
+      </div>
+    </div>
+
+    <div class="found">✓ &nbsp;14 SPOTS FIT YOUR BUDGET TONIGHT</div>
+
+    <div class="cards">
+      <div class="card">
+        <img src="../../landing/media/food/food-wraps.webp">
+        <div class="price">$8 <span>· street eats</span></div>
+        <div class="desc">Sunset snacks &amp; a skyline view</div>
+        <div class="fit">WITHIN BUDGET ✓</div>
+      </div>
+      <div class="card mid">
+        <div class="badge">MOST PICKED</div>
+        <img src="../../landing/media/food/food-pizza.webp">
+        <div class="price">$30 <span>· dinner for two</span></div>
+        <div class="desc">Wood-fired mains, warm lights</div>
+        <div class="fit">WITHIN BUDGET ✓</div>
+      </div>
+      <div class="card">
+        <img src="../../landing/media/food/food-sushi.webp">
+        <div class="price">$75 <span>· the full night</span></div>
+        <div class="desc">Cocktails, dinner &amp; dessert run</div>
+        <div class="fit">STRETCH PICK</div>
+      </div>
+    </div>
+
+    <div class="foot">
+      <div class="cta">Find my spots →</div>
+      <div class="note">Free to start · We Outside</div>
+    </div>
+  </div>
+</body>
+</html>

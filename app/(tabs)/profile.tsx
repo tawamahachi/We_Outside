@@ -50,19 +50,28 @@ interface SavedEntry {
 }
 
 const TASTE_AXES: { label: string; vibeKeys: string[] }[] = [
-  { label: "Chill",  vibeKeys: ["chill", "cozy", "intimate", "rustic", "minimalist"] },
-  { label: "Party",  vibeKeys: ["lively", "chaotic", "buzzing", "late night", "group hangout"] },
-  { label: "Dining", vibeKeys: ["fine dining", "date night", "romantic", "upscale", "business"] },
+  { label: "Chill",  vibeKeys: ["chill", "cozy", "intimate", "rustic", "minimalist", "indoor"] },
+  { label: "Party",  vibeKeys: ["lively", "chaotic", "buzzing", "late night", "group hangout", "cocktails"] },
+  { label: "Dining", vibeKeys: ["fine dining", "date night", "romantic", "upscale", "business", "brunch"] },
   { label: "Views",  vibeKeys: ["outdoor", "rooftop", "garden", "waterfront"] },
   { label: "Street", vibeKeys: ["quick grab", "casual", "family", "hidden gem", "artsy", "trendy"] },
 ];
 
+// Floor keeps zero-score axes off the exact center; otherwise a profile that
+// only hits one axis renders as a bare line instead of a polygon.
+const RADAR_MIN = 0.12;
+
+function radarCoord(score: number, i: number): { x: number; y: number } {
+  const angle = ((-90 + 72 * i) * Math.PI) / 180;
+  const r = (RADAR_MIN + (1 - RADAR_MIN) * Math.max(score, 0)) * 80;
+  return { x: 100 + r * Math.cos(angle), y: 100 + r * Math.sin(angle) };
+}
+
 function radarPoints(scores: number[]): string {
   return scores
     .map((s, i) => {
-      const angle = ((-90 + 72 * i) * Math.PI) / 180;
-      const r = Math.max(s, 0) * 80;
-      return `${(100 + r * Math.cos(angle)).toFixed(1)},${(100 + r * Math.sin(angle)).toFixed(1)}`;
+      const { x, y } = radarCoord(s, i);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
     })
     .join(" ");
 }
@@ -447,14 +456,13 @@ export default function ProfileScreen() {
                         strokeLinejoin="round"
                       />
                       {vibeScores.map((score, i) => {
-                        const angle = ((-90 + 72 * i) * Math.PI) / 180;
-                        const r = Math.max(score, 0) * 80;
+                        const { x, y } = radarCoord(score, i);
                         return (
                           <Circle
                             key={i}
-                            cx={100 + r * Math.cos(angle)}
-                            cy={100 + r * Math.sin(angle)}
-                            r={score > 0.05 ? 4 : 0}
+                            cx={x}
+                            cy={y}
+                            r={score > 0.05 ? 4 : 2}
                             fill={colors.accent}
                           />
                         );
