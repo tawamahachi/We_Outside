@@ -7,11 +7,12 @@ import {
   Alert,
   Modal,
   TouchableOpacity,
+  TextInput,
   ActivityIndicator,
   Image,
 } from "react-native";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import * as ImagePicker from "expo-image-picker";
 import {
   ArrowLeft,
@@ -29,6 +30,7 @@ import { useTheme } from "@/context/ThemeContext";
 import { useSubscription } from "@/context/SubscriptionContext";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
+import { normalizeSenderName } from "@/lib/ecocash-sms";
 import {
   TIERS,
   TIER_ORDER,
@@ -120,10 +122,83 @@ function EcoCashModal({
 }: EcoCashModalProps) {
   const { colors } = useTheme();
   const { user } = useAuth();
+  const { refresh } = useSubscription();
+
+  // The auto-match flow: enter the payer's registered EcoCash name → we create
+  // a pending_payments row (server computes the amount) → show payment
+  // instructions with a countdown → poll the row until the SMS matcher flips
+  // it to "matched". Screenshot upload survives only as the fallback path.
+  type Step = "name" | "instructions" | "fallback" | "expired" | "success";
+  const [step, setStep] = useState<Step>("name");
+  const [payerName, setPayerName] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [pending, setPending] = useState<{ id: string; expires_at: string } | null>(null);
+  const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const [proofUri, setProofUri] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  const nameOk =
+    normalizeSenderName(payerName).split(" ").filter(Boolean).length >= 2;
+
+  // Countdown ticks every second; status poll every 5th tick (repo convention
+  // is polling, not realtime — see SubscriptionContext).
+  useEffect(() => {
+    if (!visible || step !== "instructions" || !pending) return;
+    let tick = 0;
+    let done = false;
+    const interval = setInterval(async () => {
+      tick += 1;
+      const left = Math.max(
+        0,
+        Math.floor((new Date(pending.expires_at).getTime() - Date.now()) / 1000),
+      );
+      setSecondsLeft(left);
+      if (done || (tick % 5 !== 0 && left > 0)) return;
+
+      const { data } = await (supabase as any)
+        .from("pending_payments")
+        .select("status")
+        .eq("id", pending.id)
+        .maybeSingle();
+      if (done) return;
+      if (data?.status === "matched") {
+        done = true;
+        clearInterval(interval);
+        await refresh();
+        setStep("success");
+        setTimeout(onSuccess, 2500);
+      } else if (data?.status === "expired" || left === 0) {
+        done = true;
+        clearInterval(interval);
+        setStep("expired");
+      }
+    }, 1000);
+    return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, step, pending]);
+
+  const handleContinue = async () => {
+    setCreating(true);
+    try {
+      const { data, error } = await (supabase as any).rpc("create_pending_payment", {
+        p_tier: tier,
+        p_billing_cycle: billingCycle,
+        p_payer_name: payerName,
+      });
+      if (error) throw error;
+      const row = Array.isArray(data) ? data[0] : data;
+      if (!row?.id) throw new Error("Could not start the payment. Please try again.");
+      setPending({ id: row.id, expires_at: row.expires_at });
+      setSecondsLeft(null);
+      setStep("instructions");
+    } catch (err: any) {
+      Alert.alert("Couldn't start payment", err?.message ?? "Please try again.");
+    } finally {
+      setCreating(false);
+    }
+  };
 
   const handleCopy = () => {
     if (Platform.OS === "web" && typeof navigator !== "undefined") {
@@ -206,11 +281,22 @@ function EcoCashModal({
   };
 
   const handleClose = () => {
+    // Deliberately leaves any live pending row alone: the matcher works
+    // server-side, so a user who closes the app after paying still activates.
+    setStep("name");
+    setPayerName("");
+    setPending(null);
+    setSecondsLeft(null);
     setProofUri(null);
     setSubmitted(false);
     setCopied(false);
     onClose();
   };
+
+  const mmss =
+    secondsLeft === null
+      ? "45:00"
+      : `${String(Math.floor(secondsLeft / 60)).padStart(2, "0")}:${String(secondsLeft % 60).padStart(2, "0")}`;
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={handleClose}>
@@ -273,8 +359,8 @@ function EcoCashModal({
                       color: colors.textSecondary,
                     }}
                   >
-                    {itemName.toUpperCase()} ·{" "}
-                    {billingCycle === "annual" ? "ANNUAL" : "MONTHLY"} · ${amount.toFixed(2)}
+                    {itemName.toUpperCase()} · {billingCycle.toUpperCase()} · $
+                    {amount.toFixed(2)}
                   </Text>
                 </View>
               </View>
@@ -313,7 +399,213 @@ function EcoCashModal({
                   You'll receive a notification when it's done.
                 </Text>
               </View>
-            ) : (
+            ) : step === "success" ? (
+              /* ── Auto-activated ── */
+              <View style={{ alignItems: "center", paddingVertical: 32 }}>
+                <CheckCircle size={52} color="#059669" />
+                <Text
+                  style={{
+                    fontFamily: mono,
+                    fontSize: 16,
+                    fontWeight: "900",
+                    color: colors.textPrimary,
+                    marginTop: 16,
+                    letterSpacing: 1,
+                  }}
+                >
+                  PLAN ACTIVATED
+                </Text>
+                <Text
+                  style={{
+                    fontFamily: mono,
+                    fontSize: 10,
+                    color: colors.textSecondary,
+                    textAlign: "center",
+                    marginTop: 8,
+                    lineHeight: 16,
+                  }}
+                >
+                  Payment received — your {itemName} is live. Enjoy the city.
+                </Text>
+              </View>
+            ) : step === "name" ? (
+              /* ── Who's paying? ── */
+              <>
+                <View
+                  style={{
+                    borderWidth: 1,
+                    borderColor: "#059669",
+                    backgroundColor: "#05966910",
+                    padding: 16,
+                    marginBottom: 16,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontFamily: mono,
+                      fontSize: 10,
+                      fontWeight: "900",
+                      color: "#059669",
+                      letterSpacing: 2,
+                      marginBottom: 8,
+                    }}
+                  >
+                    ⚡ AUTOMATIC ACTIVATION
+                  </Text>
+                  <Text
+                    style={{
+                      fontFamily: mono,
+                      fontSize: 9,
+                      color: colors.textSecondary,
+                      lineHeight: 14,
+                    }}
+                  >
+                    We verify your payment straight from the EcoCash confirmation — no
+                    screenshots needed. Enter the full name registered on the EcoCash
+                    line you'll pay from (yours, or whoever's phone you're using).
+                  </Text>
+                </View>
+
+                <Text
+                  style={{
+                    fontFamily: mono,
+                    fontSize: 9,
+                    color: colors.textSecondary,
+                    letterSpacing: 2,
+                    marginBottom: 6,
+                  }}
+                >
+                  NAME ON THE ECOCASH LINE
+                </Text>
+                <TextInput
+                  value={payerName}
+                  onChangeText={setPayerName}
+                  placeholder="e.g. TENDAI MOYO"
+                  placeholderTextColor={colors.textSecondary}
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  style={{
+                    borderWidth: 1,
+                    borderColor: colors.textPrimary,
+                    color: colors.textPrimary,
+                    fontFamily: mono,
+                    fontSize: 14,
+                    paddingHorizontal: 14,
+                    paddingVertical: 12,
+                    marginBottom: 6,
+                  }}
+                />
+                {payerName.trim().length > 0 && !nameOk && (
+                  <Text
+                    style={{
+                      fontFamily: mono,
+                      fontSize: 9,
+                      color: "#DC2626",
+                      marginBottom: 6,
+                    }}
+                  >
+                    Enter the first AND last name, exactly as registered.
+                  </Text>
+                )}
+                <TouchableOpacity
+                  onPress={handleContinue}
+                  disabled={!nameOk || creating}
+                  style={{
+                    backgroundColor: nameOk ? "#059669" : "#6B7280",
+                    paddingVertical: 16,
+                    alignItems: "center",
+                    opacity: creating ? 0.7 : 1,
+                    marginTop: 6,
+                  }}
+                >
+                  {creating ? (
+                    <ActivityIndicator color="#fff" />
+                  ) : (
+                    <Text
+                      style={{
+                        fontFamily: mono,
+                        fontSize: 13,
+                        fontWeight: "900",
+                        color: "#fff",
+                        letterSpacing: 2,
+                      }}
+                    >
+                      CONTINUE →
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              </>
+            ) : step === "expired" ? (
+              /* ── Window expired ── */
+              <View style={{ alignItems: "center", paddingVertical: 24 }}>
+                <Text style={{ fontSize: 40 }}>⌛</Text>
+                <Text
+                  style={{
+                    fontFamily: mono,
+                    fontSize: 14,
+                    fontWeight: "900",
+                    color: colors.textPrimary,
+                    marginTop: 12,
+                    letterSpacing: 1,
+                  }}
+                >
+                  PAYMENT WINDOW EXPIRED
+                </Text>
+                <Text
+                  style={{
+                    fontFamily: mono,
+                    fontSize: 10,
+                    color: colors.textSecondary,
+                    textAlign: "center",
+                    marginTop: 8,
+                    lineHeight: 16,
+                  }}
+                >
+                  No payment arrived within the window. Start again — or if you
+                  already sent the money, upload your confirmation screenshot.
+                </Text>
+                <TouchableOpacity
+                  onPress={() => {
+                    setPending(null);
+                    setStep("name");
+                  }}
+                  style={{
+                    backgroundColor: "#059669",
+                    paddingVertical: 14,
+                    alignItems: "center",
+                    marginTop: 16,
+                    alignSelf: "stretch",
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontFamily: mono,
+                      fontSize: 12,
+                      fontWeight: "900",
+                      color: "#fff",
+                      letterSpacing: 2,
+                    }}
+                  >
+                    START AGAIN
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => setStep("fallback")}
+                  style={{ marginTop: 12, padding: 6 }}
+                >
+                  <Text
+                    style={{
+                      fontFamily: mono,
+                      fontSize: 10,
+                      color: colors.textSecondary,
+                      letterSpacing: 1,
+                    }}
+                  >
+                    I ALREADY PAID →
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : step === "instructions" ? (
               <>
                 {/* Step 1 */}
                 <View
@@ -472,7 +764,103 @@ function EcoCashModal({
                   </Text>
                 </View>
 
-                {/* Step 2 */}
+                {/* Step 2 — we watch for the SMS */}
+                <View
+                  style={{
+                    borderWidth: 1,
+                    borderColor: colors.textPrimary,
+                    padding: 16,
+                    marginBottom: 12,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontFamily: mono,
+                      fontSize: 10,
+                      fontWeight: "900",
+                      color: colors.textPrimary,
+                      letterSpacing: 2,
+                      marginBottom: 12,
+                    }}
+                  >
+                    STEP 2 — WE CONFIRM AUTOMATICALLY
+                  </Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                    <ActivityIndicator size="small" color="#059669" />
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={{
+                          fontFamily: mono,
+                          fontSize: 11,
+                          fontWeight: "700",
+                          color: colors.textPrimary,
+                          letterSpacing: 1,
+                        }}
+                      >
+                        WAITING FOR YOUR PAYMENT…
+                      </Text>
+                      <Text
+                        style={{
+                          fontFamily: mono,
+                          fontSize: 9,
+                          color: colors.textSecondary,
+                          marginTop: 2,
+                        }}
+                      >
+                        FROM: {normalizeSenderName(payerName)}
+                      </Text>
+                    </View>
+                    <Text
+                      style={{
+                        fontFamily: mono,
+                        fontSize: 20,
+                        fontWeight: "900",
+                        color: colors.textPrimary,
+                        letterSpacing: 1,
+                      }}
+                    >
+                      {mmss}
+                    </Text>
+                  </View>
+                  <Text
+                    style={{
+                      fontFamily: mono,
+                      fontSize: 9,
+                      color: colors.textSecondary,
+                      lineHeight: 14,
+                      marginTop: 12,
+                    }}
+                  >
+                    Your plan activates within about a minute of the money landing. You
+                    can close this screen — activation happens either way.
+                  </Text>
+                </View>
+
+                <TouchableOpacity
+                  onPress={() => setStep("fallback")}
+                  style={{
+                    borderWidth: 1,
+                    borderColor: colors.textPrimary,
+                    paddingVertical: 12,
+                    alignItems: "center",
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontFamily: mono,
+                      fontSize: 10,
+                      fontWeight: "700",
+                      color: colors.textPrimary,
+                      letterSpacing: 1,
+                    }}
+                  >
+                    I PAID BUT NOTHING HAPPENED →
+                  </Text>
+                </TouchableOpacity>
+              </>
+            ) : (
+              /* ── Fallback: screenshot proof (admin-reviewed, 24h) ── */
+              <>
                 <View
                   style={{
                     borderWidth: 1,
@@ -491,7 +879,7 @@ function EcoCashModal({
                       marginBottom: 12,
                     }}
                   >
-                    STEP 2 — UPLOAD PROOF OF PAYMENT
+                    UPLOAD PROOF OF PAYMENT
                   </Text>
 
                   {proofUri ? (

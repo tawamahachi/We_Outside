@@ -8,4 +8,5 @@ import { cpSync, mkdirSync } from "node:fs";
 
 mkdirSync("supabase/functions/_shared", { recursive: true });
 cpSync("lib/venue-embedding-text.ts", "supabase/functions/_shared/venue-embedding-text.ts");
-console.log("✅  Synced lib/venue-embedding-text.ts → supabase/functions/_shared/");
+cpSync("lib/ecocash-sms.ts", "supabase/functions/_shared/ecocash-sms.ts");
+console.log("✅  Synced lib/{venue-embedding-text,ecocash-sms}.ts → supabase/functions/_shared/");
