@@ -13,11 +13,6 @@ import {
 } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { supabase } from "@/lib/supabase";
-import {
-  getTierPrice,
-  type TierKey,
-  type BillingCycle,
-} from "@/lib/subscription-tiers";
 import { serif, sans, SOFT_SHADOW_SM } from "@/lib/design";
 import { useAdminTheme, Chip, EmptyState, LoadingState } from "@/components/admin/ui";
 import {
@@ -32,6 +27,20 @@ import {
 } from "lucide-react-native";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
+
+// Legacy tier pricing snapshot — the paid model is archived on the
+// legacy/paid-subscriptions branch; this screen only reviews historical
+// payment submissions, so the price table lives inline here.
+type TierKey = "explorer" | "weekly_pass" | "vibe_pass";
+type BillingCycle = "weekly" | "monthly" | "annual";
+const LEGACY_TIER_PRICES: Record<TierKey, Record<BillingCycle, number>> = {
+  explorer: { weekly: 0, monthly: 0, annual: 0 },
+  weekly_pass: { weekly: 0.99, monthly: 0, annual: 0 },
+  vibe_pass: { weekly: 0, monthly: 2.99, annual: 24.99 },
+};
+function getTierPrice(tier: TierKey, cycle: BillingCycle): number {
+  return LEGACY_TIER_PRICES[tier]?.[cycle] ?? 0;
+}
 
 type SubmissionStatus = "pending" | "approved" | "rejected";
 

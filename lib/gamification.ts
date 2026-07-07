@@ -2,8 +2,6 @@ import type { User } from "@supabase/supabase-js";
 import { computeWeekendStreak, getLevelMeta } from "./gamification-utils";
 import type { Json } from "./database.types";
 import { supabase } from "./supabase";
-import { hasFeature } from "./subscription-tiers";
-import { getCurrentUserSubscriptionSnapshot } from "./subscription-access";
 
 export const XP_REWARDS = {
   review: 40,
@@ -116,12 +114,14 @@ export async function awardXpEvent(params: {
   points: number;
   metadata?: Record<string, unknown>;
 }): Promise<boolean> {
-  const snapshot = await getCurrentUserSubscriptionSnapshot();
-  if (!snapshot.userId || !hasFeature(snapshot.tier, "xp_badges")) {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
     return false;
   }
 
-  const userId = snapshot.userId;
+  const userId = user.id;
   const { data, error } = await supabase
     .from("user_xp_events")
     .upsert(
@@ -202,12 +202,14 @@ export function refreshUserBadges(): Promise<void> {
 }
 
 async function doRefreshUserBadges(): Promise<void> {
-  const snapshot = await getCurrentUserSubscriptionSnapshot();
-  if (!snapshot.userId || !hasFeature(snapshot.tier, "xp_badges")) {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
     return;
   }
 
-  const userId = snapshot.userId;
+  const userId = user.id;
 
   const monthStart = new Date();
   monthStart.setDate(1);

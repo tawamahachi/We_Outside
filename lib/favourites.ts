@@ -164,17 +164,14 @@ export async function isSaved(slug: string): Promise<boolean> {
   return !error && !!data;
 }
 
-export const FREE_TIER_FAVOURITES_LIMIT = 5;
-
 /**
  * Toggles a restaurant saved/unsaved.
- * Returns `true` when saved, `false` when removed, or `"quota_exceeded"` when the
- * Explorer (free) tier limit is reached — so the caller can show the paywall.
+ * Returns `true` when saved, `false` when removed.
  */
 export async function toggleSave(
   slug: string,
   name: string,
-): Promise<boolean | "quota_exceeded"> {
+): Promise<boolean> {
   const local = await loadLocalAll();
   const userId = await getSignedInUserId();
 
@@ -196,34 +193,6 @@ export async function toggleSave(
     }
 
     return false;
-  }
-
-  // ── Quota check for Explorer tier ────────────────────────────────────────
-  if (userId) {
-    try {
-      const { data: subData } = await supabase.rpc("get_user_subscription", {
-        p_user_id: userId,
-      });
-      const sub = subData as Record<string, unknown> | null;
-      const tier = (sub?.tier as string) ?? "explorer";
-
-      if (tier === "explorer") {
-        const currentCount = Object.keys(local).length;
-        if (currentCount >= FREE_TIER_FAVOURITES_LIMIT) {
-          return "quota_exceeded";
-        }
-      }
-    } catch {
-      // Subscription check failed — fallback to local count check
-      if (Object.keys(local).length >= FREE_TIER_FAVOURITES_LIMIT) {
-        return "quota_exceeded";
-      }
-    }
-  } else {
-    // Not signed in — enforce local cap
-    if (Object.keys(local).length >= FREE_TIER_FAVOURITES_LIMIT) {
-      return "quota_exceeded";
-    }
   }
 
   // ── Save ──────────────────────────────────────────────────────────────────
