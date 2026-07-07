@@ -593,7 +593,7 @@ export async function generateAIPlans(
       const q = quota as Record<string, unknown> | null;
       if (q && !q.allowed) {
         throw new Error(
-          "You've used all 3 of your free AI credits. Upgrade for unlimited instant date plans.",
+          "You're out of AI credits for today — your allowance refills at midnight.",
         );
       }
       if (q?.source) quotaSource = String(q.source);
@@ -602,7 +602,7 @@ export async function generateAIPlans(
     // Re-throw quota errors, but swallow network issues (let the edge function handle it)
     if (
       String((err as { message?: string })?.message ?? "").includes(
-        "free AI credits",
+        "out of AI credits",
       )
     ) {
       throw err;
@@ -662,7 +662,7 @@ export async function generateAIPlansWithSkeletons(
       const q = quota as Record<string, unknown> | null;
       if (q && !q.allowed) {
         throw new Error(
-          "You've used all 3 of your free AI credits. Upgrade for unlimited instant date plans.",
+          "You're out of AI credits for today — your allowance refills at midnight.",
         );
       }
       if (q?.source) quotaSource = String(q.source);
@@ -670,7 +670,7 @@ export async function generateAIPlansWithSkeletons(
   } catch (err) {
     if (
       String((err as { message?: string })?.message ?? "").includes(
-        "free AI credits",
+        "out of AI credits",
       )
     ) {
       throw err;

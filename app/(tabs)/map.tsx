@@ -760,28 +760,6 @@ export default function InteractiveMapScreen() {
                       PEAK {previewSpot.bestTimeLabel}
                     </Text>
                   </View>
-                ) : previewSpot.isLimitedPreview ? (
-                  <View
-                    style={{
-                      borderWidth: 1,
-                      borderColor: `${colors.accent}55`,
-                      paddingHorizontal: 7,
-                      paddingVertical: 3,
-                      borderRadius: RADIUS.card,
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontFamily: mono,
-                        fontSize: 8,
-                        color: colors.accent,
-                        textTransform: "uppercase",
-                        letterSpacing: 1,
-                      }}
-                    >
-                      VIBE PASS+
-                    </Text>
-                  </View>
                 ) : null}
               </View>
 

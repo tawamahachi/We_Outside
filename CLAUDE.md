@@ -34,7 +34,7 @@ React Native + Expo (SDK 54), TypeScript, Supabase (Postgres + Edge Functions + 
 
 ### Navigation (`app/`)
 File-based routing via expo-router:
-- `app/_layout.tsx` — root layout; wraps everything in `ThemeProvider → AuthProvider → SubscriptionProvider`. **Auth is mandatory**: `RootNavigator` gates the whole app — unauthenticated users are redirected to `/(auth)/sign-in` (except the public allow-list in `lib/auth-validation.ts` → `(auth)`, `shared-plan`, `poll`, `legal`); authenticated users go to `/onboarding` (first run) then `/(tabs)`. A splash overlay covers the pre-resolution frame.
+- `app/_layout.tsx` — root layout; wraps everything in `ThemeProvider → AuthProvider → CreditsProvider`. **Auth is mandatory**: `RootNavigator` gates the whole app — unauthenticated users are redirected to `/(auth)/sign-in` (except the public allow-list in `lib/auth-validation.ts` → `(auth)`, `shared-plan`, `poll`, `legal`); authenticated users go to `/onboarding` (first run) then `/(tabs)`. A splash overlay covers the pre-resolution frame.
 - `app/(auth)/` — sign-in flow: `sign-in.tsx` (email OTP + Google), `verify.tsx` (6-digit code, resend cooldown)
 - `app/(tabs)/` — bottom-tab navigator: `index.tsx` (home), `map.tsx`, `profile.tsx`, `add-location.tsx`
 - `app/restaurant/[slug].tsx` — venue detail page with AI combo generation and photo uploads
@@ -59,20 +59,18 @@ The app's visual identity is a terminal / monospace "WE OUTSIDE" system. The rev
 Three global providers, all in the root layout tree:
 - `AuthContext` — wraps Supabase auth; exposes `session`, `user`, `authLoading`, `signInWithGoogle`, `signInWithEmailOtp`, `verifyEmailOtp`, `signOut`. Two methods: email OTP (any address) + Google OAuth, both PKCE. Sign-in methods return a typed `AuthResult` (see `lib/auth-validation.ts`) and do **not** toggle `authLoading` (reserved for initial session resolution); screens own local pending state
 - `ThemeContext` — dark/light theme toggle; exposes `colors`, `isDark`
-- `SubscriptionContext` — current user tier; exposes `tier`, `hasFeature()`, `setUpgradeHandler()`
+- `CreditsContext` — the user's daily/weekly AI-credit state (loaded via the `check_ai_plan_quota` RPC); exposes `credits`, `remainingToday`, `canUseAI()`, `refresh()`
 
 ### Data Layer (`lib/`)
 All Supabase queries live in `lib/restaurants.ts`. Key exported types: `RestaurantListItem`, `MenuItem`, `RestaurantDetail`. The file falls back gracefully when env vars are missing.
 
 - `lib/supabase.ts` — singleton client; `flowType: 'pkce'`. Web uses `localStorage` + no-op lock (avoids React Strict Mode navigator.locks race; localStorage also keeps the PKCE verifier across the OAuth redirect); native encrypts the session via `lib/secure-store-adapter.ts` (`LargeSecureStore`: AES key in Keychain/Keystore, ciphertext in AsyncStorage) and refreshes tokens via an `AppState` listener
 - `lib/auth-validation.ts` — pure, unit-tested auth helpers: `isValidEmail`/`normalizeEmail`, `normalizeOtp`/`isCompleteOtp`, `mapAuthError` (→ typed `AuthResult`), `isPublicRoute` (root gate allow-list)
-- `lib/ai-planner.ts` — constructs prompts and calls the `curate-vibe` Edge Function; sanitises returned `AIPlan[]` before use
-- `lib/subscription-tiers.ts` — **single source of truth** for all feature gates. Four tiers: `explorer` (free), `vibe_pass`, `spot_partner`, `city_curator`. Use `hasFeature(tier, featureKey)` and `getFeatureLimit()` everywhere; never hardcode tier checks inline
-- `lib/subscription-access.ts` — React hooks that combine `SubscriptionContext` with the tier definitions
-- `lib/useFeatureGate.ts` — convenience hook for gating UI behind a feature key
+- `lib/ai-planner.ts` — constructs prompts and calls the `curate-vibe` Edge Function; sanitises returned `AIPlan[]` before use. Checks `check_ai_plan_quota` before generating and calls `increment_ai_plan_usage` after
+- `lib/credits.ts` — **single source of truth** for the free-credit allowance: `DAILY_CREDITS`, `WEEKLY_CREDITS`, `CONCIERGE_MAX_MESSAGES`. Keep in sync with the constants in `supabase/migrations/20260716000000_free_daily_credits.sql`
 
 ### Supabase Edge Functions (`supabase/functions/`)
-- `curate-vibe/` — main AI function: resolves user tier from JWT, rate-limits by tier, builds LLM prompt with live venue data, returns `AIPlan[]`; called by `lib/ai-planner.ts`
+- `curate-vibe/` — main AI function: rate-limits per subject (150/day authed, stricter anon), builds LLM prompt with live venue data, returns `AIPlan[]`; called by `lib/ai-planner.ts`
 - `account-center/` — account deletion and data export
 - `send-welcome-email/` — sends the one-time welcome email via Resend. **Not JWT-gated** (`verify_jwt = false`); called server-to-server by the `handle_new_user()` trigger over `pg_net` and authorised by a constant-time `x-welcome-secret` check. New-user side effects (profile row + welcome email) live in migration `20260630120000_welcome_email_and_profile_trigger.sql`; the client `syncUserProfile` is now just a profile backfill
 - `test-ping/` — health check
@@ -82,15 +80,14 @@ Edge functions run on Deno. Use `supabase functions deploy <name>` or `npm run d
 ### Database
 Migrations live in `supabase/migrations/` in chronological order. Key views used by the app: `restaurant_list_view`, `map_locations_view`. Types are auto-generated to `lib/database.types.ts` — do not hand-edit this file.
 
-### Subscription / Feature Gating
-All feature gates ultimately resolve through `lib/subscription-tiers.ts`. When adding a new gated feature:
-1. Add a `FeatureKey` to the union in `subscription-tiers.ts`
-2. Add it to the relevant tier's feature array
-3. Use `useFeatureGate(featureKey)` in the component, or `hasFeature(tier, key)` in non-React code
-4. Show `<PaywallModal />` on denial
+### AI Credits (free app — no subscriptions)
+The app is free. Every signed-in user gets **5 AI credits/day, 20/week** (1 credit = one instant itinerary generation OR one concierge conversation; conversations cap at `CONCIERGE_MAX_MESSAGES`). Credits reset at midnight Africa/Harare; the week runs Mon–Sun.
+- Authoritative enforcement: the `check_ai_plan_quota` / `increment_ai_plan_usage` RPCs (day keys written into `ai_plan_usage.month_key`). The client meters through these; `curate-vibe`'s per-subject rate limit is the abuse backstop.
+- UI: `CreditsContext` + the profile-tab meter card; show `<CreditsModal />` when out of credits.
+- All formerly tier-gated features (menus, live pulse, XP, favourites, reviews, concierge) are free for everyone.
 
-### Payments
-Payment submissions are manual (no Stripe integration yet). Users submit payment proof; admins approve via `app/admin/payments.tsx`. Supported methods: EcoCash, Paynow, InnBucks, OneMoney, Visa/Mastercard — defined in `lib/subscription-tiers.ts`.
+### Legacy paid model
+The subscription/paywall version (3 paid tiers, manual payment approval) is archived on the **`legacy/paid-subscriptions`** branch. The payment tables (`user_subscriptions`, `credit_packs`, payment submissions), the EcoCash ingestion pipeline (`sms-ingest`, `verify-proof`), and `app/admin/payments.tsx` remain deployed but dormant.
 
 ### Platform Differences
 - `components/MapView.tsx` vs `components/MapView.web.tsx` — native uses `react-native-maps`, web uses Leaflet

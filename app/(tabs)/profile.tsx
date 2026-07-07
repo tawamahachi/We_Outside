@@ -39,7 +39,7 @@ import {
 } from "@/lib/gamification";
 import { ShimmerSkeleton } from "@/components/ShimmerSkeleton";
 import { tapHaptic } from "@/lib/haptics";
-import { useSubscription } from "@/context/SubscriptionContext";
+import { useCredits } from "@/context/CreditsContext";
 import { SoftCard, DesktopContainer } from "@/components/ui";
 import { serif, sans, RADIUS, SOFT_SHADOW_SM, DESKTOP_BREAKPOINT } from "@/lib/design";
 
@@ -88,12 +88,6 @@ function SectionTitle({ children }: { children: string }) {
   );
 }
 
-const TIER_CONFIG = {
-  explorer:    { label: "Free Trial", desc: "3 free AI credits · then upgrade",            upgrade: "Upgrade to Weekly →" },
-  weekly_pass: { label: "Weekly",     desc: "Unlimited instant plans · $0.99/wk",          upgrade: "Upgrade to Monthly →" },
-  vibe_pass:   { label: "Monthly",    desc: "Unlimited plans + AI concierge · $2.99/mo",   upgrade: null },
-} as const;
-
 const WARM_PLACEHOLDERS = ["#C4956A", "#A07850", "#8B6544", "#D4A574", "#B8885C"];
 function placeholderColor(slug: string) {
   return WARM_PLACEHOLDERS[slug.charCodeAt(0) % WARM_PLACEHOLDERS.length];
@@ -105,7 +99,7 @@ export default function ProfileScreen() {
   const isDesktop = Platform.OS === 'web' && screenWidth >= DESKTOP_BREAKPOINT;
   const router = useRouter();
   const { user, authLoading, signOut } = useAuth();
-  const { subscription } = useSubscription();
+  const { credits, remainingToday, refresh: refreshCredits } = useCredits();
 
   const [saved, setSaved] = useState<SavedEntry[]>([]);
   const [savedImages, setSavedImages] = useState<Record<string, string>>({});
@@ -242,8 +236,8 @@ export default function ProfileScreen() {
 
   const refreshProfile = useCallback(async () => {
     setRefreshing(true);
-    try { await Promise.all([loadSaved(), loadPlans(), loadSummary(), loadLeaderboard(), loadVibeScores()]); } finally { setRefreshing(false); }
-  }, [loadLeaderboard, loadPlans, loadSaved, loadSummary, loadVibeScores]);
+    try { await Promise.all([loadSaved(), loadPlans(), loadSummary(), loadLeaderboard(), loadVibeScores(), refreshCredits()]); } finally { setRefreshing(false); }
+  }, [loadLeaderboard, loadPlans, loadSaved, loadSummary, loadVibeScores, refreshCredits]);
 
   function asRouteParams(input: SavedPlanRecord["input_params"]) {
     return {
@@ -257,10 +251,6 @@ export default function ProfileScreen() {
     };
   }
 
-  const activeTier = ((subscription.tier ?? "explorer") in TIER_CONFIG
-    ? (subscription.tier ?? "explorer")
-    : "explorer") as keyof typeof TIER_CONFIG;
-  const tierInfo = TIER_CONFIG[activeTier];
   const memberSince = user?.created_at ? new Date(user.created_at).getFullYear() : new Date().getFullYear();
   const eveningsOut = summary?.counts?.visits ?? 0;
   const initials = (user?.user_metadata?.full_name ?? "U").charAt(0).toUpperCase();
@@ -337,33 +327,35 @@ export default function ProfileScreen() {
               </View>
             </View>
 
-            {/* Membership card */}
+            {/* Daily credits meter */}
             <View style={{ backgroundColor: "#1C1917", borderRadius: RADIUS.xl, padding: 22 }}>
               <Text style={{ fontFamily: sans, fontSize: 10, fontWeight: "700", color: "#6B5E57", letterSpacing: 1.5, textTransform: "uppercase", marginBottom: 8 }}>
-                Membership
+                Daily credits
               </Text>
-              <Text style={{ fontFamily: serif, fontSize: 30, fontWeight: "700", color: "#FFFFFF", letterSpacing: -0.5, marginBottom: 4 }}>
-                {tierInfo.label}
+              <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
+                <Text style={{ fontFamily: serif, fontSize: 30, fontWeight: "700", color: "#FFFFFF", letterSpacing: -0.5 }}>
+                  {remainingToday}
+                </Text>
+                <Text style={{ fontFamily: sans, fontSize: 13, color: "#9B8E87" }}>
+                  of {credits.dailyLimit} left today
+                </Text>
+              </View>
+              <View style={{ height: 6, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.12)", marginTop: 14, overflow: "hidden" }}>
+                <View
+                  style={{
+                    width: `${Math.round((Math.min(remainingToday, credits.dailyLimit) / Math.max(credits.dailyLimit, 1)) * 100)}%`,
+                    height: "100%",
+                    borderRadius: 3,
+                    backgroundColor: "#E8D5B7",
+                  }}
+                />
+              </View>
+              <Text style={{ fontFamily: sans, fontSize: 11, color: "#9B8E87", marginTop: 12, lineHeight: 16 }}>
+                1 credit = 1 instant plan or concierge chat · refills at midnight
               </Text>
-              <Text style={{ fontFamily: sans, fontSize: 13, color: "#9B8E87", lineHeight: 18 }}>
-                {tierInfo.desc}
+              <Text style={{ fontFamily: sans, fontSize: 11, color: "#6B5E57", marginTop: 2 }}>
+                This week: {credits.usedWeek} of {credits.weeklyLimit} used
               </Text>
-              {tierInfo.upgrade ? (
-                <Pressable
-                  onPress={() => { tapHaptic().catch(() => {}); router.push("/settings"); }}
-                  style={{ marginTop: 16, backgroundColor: "#E8D5B7", borderRadius: RADIUS.soft, paddingVertical: 11, paddingHorizontal: 18, alignSelf: "flex-start" }}
-                >
-                  <Text style={{ fontFamily: sans, fontSize: 12, fontWeight: "700", color: "#1C1917" }}>
-                    {tierInfo.upgrade}
-                  </Text>
-                </Pressable>
-              ) : subscription.creditBalance > 0 ? (
-                <View style={{ marginTop: 12, alignSelf: "flex-start", borderRadius: RADIUS.pill, backgroundColor: "rgba(255,255,255,0.1)", paddingHorizontal: 10, paddingVertical: 5 }}>
-                  <Text style={{ fontFamily: sans, fontSize: 11, fontWeight: "700", color: "#E8D5B7" }}>
-                    {subscription.creditBalance} AI credits
-                  </Text>
-                </View>
-              ) : null}
             </View>
 
             {/* Saved places */}

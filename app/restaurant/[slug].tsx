@@ -40,7 +40,6 @@ import {
 import { MapView, Marker } from "@/components/MapView";
 import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
-import { useSubscription } from "@/context/SubscriptionContext";
 import { generateRestaurantCombos, type MealOption } from "@/lib/ai-planner";
 import * as Clipboard from "expo-clipboard";
 import { isSaved as checkSaved, toggleSave } from "@/lib/favourites";
@@ -62,17 +61,13 @@ import {
   getReviews,
   submitReview,
   type UserReview,
-  WRITE_REVIEW_GATE_ERROR,
 } from "@/lib/reviews";
 import { buildShareUrl, openShareSheet } from "@/lib/plans";
-import { PaywallModal } from "@/components/PaywallModal";
-import type { FeatureKey } from "@/lib/subscription-tiers";
 import { SoftCard } from "@/components/ui";
 import { serif, sans, RADIUS, SOFT_SHADOW, SOFT_SHADOW_SM } from "@/lib/design";
 
 const HERO_H = 320;
 const ITEMS_PER_PAGE = 20;
-const FREE_MENU_PREVIEW_COUNT = 5;
 
 function showNotice(title: string, message: string) {
   if (Platform.OS === "web" && typeof window !== "undefined") {
@@ -97,7 +92,6 @@ function buildSplitCopyText(
 export default function RestaurantDetailScreen() {
   const { colors } = useTheme();
   const { user } = useAuth();
-  const { hasFeature } = useSubscription();
   const { width } = useWindowDimensions();
   const isSmall = width < 400;
   const { slug } = useLocalSearchParams<{ slug: string }>();
@@ -131,9 +125,6 @@ export default function RestaurantDetailScreen() {
   const [uploadCaption, setUploadCaption] = useState("");
   const [uploadDishName, setUploadDishName] = useState("");
   const [uploadKind, setUploadKind] = useState<"ambiance" | "dish">("ambiance");
-  const [paywallVisible, setPaywallVisible] = useState(false);
-  const [paywallFeature, setPaywallFeature] =
-    useState<FeatureKey>("unlimited_favourites");
 
   const scrollY = useSharedValue(0);
   const scrollHandler = useAnimatedScrollHandler((e) => {
@@ -243,17 +234,10 @@ export default function RestaurantDetailScreen() {
     );
   }, [popularity]);
 
-  const menuGated = !hasFeature("restaurant_menu");
-
   const handleToggleSave = useCallback(async () => {
     if (!restaurant) return;
     const next = await toggleSave(restaurant.slug, restaurant.name);
-    if (next === "quota_exceeded") {
-      setPaywallFeature("unlimited_favourites");
-      setPaywallVisible(true);
-    } else {
-      setSaved(next);
-    }
+    setSaved(next);
   }, [restaurant]);
 
   async function fetchCombos() {
@@ -634,9 +618,7 @@ export default function RestaurantDetailScreen() {
                     Best time to go
                   </Text>
                   <Text style={{ fontFamily: serif, fontSize: 19, fontWeight: "700", color: colors.textPrimary, marginTop: 6 }}>
-                    {popularity?.isLimitedPreview
-                      ? "Vibe Pass+"
-                      : popularity?.bestTimeLabel ?? "TBD"}
+                    {popularity?.bestTimeLabel ?? "TBD"}
                   </Text>
                 </View>
               </View>
@@ -647,22 +629,7 @@ export default function RestaurantDetailScreen() {
                   : "Estimated from typical traffic patterns"}
               </Text>
 
-              {popularity?.isLimitedPreview ? (
-                <Pressable
-                  onPress={() => {
-                    setPaywallFeature("live_pulse_full");
-                    setPaywallVisible(true);
-                  }}
-                  style={{ backgroundColor: colors.background, borderRadius: RADIUS.soft, borderWidth: 1, borderColor: colors.border, padding: 14 }}
-                >
-                  <Text style={{ fontFamily: sans, fontSize: 12.5, fontWeight: "700", color: colors.textPrimary, marginBottom: 6 }}>
-                    Full live pulse is a Vibe Pass perk
-                  </Text>
-                  <Text style={{ fontFamily: sans, fontSize: 11.5, color: colors.textSecondary, lineHeight: 17 }}>
-                    Explorer shows busy-now only. Upgrade to unlock hourly pulse charts and best-time recommendations.
-                  </Text>
-                </Pressable>
-              ) : timelineBars.length > 0 ? (
+              {timelineBars.length > 0 ? (
                 <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 8 }}>
                   {timelineBars.map((entry) => (
                     <View key={entry.hour} style={{ flex: 1, alignItems: "center" }}>
@@ -730,13 +697,9 @@ export default function RestaurantDetailScreen() {
             <View style={{ marginBottom: 24 }}>
               <Section title="Menu" right={`${restaurant.menu.length} items`} />
 
-              {(menuGated
-                ? restaurant.menu.slice(0, FREE_MENU_PREVIEW_COUNT)
-                : restaurant.menu.slice(
-                    menuPage * ITEMS_PER_PAGE,
-                    (menuPage + 1) * ITEMS_PER_PAGE,
-                  )
-              ).map((item, index) => {
+              {restaurant.menu
+                .slice(menuPage * ITEMS_PER_PAGE, (menuPage + 1) * ITEMS_PER_PAGE)
+                .map((item, index) => {
                   const isSelected = selectedMenuItems.includes(item.name);
 
                   return (
@@ -800,31 +763,7 @@ export default function RestaurantDetailScreen() {
                   );
                 })}
 
-              {menuGated && restaurant.menu.length > FREE_MENU_PREVIEW_COUNT ? (
-                <Pressable
-                  onPress={() => {
-                    setPaywallFeature("restaurant_menu");
-                    setPaywallVisible(true);
-                  }}
-                  style={{
-                    backgroundColor: colors.surface,
-                    borderRadius: RADIUS.soft,
-                    borderWidth: 1,
-                    borderColor: colors.border,
-                    padding: 14,
-                    marginTop: 10,
-                  }}
-                >
-                  <Text style={{ fontFamily: sans, fontSize: 12.5, fontWeight: "700", color: colors.textPrimary, marginBottom: 6 }}>
-                    Full menu is a Weekly Pass perk
-                  </Text>
-                  <Text style={{ fontFamily: sans, fontSize: 11.5, color: colors.textSecondary, lineHeight: 17 }}>
-                    Explorer shows {FREE_MENU_PREVIEW_COUNT} of {restaurant.menu.length} items. Upgrade to see the full menu.
-                  </Text>
-                </Pressable>
-              ) : null}
-
-              {!menuGated && restaurant.menu.length > ITEMS_PER_PAGE ? (
+              {restaurant.menu.length > ITEMS_PER_PAGE ? (
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 16 }}>
                   <Pressable
                     onPress={() => setMenuPage((page) => Math.max(0, page - 1))}
@@ -1145,15 +1084,10 @@ export default function RestaurantDetailScreen() {
                               const freshReviews = await getReviews(restaurant.id);
                               setReviews(freshReviews);
                             } catch (error: any) {
-                              if (error?.message === WRITE_REVIEW_GATE_ERROR) {
-                                setPaywallFeature("write_reviews");
-                                setPaywallVisible(true);
-                              } else {
-                                showNotice(
-                                  "Review unavailable",
-                                  error?.message ?? "Could not submit your review right now.",
-                                );
-                              }
+                              showNotice(
+                                "Review unavailable",
+                                error?.message ?? "Could not submit your review right now.",
+                              );
                             } finally {
                               setReviewSubmitting(false);
                             }
@@ -1328,11 +1262,6 @@ export default function RestaurantDetailScreen() {
           </View>
         ) : null}
       </View>
-      <PaywallModal
-        visible={paywallVisible}
-        feature={paywallFeature}
-        onDismiss={() => setPaywallVisible(false)}
-      />
     </>
   );
 }

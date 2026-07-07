@@ -47,8 +47,7 @@ import { buildSurprisePlanParams, inferCurrentArea, loadStoredPrefs } from "@/li
 import { HOME_VIBE_LABELS } from "@/lib/vibes";
 import { Image } from "expo-image";
 import { brandMedia } from "@/lib/brand-assets";
-import { PaywallModal } from "@/components/PaywallModal";
-import type { FeatureKey } from "@/lib/subscription-tiers";
+import { CreditsModal } from "@/components/CreditsModal";
 
 const VIBE_QUESTIONS = [
   {
@@ -220,7 +219,7 @@ export default function PlanScreen() {
   const [surprising, setSurprising] = useState(false);
   const [planMode, setPlanMode] = useState<"meal" | "plan">("meal");
   const [setupMealType, setSetupMealType] = useState("dinner");
-  const [paywallFeature, setPaywallFeature] = useState<FeatureKey | null>(null);
+  const [showCreditsModal, setShowCreditsModal] = useState(false);
 
   useEffect(() => {
     const hasParams = Boolean(params.budget || params.vibe || params.location);
@@ -370,9 +369,9 @@ export default function PlanScreen() {
       const msg =
         err?.message ?? "Something went wrong while generating the plan.";
       setError(msg);
-      // Out-of-credits → surface the paywall instead of a generic error.
-      if (msg.includes("free AI credits")) {
-        setPaywallFeature("ai_date_plans");
+      // Out-of-credits → explain the daily allowance instead of a generic error.
+      if (msg.includes("out of AI credits")) {
+        setShowCreditsModal(true);
       }
       setScreenState("error");
     }
@@ -1028,12 +1027,12 @@ export default function PlanScreen() {
   }
 
   if (screenState === "error") {
-    const isQuotaError = error.includes("free AI credits");
+    const isQuotaError = error.includes("out of AI credits");
     const isNoInternet = error === "CONNECTIVITY_NO_INTERNET";
     const isPoorConnection = error === "CONNECTIVITY_POOR";
 
     const errorTitle = isQuotaError
-      ? "You're out of free credits"
+      ? "Out of credits for today"
       : isNoInternet
       ? "No internet connection"
       : isPoorConnection
@@ -1058,11 +1057,11 @@ export default function PlanScreen() {
             {errorMessage}
           </Text>
           <Pressable
-            onPress={() => (isQuotaError ? setPaywallFeature("ai_date_plans") : generate())}
+            onPress={() => (isQuotaError ? setShowCreditsModal(true) : generate())}
             style={{ backgroundColor: colors.accent, borderRadius: RADIUS.soft, paddingHorizontal: 26, paddingVertical: 13, marginTop: 18 }}
           >
             <Text style={{ fontFamily: sans, fontSize: 13, fontWeight: "700", color: "#FFFFFF" }}>
-              {isQuotaError ? "Upgrade to keep planning" : "Try again"}
+              {isQuotaError ? "When do credits refill?" : "Try again"}
             </Text>
           </Pressable>
           <Pressable onPress={() => { setShowSetup(true); setShowQuestionnaire(true); setPlans([]); setError(""); }} style={{ marginTop: 14 }}>
@@ -1072,10 +1071,9 @@ export default function PlanScreen() {
           </Pressable>
         </SoftCard>
 
-        <PaywallModal
-          visible={paywallFeature !== null}
-          feature={paywallFeature ?? undefined}
-          onDismiss={() => setPaywallFeature(null)}
+        <CreditsModal
+          visible={showCreditsModal}
+          onDismiss={() => setShowCreditsModal(false)}
         />
       </View>
     );
@@ -1261,10 +1259,9 @@ export default function PlanScreen() {
         </DesktopContainer>
       </ScrollView>
 
-      <PaywallModal
-        visible={paywallFeature !== null}
-        feature={paywallFeature ?? undefined}
-        onDismiss={() => setPaywallFeature(null)}
+      <CreditsModal
+        visible={showCreditsModal}
+        onDismiss={() => setShowCreditsModal(false)}
       />
     </View>
   );

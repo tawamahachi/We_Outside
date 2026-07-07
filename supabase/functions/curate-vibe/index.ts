@@ -57,71 +57,17 @@ async function resolveSubjectKey(req: Request): Promise<string> {
   return `anon:${fingerprint}`;
 }
 
-async function getUserTier(userId: string): Promise<string> {
-  const serviceClient = getServiceClient();
-  const { data } = await serviceClient
-    .from("user_subscriptions")
-    .select("tier")
-    .eq("user_id", userId)
-    .in("status", ["active", "trialing"])
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  return (data?.tier as string) ?? "explorer";
-}
-
-function getRateLimitForTier(tier: string): { max: number; window: number } {
-  switch (tier) {
-    case "vibe_pass":
-      // Monthly: generous daily cap (supports multi-turn concierge chat).
-      return { max: 300, window: 86400 };
-    case "weekly_pass":
-      // Weekly: "unlimited" instant itineraries with a silent anti-abuse cap.
-      return { max: 30, window: 86400 };
-    default:
-      // Explorer / Free Trial (and anonymous): low cap. The 3 lifetime free
-      // credits are enforced separately in check_ai_plan_quota.
-      return { max: 100, window: 30 * 86400 };
-  }
-}
-
-/**
- * Resolve the caller's subscription tier from the JWT, defaulting to "explorer"
- * for anonymous / unauthenticated requests.
- */
-async function resolveTier(req: Request): Promise<string> {
-  const authHeader = req.headers.get("Authorization") ?? "";
-  if (authHeader && supabaseUrl && supabaseAnonKey) {
-    const userClient = createClient(supabaseUrl, supabaseAnonKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-      global: { headers: { Authorization: authHeader } },
-    });
-    const token = authHeader.replace(/^Bearer\s+/i, "").trim();
-    const { data } = token
-      ? await userClient.auth
-          .getUser(token)
-          .catch(() => ({ data: { user: null } }))
-      : { data: { user: null } };
-
-    if (data.user?.id) {
-      return await getUserTier(data.user.id).catch(() => "explorer");
-    }
-  }
-  return "explorer";
-}
-
-async function enforceAiRateLimit(req: Request, knownTier?: string): Promise<void> {
+async function enforceAiRateLimit(req: Request): Promise<void> {
   const subjectKey = await resolveSubjectKey(req);
   const serviceClient = getServiceClient();
 
-  const tier = knownTier ?? (await resolveTier(req));
-
-  const { max, window: windowSecs } = getRateLimitForTier(tier);
-
-  if (max < 0) {
-    return;
-  }
+  // The daily-credit quota (check_ai_plan_quota) is the real gate; this is the
+  // anti-abuse backstop. Legit worst case for a signed-in user is ~100 LLM
+  // calls/day (5 concierge conversations x 20 messages, plus reshuffles).
+  // Anonymous callers can't spend credits at all, so they stay heavily capped.
+  const { max, window: windowSecs } = subjectKey.startsWith("anon:")
+    ? { max: 100, window: 30 * 86400 }
+    : { max: 150, window: 86400 };
 
   const { data, error } = await serviceClient.rpc(
     "check_and_increment_ai_rate_limit",
@@ -133,18 +79,10 @@ async function enforceAiRateLimit(req: Request, knownTier?: string): Promise<voi
   );
 
   if (error) {
-    // Fail CLOSED for free/anonymous callers so a transient RPC error can't be
-    // used to strip metering and drain the shared DeepSeek budget. Paying tiers
-    // fail open to protect availability for people who bought access.
-    const paidTier = tier === "vibe_pass" || tier === "weekly_pass";
-    console.error(
-      `Rate limit check failed (tier=${tier}); failing ${paidTier ? "open" : "closed"}:`,
-      error,
-    );
-    if (!paidTier) {
-      throw new Error("AI rate limit exceeded. Try again shortly.");
-    }
-    return;
+    // Fail CLOSED: a transient RPC error must not strip metering and drain the
+    // shared DeepSeek budget — the app is free, nobody paid for availability.
+    console.error("Rate limit check failed; failing closed:", error);
+    throw new Error("AI rate limit exceeded. Try again shortly.");
   }
 
   const row = Array.isArray(data) ? data[0] : data;
@@ -222,30 +160,10 @@ Deno.serve(async (req) => {
     // retires on 2026-07-24.
     const DEEPSEEK_MODEL = Deno.env.get("DEEPSEEK_MODEL") ?? "deepseek-v4-flash";
 
-    // Every action below ultimately calls DeepSeek, so resolve the tier and
-    // meter ALL of them. composeItineraries and the legacy budget/heads/vibe
-    // fallback were previously unmetered, letting anyone drain the API key.
-    const requestTier = await resolveTier(req);
-    await enforceAiRateLimit(req, requestTier);
-
-    // Server-side concierge gate: the concierge is a Monthly-only feature.
-    // Weekly users are rejected before any LLM call (the client shows the
-    // in-character paywall). This stops a modified client from draining the
-    // concierge API. Explorer is allowed here — its 3 lifetime credits are
-    // metered client-side and the per-subject rate limit above backstops abuse.
-    if (action === "conciergeChat" && requestTier === "weekly_pass") {
-      return new Response(
-        JSON.stringify({
-          error: "concierge_locked",
-          message:
-            "The AI concierge is a Monthly-plan feature. Upgrade to unlock unlimited concierge chat.",
-        }),
-        {
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-          status: 403,
-        },
-      );
-    }
+    // Every action below ultimately calls DeepSeek, so meter ALL of them.
+    // Daily credits are enforced via check_ai_plan_quota client-side; this
+    // per-subject rate limit is the server-side abuse backstop.
+    await enforceAiRateLimit(req);
 
     let systemPrompt = "";
     let messages: Array<Record<string, unknown>> = [];

@@ -56,7 +56,7 @@ import {
   getPartnerLoyaltyWaitlistEnabled,
   setCalendarSyncEnabled,
 } from "@/lib/user-settings";
-import { useSubscription } from "@/context/SubscriptionContext";
+import { useCredits } from "@/context/CreditsContext";
 import { ExtrudedText, SoftCard } from "@/components/ui";
 import { mono, sans, serif, RADIUS, SOFT_SHADOW_SM } from "@/lib/design";
 import { tapHaptic } from "@/lib/haptics";
@@ -305,7 +305,7 @@ export default function SettingsScreen() {
   const router = useRouter();
   const { user, authLoading, signOut } = useAuth();
   const version = Constants.expoConfig?.version ?? "1.0.0";
-  const { subscription, tierName } = useSubscription();
+  const { credits, remainingToday } = useCredits();
 
   const [notifPicks, setNotifPicks] = useState(true);
   const [notifMatches, setNotifMatches] = useState(true);
@@ -472,11 +472,11 @@ export default function SettingsScreen() {
           />
         </Accordion>
 
-        {/* ── Subscription ──────────────────────────────────────── */}
-        <Accordion title="Subscription" icon={CreditCard}>
+        {/* ── AI Credits ────────────────────────────────────────── */}
+        <Accordion title="AI Credits" icon={CreditCard}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 14 }}>
             <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textSecondary, letterSpacing: 2, textTransform: "uppercase" }}>
-              Current Plan
+              Today
             </Text>
             <View
               style={{
@@ -487,49 +487,18 @@ export default function SettingsScreen() {
               }}
             >
               <Text style={{ fontFamily: mono, fontSize: 9, fontWeight: "900", color: "#FFFFFF", letterSpacing: 1 }}>
-                {tierName.toUpperCase()}
+                {remainingToday} OF {credits.dailyLimit} LEFT
               </Text>
             </View>
           </View>
 
-          {subscription.currentPeriodEnd && (
-            <Text style={{ fontFamily: sans, fontSize: 12, color: colors.textSecondary, marginBottom: 14 }}>
-              {subscription.status === "active"
-                ? `Renews ${new Date(subscription.currentPeriodEnd).toLocaleDateString()}`
-                : `Expires ${new Date(subscription.currentPeriodEnd).toLocaleDateString()}`}
-              {subscription.billingCycle !== "none" && ` · ${subscription.billingCycle}`}
-            </Text>
-          )}
-
-          {subscription.creditBalance > 0 && (
-            <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                paddingVertical: 10,
-                borderBottomWidth: 1,
-                borderBottomColor: colors.border,
-                marginBottom: 4,
-                gap: 8,
-              }}
-            >
-              <Text style={{ fontFamily: sans, fontSize: 13, fontWeight: "600", color: colors.textPrimary }}>
-                {subscription.creditBalance} AI credits remaining
-              </Text>
-            </View>
-          )}
-
-          <SettingAction
-            label={subscription.tier === "explorer" ? "Upgrade to Vibe Pass" : "Manage Subscription"}
-            description={
-              subscription.tier === "explorer"
-                ? "Unlock unlimited AI plans, XP, badges & more"
-                : "View plans, change billing, or cancel"
-            }
-            icon={CreditCard}
-            onPress={() => router.push("/settings/upgrade" as never)}
-            isLast
-          />
+          <Text style={{ fontFamily: sans, fontSize: 12, color: colors.textSecondary, lineHeight: 18 }}>
+            Everyone gets {credits.dailyLimit} free AI credits a day ({credits.weeklyLimit}/week).
+            1 credit = 1 instant plan or 1 concierge conversation. Credits refill at midnight.
+          </Text>
+          <Text style={{ fontFamily: sans, fontSize: 12, color: colors.textSecondary, marginTop: 8 }}>
+            This week: {credits.usedWeek} of {credits.weeklyLimit} used
+          </Text>
         </Accordion>
 
         {/* ── Notifications ─────────────────────────────────────── */}

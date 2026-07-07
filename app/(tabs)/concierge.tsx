@@ -11,7 +11,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import { ArrowUp, Lock, RotateCcw, Sparkles } from "lucide-react-native";
+import { ArrowUp, RotateCcw, Sparkles } from "lucide-react-native";
 import Animated, {
   FadeIn,
   FadeInDown,
@@ -35,10 +35,9 @@ import { successHaptic, tapHaptic } from "@/lib/haptics";
 import { ShimmerSkeleton } from "@/components/ShimmerSkeleton";
 import { SoftCard, DesktopContainer } from "@/components/ui";
 import { serif, sans, RADIUS, SOFT_SHADOW, SOFT_SHADOW_SM, DESKTOP_BREAKPOINT } from "@/lib/design";
-import { useSubscription } from "@/context/SubscriptionContext";
-import { PaywallModal } from "@/components/PaywallModal";
-import { buildConciergePaywallMessage } from "@/lib/concierge-paywall";
-import { CONCIERGE_MAX_MESSAGES } from "@/lib/subscription-tiers";
+import { useCredits } from "@/context/CreditsContext";
+import { CreditsModal } from "@/components/CreditsModal";
+import { CONCIERGE_MAX_MESSAGES } from "@/lib/credits";
 import { supabase } from "@/lib/supabase";
 import { useLocalSearchParams } from "expo-router";
 
@@ -48,8 +47,8 @@ type ChatMessage = {
   text: string;
   /** Tap-action chips (e.g. "drill into plan"). Shown in UI but excluded from AI history. */
   isAction?: boolean;
-  /** Synthetic in-character paywall reply for gated users — never sent to the AI. */
-  isPaywall?: boolean;
+  /** Synthetic in-character credits notice (out of credits / message cap) — never sent to the AI. */
+  isCreditsNotice?: boolean;
   understanding?: ConciergeUnderstanding;
   quickReplies?: string[];
   options?: ConciergeOption[];
@@ -105,14 +104,13 @@ export default function ConciergeScreen() {
   const [pending, setPending] = useState<Pending>(null);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([createWelcomeMessage()]);
-  const { canUseConcierge, startsPaidConversation, subscription, refresh } =
-    useSubscription();
+  const { canUseAI, refresh } = useCredits();
   const params = useLocalSearchParams<{ seed?: string }>();
   const seededRef = useRef<string | null>(null);
-  // For Free users one credit funds one conversation; track whether THIS
-  // conversation's credit has already been spent.
+  // One credit funds one conversation; track whether THIS conversation's
+  // credit has already been spent.
   const [conversationPaid, setConversationPaid] = useState(false);
-  const [showPaywall, setShowPaywall] = useState(false);
+  const [showCreditsModal, setShowCreditsModal] = useState(false);
 
   const busy = pending !== null;
   const canSend = input.trim().length > 0 && !busy;
@@ -140,7 +138,7 @@ export default function ConciergeScreen() {
 
   function buildHistory(extra: ChatMessage[]): ConciergeTurn[] {
     return [...messages, ...extra]
-      .filter((message) => !message.isAction && !message.isPaywall)
+      .filter((message) => !message.isAction && !message.isCreditsNotice)
       .map((message) => {
         let content = message.text;
         // Fold the structured options/plan back into the assistant's turn text
@@ -176,7 +174,7 @@ export default function ConciergeScreen() {
     setMessages([createWelcomeMessage()]);
     setInput("");
     setConversationPaid(false);
-    setShowPaywall(false);
+    setShowCreditsModal(false);
   }
 
   async function handleSend(
@@ -186,45 +184,36 @@ export default function ConciergeScreen() {
     const prompt = (nextPrompt ?? input).trim();
     if (!prompt || busy) return;
 
-    // Free users fund one conversation per credit; once paid, they keep going
-    // (up to the message cap) even if their balance later hits zero.
-    const paidConversation = startsPaidConversation();
-    const inPaidConversation = paidConversation && conversationPaid;
-
-    // ── Concierge gate ───────────────────────────────────────────────────────
-    // Weekly users (and Free users out of credits starting a NEW conversation)
-    // never reach the real concierge — Tari replies in-character with the upsell
-    // instead. Zero LLM cost: we never call the edge function on this path.
-    if (!inPaidConversation && !canUseConcierge()) {
+    // One credit funds one conversation; once spent, the chat keeps going
+    // (up to the message cap) even if the balance later hits zero.
+    // ── Credits gate ─────────────────────────────────────────────────────────
+    // Out of daily/weekly credits and starting a NEW conversation → Tari
+    // replies in-character. Zero LLM cost: we never call the edge function.
+    if (!conversationPaid && !canUseAI()) {
       tapHaptic().catch(() => {});
       setInput("");
       setMessages((current) => [
         ...current,
         { id: `user-${Date.now()}`, role: "user", text: prompt },
         {
-          id: `paywall-${Date.now()}`,
+          id: `credits-${Date.now()}`,
           role: "assistant",
-          text: buildConciergePaywallMessage(prompt, subscription.tier),
-          isPaywall: true,
+          text: "I'd love to dig into that, but you've used up today's free credits. I'm back at midnight with a fresh batch — save the thought for me!",
+          isCreditsNotice: true,
         },
       ]);
-      trackEvent("concierge_paywall_shown", {
-        tier: subscription.tier,
+      trackEvent("concierge_out_of_credits", {
         surface: "concierge_tab",
       }).catch(() => {});
-      setShowPaywall(true);
+      setShowCreditsModal(true);
       return;
     }
 
-    // Free-tier conversations are capped at ~20 messages on a single credit.
+    // Conversations are capped at ~20 messages on a single credit.
     const userTurns = messages.filter(
       (m) => m.role === "user" && !m.isAction,
     ).length;
-    if (
-      paidConversation &&
-      conversationPaid &&
-      userTurns >= CONCIERGE_MAX_MESSAGES
-    ) {
+    if (conversationPaid && userTurns >= CONCIERGE_MAX_MESSAGES) {
       tapHaptic().catch(() => {});
       setInput("");
       setMessages((current) => [
@@ -232,11 +221,10 @@ export default function ConciergeScreen() {
         {
           id: `cap-${Date.now()}`,
           role: "assistant",
-          text: "We've had a great run this conversation! Hit reset to start a fresh one (uses 1 free credit), or upgrade to Monthly for unlimited concierge chat.",
-          isPaywall: true,
+          text: "We've had a great run this conversation! Hit reset to start a fresh one — it just uses 1 more credit.",
+          isCreditsNotice: true,
         },
       ]);
-      setShowPaywall(true);
       return;
     }
 
@@ -253,8 +241,8 @@ export default function ConciergeScreen() {
     const history = buildHistory([userMessage]);
     setMessages((current) => [...current, userMessage]);
 
-    // Spend 1 credit to start a new Free-tier conversation (once per conversation).
-    if (paidConversation && !conversationPaid) {
+    // Spend 1 credit to start a new conversation (once per conversation).
+    if (!conversationPaid) {
       setConversationPaid(true);
       void (async () => {
         try {
@@ -521,32 +509,6 @@ export default function ConciergeScreen() {
                 </Text>
               </View>
               )}
-
-              {/* Inline upgrade CTA on a paywall teaser bubble */}
-              {message.isPaywall ? (
-                <Pressable
-                  onPress={() => {
-                    tapHaptic().catch(() => {});
-                    setShowPaywall(true);
-                  }}
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 7,
-                    marginTop: 10,
-                    borderRadius: RADIUS.pill,
-                    backgroundColor: colors.accent,
-                    paddingHorizontal: 16,
-                    paddingVertical: 10,
-                    ...SOFT_SHADOW_SM,
-                  }}
-                >
-                  <Lock size={13} color="#FFFFFF" strokeWidth={2.2} />
-                  <Text style={{ fontFamily: sans, fontSize: 12.5, fontWeight: "700", color: "#FFFFFF" }}>
-                    Upgrade to unlock Tari
-                  </Text>
-                </Pressable>
-              ) : null}
 
               {/* "What I've got so far" recap — only on the latest gathering turn */}
               {understandingChips.length > 0 ? (
@@ -900,10 +862,9 @@ export default function ConciergeScreen() {
         </View>
       </View>
 
-      <PaywallModal
-        visible={showPaywall}
-        feature="concierge_chat"
-        onDismiss={() => setShowPaywall(false)}
+      <CreditsModal
+        visible={showCreditsModal}
+        onDismiss={() => setShowCreditsModal(false)}
       />
       </DesktopContainer>
     </KeyboardAvoidingView>

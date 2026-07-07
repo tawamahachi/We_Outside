@@ -4,12 +4,15 @@ import {
   ActivityIndicator, Modal, FlatList, Platform, Alert,
 } from 'react-native';
 import { supabase } from '@/lib/supabase';
-import { TIERS, type TierKey } from '@/lib/subscription-tiers';
 import { serif, sans, SOFT_SHADOW_SM } from '@/lib/design';
 import { EmptyState, LoadingState, useAdminTheme } from '@/components/admin/ui';
 import { X, ChevronRight, User } from 'lucide-react-native';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
+
+// Legacy tier key — the paid model is archived on the legacy/paid-subscriptions
+// branch; this admin screen still reads/adjusts the dormant subscription rows.
+type TierKey = 'explorer' | 'weekly_pass' | 'vibe_pass';
 
 type UserRow = {
   user_id: string;

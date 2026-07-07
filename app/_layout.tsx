@@ -6,29 +6,11 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { AnalyticsRouteTracker } from "@/components/AnalyticsRouteTracker";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { ThemeProvider } from "@/context/ThemeContext";
-import { SubscriptionProvider } from "@/context/SubscriptionContext";
-import { useSubscription } from "@/context/SubscriptionContext";
+import { CreditsProvider } from "@/context/CreditsContext";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { isPublicRoute } from "@/lib/auth-validation";
 import { ONBOARDING_KEY } from "@/app/onboarding";
 import "../global.css";
-
-function SubscriptionUpgradeBridge() {
-  const router = useRouter();
-  const { setUpgradeHandler } = useSubscription();
-
-  useEffect(() => {
-    setUpgradeHandler(() => {
-      router.push("/settings/upgrade" as never);
-    });
-
-    return () => {
-      setUpgradeHandler(() => {});
-    };
-  }, [router, setUpgradeHandler]);
-
-  return null;
-}
 
 function RootNavigator() {
   const router = useRouter();
@@ -83,7 +65,6 @@ function RootNavigator() {
   return (
     <>
       <AnalyticsRouteTracker />
-      <SubscriptionUpgradeBridge />
       <Stack
         screenOptions={{
           headerShown: false,
@@ -116,12 +97,12 @@ export default function RootLayout() {
     <ErrorBoundary>
       <ThemeProvider>
         <AuthProvider>
-          <SubscriptionProvider>
+          <CreditsProvider>
             <View style={{ flex: 1, backgroundColor: "#F4F1EA" }}>
               <StatusBar style="dark" />
               <RootNavigator />
             </View>
-          </SubscriptionProvider>
+          </CreditsProvider>
         </AuthProvider>
       </ThemeProvider>
     </ErrorBoundary>
