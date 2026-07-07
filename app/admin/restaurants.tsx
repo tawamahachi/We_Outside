@@ -8,7 +8,7 @@ import { supabase } from '@/lib/supabase';
 import { useRouter, useFocusEffect } from 'expo-router';
 import {
   Search, Plus, X, CheckCircle2,
-  RefreshCw, ChevronRight, Trash2, EyeOff,
+  RefreshCw, ChevronRight, Trash2, EyeOff, Eye,
 } from 'lucide-react-native';
 import { vibeLabel } from '@/lib/vibes';
 import { serif, sans, SOFT_SHADOW_SM } from '@/lib/design';
@@ -186,6 +186,17 @@ export default function AdminRestaurantList() {
     else Alert.alert('Delete Venue', msg, [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: doDelete }]);
   }
 
+  async function toggleHide(id: string, currentlyActive: boolean) {
+    try {
+      const { error } = await (supabase as any)
+        .from('restaurants')
+        .update({ is_active: !currentlyActive })
+        .eq('id', id);
+      if (error) throw error;
+      await fetchData(true);
+    } catch (e: any) { showAlert('Error', e.message); }
+  }
+
   // ─── Render ──────────────────────────────────────────────────────────────
 
   return (
@@ -287,6 +298,15 @@ export default function AdminRestaurantList() {
                       <Text style={{ color: '#D98F4A', fontWeight: '800', fontSize: 10, letterSpacing: 0.5 }}>HIDDEN</Text>
                     </View>
                   )}
+                  {/* Hide button overlay */}
+                  <TouchableOpacity
+                    onPress={() => toggleHide(r.id, r.is_active)}
+                    style={{ position: 'absolute', top: 8, right: 38, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 8, padding: 6 }}
+                  >
+                    {r.is_active
+                      ? <Eye size={14} color="#D98F4A" />
+                      : <EyeOff size={14} color="#D98F4A" />}
+                  </TouchableOpacity>
                   {/* Delete button overlay */}
                   <TouchableOpacity
                     onPress={() => deleteVenue(r.id, r.name)}
