@@ -159,7 +159,7 @@ export default function AdminPopularityScreen() {
         }}
       >
         <TouchableOpacity
-          onPress={() => router.back()}
+          onPress={() => router.canGoBack() ? router.back() : router.push('/admin' as any)}
           style={{
             marginRight: 12,
             padding: 10,

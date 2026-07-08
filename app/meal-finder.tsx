@@ -13,6 +13,7 @@ import { ArrowLeft, Star, CheckCircle2, AlertCircle } from "lucide-react-native"
 import Animated, { FadeInDown } from "react-native-reanimated";
 import {
   getAllRestaurants,
+  venueImageSource,
   type RestaurantListItem,
 } from "@/lib/restaurants";
 import { searchVenuesByIntent } from "@/lib/venue-search";
@@ -325,7 +326,7 @@ export default function MealFinderScreen() {
                 {/* Thumbnail */}
                 <View style={{ width: 92, height: 92 }}>
                   <Image
-                    source={{ uri: r.image }}
+                    source={venueImageSource(r.image)}
                     style={{ width: 92, height: 92 }}
                     contentFit="cover"
                     cachePolicy="memory-disk"

@@ -374,26 +374,23 @@ export default function AdminLayout() {
         headerShadowVisible: false,
         headerTintColor: colors.textPrimary,
         headerTitleStyle: { fontFamily: serif, fontWeight: "700", fontSize: 19 },
-        headerLeft: () => {
-          if (!router.canGoBack()) return null;
-          return (
-            <TouchableOpacity
-              onPress={() => router.back()}
-              style={{
-                marginLeft: 16,
-                padding: 6,
-                borderRadius: 8,
-                borderWidth: 1,
-                borderColor: colors.border,
-                backgroundColor: colors.surface,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <ChevronLeft size={20} color={colors.textPrimary} />
-            </TouchableOpacity>
-          );
-        },
+        headerLeft: () => (
+          <TouchableOpacity
+            onPress={() => router.canGoBack() ? router.back() : router.push('/admin/restaurants' as any)}
+            style={{
+              marginLeft: 16,
+              padding: 6,
+              borderRadius: 8,
+              borderWidth: 1,
+              borderColor: colors.border,
+              backgroundColor: colors.surface,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <ChevronLeft size={20} color={colors.textPrimary} />
+          </TouchableOpacity>
+        ),
         tabBarPosition: sidebar ? "left" : "bottom",
         tabBarVariant: sidebar ? "material" : "uikit",
         tabBarLabelPosition: sidebar ? "beside-icon" : undefined,

@@ -629,7 +629,7 @@ export default function AdminRestaurantDetail() {
 
       {/* Header */}
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.surface }}>
-        <TouchableOpacity onPress={() => router.back()} style={{ marginRight: 12, padding: 6, borderWidth: 1, borderColor: colors.border, borderRadius: 8 }}>
+        <TouchableOpacity onPress={() => router.canGoBack() ? router.back() : router.push('/admin/restaurants' as any)} style={{ marginRight: 12, padding: 6, borderWidth: 1, borderColor: colors.border, borderRadius: 8 }}>
           <ChevronLeft size={20} color={colors.textPrimary} />
         </TouchableOpacity>
         {thumbnail ? (

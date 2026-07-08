@@ -54,7 +54,7 @@ import {
   type RestaurantPhoto,
 } from "@/lib/photos";
 import { hasValidCoordinates } from "@/lib/location-config";
-import { getRestaurantBySlug, type RestaurantDetail } from "@/lib/restaurants";
+import { getRestaurantBySlug, venueImageSource, type RestaurantDetail } from "@/lib/restaurants";
 import {
   computeAvgRating,
   getMyReview,
@@ -440,7 +440,7 @@ export default function RestaurantDetailScreen() {
                 (imageUrl, index) => (
                   <Image
                     key={`${imageUrl}-${index}`}
-                    source={{ uri: imageUrl }}
+                    source={venueImageSource(imageUrl)}
                     style={{ width, height: HERO_H }}
                     contentFit="cover"
                   />

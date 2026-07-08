@@ -311,11 +311,9 @@ export default function AdminVenues() {
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <View className="px-4 py-6 flex-row justify-between items-center">
         <View className="flex-row items-center gap-3">
-          {router.canGoBack() && (
-            <TouchableOpacity onPress={() => router.back()} className="p-2 rounded-full" style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }}>
+          <TouchableOpacity onPress={() => router.canGoBack() ? router.back() : router.push('/admin' as any)} className="p-2 rounded-full" style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }}>
               <View style={{ pointerEvents: 'none' }}><ChevronLeft size={20} color={colors.textPrimary} /></View>
             </TouchableOpacity>
-          )}
           <Text style={{ color: colors.textPrimary, fontSize: 32, fontWeight: '800' }}>Venues</Text>
         </View>
         <TouchableOpacity style={{ backgroundColor: colors.accent }} className="flex-row items-center px-4 py-2.5 rounded-full shadow-sm" onPress={() => { setEditingId(null); setFormData({ ...emptyForm }); setIsFormOpen(true); }}>

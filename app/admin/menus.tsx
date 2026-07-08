@@ -564,11 +564,9 @@ export default function AdminMenus() {
       <View style={{ paddingHorizontal: 16, paddingTop: 24, paddingBottom: 8 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            {router.canGoBack() && (
-              <TouchableOpacity onPress={() => router.back()} style={{ padding: 8, borderRadius: 999, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }}>
+            <TouchableOpacity onPress={() => router.canGoBack() ? router.back() : router.push((resolvedId ? `/admin/restaurant/${resolvedId}` : '/admin/restaurants') as any)} style={{ padding: 8, borderRadius: 999, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }}>
                 <View style={{ pointerEvents: 'none' }}><ChevronLeft size={20} color={colors.textPrimary} /></View>
               </TouchableOpacity>
-            )}
             <Text style={{ color: colors.textPrimary, fontSize: 32, fontWeight: '800' }}>Menu Items</Text>
           </View>
           {/* CSV Upload button */}

@@ -385,8 +385,13 @@ function formatReviewCount(count: number | null): string {
   return `${count} reviews`;
 }
 
-function placeholderImage(seed: string | number): string {
-  return `https://picsum.photos/seed/${seed}/400/300`;
+// App logo used wherever a venue has no real photo (no more random stock images).
+export const VENUE_LOGO = require("../assets/icon.png");
+
+/** expo-image source for a venue image: the real URL if present, the app logo otherwise. */
+export function venueImageSource(image?: string | null): { uri: string } | number {
+  const trimmed = typeof image === "string" ? image.trim() : "";
+  return trimmed && trimmed !== "null" ? { uri: trimmed } : VENUE_LOGO;
 }
 
 // ─── In-memory cache (avoids repeated network calls per render) ─────────────
@@ -515,7 +520,7 @@ function mapListRow(r: RestaurantListViewRow): RestaurantListItem {
     image:
       r.image && typeof r.image === "string" && r.image.trim() && r.image.trim() !== "null"
         ? r.image.trim()
-        : placeholderImage(r.slug ?? ""),
+        : "",
     trending: r.trending ?? false,
     estimatedTaxi: estimateTaxiUsd(r.latitude, r.longitude),
     costPerPerson: r.cost_per_person ?? 15,
@@ -671,7 +676,7 @@ export async function getRestaurantBySlug(
       price: item.price ?? 0,
       description: item.description || "",
       type: item.item_type ?? "main",
-      image: `https://picsum.photos/seed/menu-${menuIdx++}/200/200`,
+      image: "",
     });
   }
 
@@ -704,7 +709,6 @@ export async function getRestaurantBySlug(
     }
   }
   const images = Array.from(imageSet);
-  if (images.length === 0) images.push(placeholderImage(slug));
 
   const aboutData = asAboutArray(primaryLoc?.about);
   // Prefer admin-tagged / backfilled vibes; fall back to the runtime heuristic.
@@ -746,7 +750,7 @@ export async function getRestaurantBySlug(
     priceLevel: costPerPerson <= 8 ? "$" : costPerPerson <= 15 ? "$$" : "$$$",
     vibe: vibes[0] ?? "casual",
     vibeDescription: `A ${vibes.join(" & ")} spot in ${DEFAULT_CITY_NAME}`,
-    image: (primaryLoc?.thumbnail && typeof primaryLoc.thumbnail === 'string' && primaryLoc.thumbnail.trim() && primaryLoc.thumbnail.trim() !== 'null') ? primaryLoc.thumbnail.trim() : placeholderImage(slug),
+    image: (primaryLoc?.thumbnail && typeof primaryLoc.thumbnail === 'string' && primaryLoc.thumbnail.trim() && primaryLoc.thumbnail.trim() !== 'null') ? primaryLoc.thumbnail.trim() : "",
     images,
     costPerPerson,
     estimatedTaxi: estimateTaxiUsd(latitude, longitude),
@@ -1511,7 +1515,7 @@ export async function getRestaurantsByFoodCategory(
         const img =
           v.image && v.image.trim() && v.image.trim() !== "null"
             ? v.image.trim()
-            : placeholderImage(v.slug ?? "");
+            : "";
         return {
           restaurantId: v.restaurant_id,
           restaurantName: v.restaurant_name,
@@ -1589,7 +1593,7 @@ export async function getRestaurantsByFoodCategory(
     const img =
       v.image && typeof v.image === "string" && v.image.trim() && v.image.trim() !== "null"
         ? v.image.trim()
-        : placeholderImage(v.slug ?? "");
+        : "";
     return {
       restaurantId: v.id ?? "",
       restaurantName: v.name ?? "",

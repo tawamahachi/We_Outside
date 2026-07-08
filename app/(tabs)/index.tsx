@@ -10,7 +10,7 @@ import Animated, {
   useAnimatedScrollHandler,
   FadeInDown,
 } from "react-native-reanimated";
-import { getAllRestaurants, type RestaurantListItem } from "@/lib/restaurants";
+import { getAllRestaurants, venueImageSource, type RestaurantListItem } from "@/lib/restaurants";
 import { useAuth } from "@/context/AuthContext";
 import { generateRestaurantCombos, type MealOption } from "@/lib/ai-planner";
 import { getMapPopularitySnapshot, type PopularityMapSpot } from "@/lib/occupancy";
@@ -307,10 +307,9 @@ export default function HomeScreen() {
                       {/* Image */}
                       <View style={{ height: 195 }}>
                         <Image
-                          source={{ uri: r.image }}
+                          source={venueImageSource(r.image)}
                           style={{ width: "100%", height: 195 }}
                           contentFit="cover"
-                          placeholder={`https://picsum.photos/seed/${r.slug}/800/400`}
                           cachePolicy="memory-disk"
                           transition={250}
                         />

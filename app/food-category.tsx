@@ -14,6 +14,7 @@ import Animated, { FadeInDown } from "react-native-reanimated";
 import {
   getRestaurantsByFoodCategory,
   FOOD_CATEGORY_KEYWORDS,
+  venueImageSource,
   type FoodCategoryResult,
 } from "@/lib/restaurants";
 import { useTheme } from "@/context/ThemeContext";
@@ -328,7 +329,7 @@ export default function FoodCategoryScreen() {
                 {/* Thumbnail */}
                 <View style={{ width: 92, height: 92 }}>
                   <Image
-                    source={{ uri: r.image }}
+                    source={venueImageSource(r.image)}
                     style={{ width: 92, height: 92 }}
                     contentFit="cover"
                     cachePolicy="memory-disk"
