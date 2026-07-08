@@ -96,7 +96,7 @@ export default function SetAdminPasswordScreen() {
               >
                 Ask the admin who invited you to resend the invite from the Team tab.
               </Text>
-              <Btn label="Back to sign in" kind="ghost" onPress={() => router.replace("/admin" as any)} />
+              <Btn label="Back to sign in" kind="ghost" onPress={() => (router.canGoBack() ? router.back() : router.replace("/admin" as any))} />
             </AdminCard>
           </Reveal>
         </View>

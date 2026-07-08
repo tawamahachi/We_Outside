@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useRouter } from 'expo-router';
 import { View, Text, ScrollView, TextInput, TouchableOpacity, Alert, ActivityIndicator, Platform } from 'react-native';
 import { supabase } from '@/lib/supabase';
 import { Plus, Pencil, Trash2, ChevronLeft } from 'lucide-react-native';
@@ -120,6 +121,7 @@ function CategoryChips({
 }
 
 export default function AdminLocations() {
+  const router = useRouter();
   const { colors } = useAdminTheme();
   const [locations, setLocations] = useState<Location[]>([]);
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
@@ -312,7 +314,14 @@ export default function AdminLocations() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <View className="px-4 py-6 flex-row justify-between items-center">
-        <Text style={{ color: colors.textPrimary, fontSize: 32, fontWeight: '800' }}>Locations</Text>
+        <View className="flex-row items-center gap-3">
+          {router.canGoBack() && (
+            <TouchableOpacity onPress={() => router.back()} className="p-2 rounded-full" style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }}>
+              <View style={{ pointerEvents: 'none' }}><ChevronLeft size={20} color={colors.textPrimary} /></View>
+            </TouchableOpacity>
+          )}
+          <Text style={{ color: colors.textPrimary, fontSize: 32, fontWeight: '800' }}>Locations</Text>
+        </View>
         <TouchableOpacity style={{ backgroundColor: colors.accent, zIndex: 10 }} className="flex-row items-center px-4 py-2.5 rounded-full shadow-sm" onPress={() => { resetForm(); setIsFormOpen(true); }}>
           <View style={{ pointerEvents: 'none' }}><Plus size={20} color={colors.background} className="mr-1.5" /></View>
           <Text style={{ color: colors.background, fontWeight: '700' }}>Add New</Text>

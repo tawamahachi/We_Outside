@@ -164,9 +164,9 @@ export function RouteTimeline({ stops, onSave, onShare, saving, saved }: RouteTi
                     {venueName}
                   </Text>
                   {area ? (
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 4 }}>
-                      <MapPin size={11} color={colors.accent} />
-                      <Text style={{ fontFamily: sans, fontSize: 12, color: colors.textSecondary }} numberOfLines={1}>
+                    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 5, marginTop: 4 }}>
+                      <MapPin size={11} color={colors.accent} style={{ marginTop: 2 }} />
+                      <Text style={{ fontFamily: sans, fontSize: 12, color: colors.textSecondary, flex: 1 }}>
                         {area}
                       </Text>
                     </View>
@@ -200,7 +200,7 @@ export function RouteTimeline({ stops, onSave, onShare, saving, saved }: RouteTi
                         style={{ borderWidth: 1, borderColor: colors.border, borderRadius: RADIUS.soft, padding: 12 }}
                       >
                         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-                          <Text style={{ fontFamily: serif, fontSize: 14, fontWeight: "600", color: colors.textPrimary, flex: 1 }} numberOfLines={1}>
+                          <Text style={{ fontFamily: serif, fontSize: 14, fontWeight: "600", color: colors.textPrimary, flex: 1, marginRight: 8 }}>
                             {combo.combo_name}
                           </Text>
                           <Text style={{ fontFamily: serif, fontSize: 15, fontWeight: "700", color: colors.accent }}>
@@ -208,16 +208,16 @@ export function RouteTimeline({ stops, onSave, onShare, saving, saved }: RouteTi
                           </Text>
                         </View>
                         {combo.items.map((item, ii) => (
-                          <View key={`${item.dish}-${ii}`} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 3, gap: 8 }}>
-                            <View style={{ flexDirection: "row", alignItems: "center", gap: 7, flex: 1 }}>
+                          <View key={`${item.dish}-${ii}`} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", paddingVertical: 3, gap: 8 }}>
+                            <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 7, flex: 1 }}>
                               {item.is_extra ? (
-                                <Text style={{ fontFamily: sans, fontSize: 8, fontWeight: "700", color: OVER, borderRadius: 4, backgroundColor: OVER + "1F", paddingHorizontal: 5, paddingVertical: 1 }}>
+                                <Text style={{ fontFamily: sans, fontSize: 8, fontWeight: "700", color: OVER, borderRadius: 4, backgroundColor: OVER + "1F", paddingHorizontal: 5, paddingVertical: 1, marginTop: 1 }}>
                                   OVER
                                 </Text>
                               ) : (
                                 <Text style={{ fontFamily: sans, fontSize: 12, color: colors.accent }}>›</Text>
                               )}
-                              <Text style={{ fontFamily: sans, fontSize: 12.5, color: item.is_extra ? OVER : colors.textPrimary, flex: 1 }} numberOfLines={1}>
+                              <Text style={{ fontFamily: sans, fontSize: 12.5, color: item.is_extra ? OVER : colors.textPrimary, flex: 1 }}>
                                 {item.dish}
                               </Text>
                             </View>

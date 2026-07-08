@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
+import { MEAL_COMPOSITION_RULES } from "./meal-composition.ts";
 
 // Standard CORS headers across Supabase Edge Functions
 const corsHeaders = {
@@ -343,6 +344,8 @@ Let this context shape BOTH the dishes you pick and the copy you write. Romantic
 
 ${planBlocks}
 
+${MEAL_COMPOSITION_RULES}
+
 RULES (never break these):
 1. Keep every venue, its order, and the stop count EXACTLY as given. Output the same number of options and the same number of stops per option.
 2. For each FOOD stop, create exactly 3 distinct meal_options using ONLY that stop's listed menu items (use the exact dish names and prices shown — the "(main)/(side)/(drink)" tag after an item tells you what it is). Each combo is what ONE person orders at that stop, and the per-stop budget is per person. Each combo MUST include a main dish AND a drink — both are required in every combo. Add a starter or side if the budget allows. NEVER drink-only or side-only combos. NEVER invent items or prices. No dish may appear in more than one of the 3 meal_options for a stop — every set must use entirely different items (a different main AND different drink). Only repeat a dish if the stop's menu is too small to fill 3 fully-unique sets. Draw from the FULL breadth of the menu instead of defaulting to the first-listed or cheapest dishes: rotate the TYPE of main across the 3 sets (e.g. a red-meat pick, a poultry/seafood pick, and a vegetarian/pasta pick when the menu offers them) and vary the drinks to match. Treat each set as a chance to showcase a different corner of the menu.
@@ -353,7 +356,7 @@ RULES (never break these):
 5. COPY CRAFT — this is written for people in Harare, so be specific, never generic:
    - "plan_title": 2–5 words that capture THIS route's character (not "Great Night Out").
    - "tagline": one line that sells the feel of the route and nods to the occasion/vibe above when known.
-   - "activity" per stop: one vivid line about what you actually do or eat there — name a standout dish or the moment ("Split the peri platter while the braai smoke drifts over"), never "Dine at X".
+   - "activity" per stop: 2–4 full sentences (NOT one line) that paint the stop in rich detail — what the venue is known for and its atmosphere, the standout dish(es) worth ordering from the combos, and what the moment actually feels like there. Be concrete and sensory, and weave in one practical beat (where to sit, what to share, the signature drink). Example: "Grab the corner booth as the braai smoke drifts across the garden and start with the peri-peri platter to share. Their duck phad thai is the dish regulars come back for — bold, aromatic, worth the wait. Wind down with a frozen margarita while the night settles in." Never a bare "Dine at X".
    - "pro_tip": ONE genuinely actionable local tip — best time to arrive, what to share, where to sit for sunset, parking, order-ahead. BANNED: filler like "confirm prices on arrival", "make a reservation if busy", "enjoy your meal".
    Overall budget guide: $${budget || 0} per person.${previousDishList.length ? `\n6. FRESH VARIETY REQUIRED: The user already saw these dishes — do NOT reuse them. Choose entirely different items from each stop's menu to give fresh options: ${previousDishList.join(", ")}.` : ""}
 
@@ -419,6 +422,8 @@ ${preselectedItems && preselectedItems.length > 0 ? `If possible, include these 
 
 ${usedDishes.length > 0 ? `ALREADY SUGGESTED in earlier rounds — do NOT reuse any of these dishes; choose different menu items so the guest gets fresh options: ${usedDishes.join(", ")}` : ""}
 
+${MEAL_COMPOSITION_RULES}
+
 ━━━ CRITICAL RULES (never break these) ━━━
 
 1. FOOD ITEMS ONLY: Every "dish" must be an actual food or beverage item from the menu above.
@@ -479,6 +484,8 @@ Number of stops per date: ${stops || 2}
 
 Available Venues and Menus:
 ${venueBlocks}
+
+${MEAL_COMPOSITION_RULES}
 
 ━━━ CRITICAL RULES (never break these) ━━━
 
@@ -851,9 +858,9 @@ Respond ONLY with valid JSON structure representing the plan.`;
           messages: attemptMessages,
           response_format: { type: "json_object" },
           // Concierge replies are small; itinerary composition (3 options ×
-          // stops × 3 combos) is not — give it headroom so richer copy never
-          // truncates the JSON mid-object.
-          max_tokens: action === "conciergeChat" ? 3000 : 5000,
+          // stops × 3 combos + 2–4 sentence write-ups) is not — give it headroom
+          // so richer copy never truncates the JSON mid-object.
+          max_tokens: action === "conciergeChat" ? 3000 : 6000,
           temperature,
         }),
       });

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   View, Text, ScrollView, TextInput, TouchableOpacity,
   Alert, ActivityIndicator, Platform,
@@ -90,6 +90,7 @@ async function downloadTemplate() {
 }
 
 export default function AdminMenus() {
+  const router = useRouter();
   const { restaurant_id } = useLocalSearchParams<{ restaurant_id: string }>();
   const resolvedId = Array.isArray(restaurant_id) ? restaurant_id[0] : restaurant_id;
 
@@ -562,7 +563,14 @@ export default function AdminMenus() {
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <View style={{ paddingHorizontal: 16, paddingTop: 24, paddingBottom: 8 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-          <Text style={{ color: colors.textPrimary, fontSize: 32, fontWeight: '800' }}>Menu Items</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            {router.canGoBack() && (
+              <TouchableOpacity onPress={() => router.back()} style={{ padding: 8, borderRadius: 999, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }}>
+                <View style={{ pointerEvents: 'none' }}><ChevronLeft size={20} color={colors.textPrimary} /></View>
+              </TouchableOpacity>
+            )}
+            <Text style={{ color: colors.textPrimary, fontSize: 32, fontWeight: '800' }}>Menu Items</Text>
+          </View>
           {/* CSV Upload button */}
           <TouchableOpacity
             onPress={() => { setIsCsvPanelOpen(true); setCsvRows([]); setCsvResults([]); setCsvFileName(''); }}

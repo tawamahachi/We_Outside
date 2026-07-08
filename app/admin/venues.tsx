@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useRouter } from 'expo-router';
 import { View, Text, ScrollView, TextInput, TouchableOpacity, Alert, ActivityIndicator, Platform } from 'react-native';
 import { supabase } from '@/lib/supabase';
 import { Plus, Pencil, Trash2, ChevronLeft } from 'lucide-react-native';
@@ -12,6 +13,7 @@ type Venue = {
   slug: string;
   description: string;
   price_range: string;
+  city?: string | null;
   cuisines?: string[] | null;
   activities?: string[] | null;
   vibes?: string[] | null;
@@ -24,10 +26,16 @@ type ThemeColors = ReturnType<typeof useAdminTheme>['colors'];
 const CUISINE_KEYS = Object.keys(CUISINE_COUNTRY);
 const ACTIVITY_KEYS = Object.keys(ACTIVITY_REGEXES);
 
+// Cities we operate in — single source for the venue city picker + list filter.
+// ponytail: fixed list (matches the DB default of 'Harare'); add a city here
+// when we expand. Free-text would fragment the filter.
+const CITIES = ['Harare', 'Bulawayo', 'Gweru', 'Mutare', 'Victoria Falls'];
+const DEFAULT_CITY = 'Harare';
+
 const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
 
 const emptyForm = {
-  name: '', slug: '', description: '', price_range: '',
+  name: '', slug: '', description: '', price_range: '', city: DEFAULT_CITY,
   cuisines: [] as string[], activities: [] as string[], vibes: [] as string[],
 };
 
@@ -72,6 +80,40 @@ function ChipGroup({
   );
 }
 
+/** A row of single-select chips — used for the city picker (form) and the city
+ *  filter (list, where an 'All' pseudo-option shows every venue). */
+function CityChips({
+  options, selected, onSelect, colors,
+}: {
+  options: string[];
+  selected: string;
+  onSelect: (value: string) => void;
+  colors: ThemeColors;
+}) {
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      {options.map((opt) => {
+        const on = selected === opt;
+        return (
+          <TouchableOpacity
+            key={opt}
+            onPress={() => onSelect(opt)}
+            style={{
+              backgroundColor: on ? colors.accent : colors.surface,
+              borderColor: on ? colors.accent : colors.border,
+              borderWidth: 1, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, zIndex: 10,
+            }}
+          >
+            <Text style={{ color: on ? colors.background : colors.textPrimary, fontWeight: on ? '700' : '500', fontSize: 13 }}>
+              {opt}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+}
+
 /** Read-only tag pills shown on each venue card. */
 function TagPills({ items, colors }: { items: string[]; colors: ThemeColors }) {
   if (!items.length) return null;
@@ -87,12 +129,14 @@ function TagPills({ items, colors }: { items: string[]; colors: ThemeColors }) {
 }
 
 export default function AdminVenues() {
+  const router = useRouter();
   const { colors } = useAdminTheme();
   const [venues, setVenues] = useState<Venue[]>([]);
   const [loading, setLoading] = useState(true);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formData, setFormData] = useState({ ...emptyForm });
+  const [cityFilter, setCityFilter] = useState('All');
 
   useEffect(() => { fetchVenues(); }, []);
 
@@ -146,6 +190,7 @@ export default function AdminVenues() {
   function openEditForm(venue: Venue) {
     setFormData({
       name: venue.name, slug: venue.slug, description: venue.description || '', price_range: venue.price_range || '',
+      city: venue.city || DEFAULT_CITY,
       cuisines: venue.cuisines || [], activities: venue.activities || [], vibes: venue.vibes || [],
     });
     setEditingId(venue.id);
@@ -193,6 +238,17 @@ export default function AdminVenues() {
               style={{ backgroundColor: colors.surface, color: colors.textPrimary, borderColor: colors.border, borderWidth: 1 }}
               className="p-4 rounded-xl text-base" placeholder="e.g. $, $$, $$$" placeholderTextColor={colors.textSemi}
               value={formData.price_range} onChangeText={(text) => setFormData({ ...formData, price_range: text })}
+            />
+          </View>
+
+          {/* ── City — single-select (which city this venue is in) ── */}
+          <View style={{ marginTop: 8 }}>
+            <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '700', marginBottom: 8 }}>City</Text>
+            <CityChips
+              options={CITIES}
+              selected={formData.city}
+              onSelect={(c) => setFormData((f) => ({ ...f, city: c }))}
+              colors={colors}
             />
           </View>
 
@@ -247,19 +303,44 @@ export default function AdminVenues() {
     );
   }
 
+  const shownVenues = cityFilter === 'All'
+    ? venues
+    : venues.filter((v) => (v.city || DEFAULT_CITY) === cityFilter);
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <View className="px-4 py-6 flex-row justify-between items-center">
-        <Text style={{ color: colors.textPrimary, fontSize: 32, fontWeight: '800' }}>Venues</Text>
+        <View className="flex-row items-center gap-3">
+          {router.canGoBack() && (
+            <TouchableOpacity onPress={() => router.back()} className="p-2 rounded-full" style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }}>
+              <View style={{ pointerEvents: 'none' }}><ChevronLeft size={20} color={colors.textPrimary} /></View>
+            </TouchableOpacity>
+          )}
+          <Text style={{ color: colors.textPrimary, fontSize: 32, fontWeight: '800' }}>Venues</Text>
+        </View>
         <TouchableOpacity style={{ backgroundColor: colors.accent }} className="flex-row items-center px-4 py-2.5 rounded-full shadow-sm" onPress={() => { setEditingId(null); setFormData({ ...emptyForm }); setIsFormOpen(true); }}>
           <View style={{ pointerEvents: 'none' }}><Plus size={20} color={colors.background} className="mr-1.5" /></View>
           <Text style={{ color: colors.background, fontWeight: '700' }}>Add New</Text>
         </TouchableOpacity>
       </View>
 
-      {loading ? <ActivityIndicator size="large" color={colors.accent} className="mt-10" /> : venues.length === 0 ? <Text style={{ color: colors.textSecondary, textAlign: 'center', marginTop: 40 }}>No venues found.</Text> : (
+      {/* City filter — 'All' + each city. flexGrow:0 stops the row stretching on web. */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={{ flexGrow: 0, marginBottom: 8 }}
+        contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}
+      >
+        <CityChips options={['All', ...CITIES]} selected={cityFilter} onSelect={setCityFilter} colors={colors} />
+      </ScrollView>
+
+      {loading ? <ActivityIndicator size="large" color={colors.accent} className="mt-10" /> : shownVenues.length === 0 ? (
+        <Text style={{ color: colors.textSecondary, textAlign: 'center', marginTop: 40 }}>
+          {cityFilter === 'All' ? 'No venues found.' : `No venues in ${cityFilter}.`}
+        </Text>
+      ) : (
         <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 30 }}>
-          {venues.map((venue) => {
+          {shownVenues.map((venue) => {
             const vibeLabels = (venue.vibes || []).map(vibeLabel);
             const cuisineLabels = (venue.cuisines || []).map(titleCase);
             const activityLabels = (venue.activities || []).map(titleCase);
@@ -268,7 +349,7 @@ export default function AdminVenues() {
                 <View className="flex-row justify-between items-start">
                   <View className="flex-1 pr-4">
                     <Text style={{ color: colors.textPrimary, fontSize: 18, fontWeight: '700', marginBottom: 2 }}>{venue.name}</Text>
-                    <Text style={{ color: colors.textSecondary, fontSize: 14 }}>/{venue.slug} • {venue.price_range || 'No pricing defined'}</Text>
+                    <Text style={{ color: colors.textSecondary, fontSize: 14 }}>/{venue.slug} • {venue.price_range || 'No pricing defined'} • {venue.city || DEFAULT_CITY}</Text>
                   </View>
                   <View className="flex-row gap-3 pointer-events-auto">
                     <TouchableOpacity onPress={() => openEditForm(venue)} style={{ backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, zIndex: 10 }} className="p-2.5 rounded-xl">

@@ -68,7 +68,7 @@ export default function ScanResultsScreen() {
       });
       if (error) throw error;
       Alert.alert("Submitted!", "Menu data sent for review. Thanks for contributing!", [
-        { text: "OK", onPress: () => router.push("/") },
+        { text: "OK", onPress: () => (router.canGoBack() ? router.back() : router.push("/")) },
       ]);
     } catch (err: any) {
       Alert.alert("Error", err?.message ?? "Submission failed. Try again.");
@@ -191,11 +191,11 @@ export default function ScanResultsScreen() {
           </OffsetShadowCard>
 
           <Pressable
-            onPress={() => router.push("/")}
+            onPress={() => (router.canGoBack() ? router.back() : router.push("/"))}
             style={{ borderWidth: 1.5, borderColor: colors.textPrimary, borderRadius: 6, padding: 16, alignItems: "center" }}
           >
             <Text style={{ fontFamily: mono, fontSize: 12, fontWeight: "700", color: colors.textPrimary, textTransform: "uppercase", letterSpacing: TRACK.label }}>
-              Back To Discover
+              Go Back
             </Text>
           </Pressable>
         </View>

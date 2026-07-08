@@ -1147,12 +1147,9 @@ export default function PlanScreen() {
 
                 <View style={{ padding: 16, gap: 7 }}>
                   {plan.itinerary.map((item, itemIndex) => (
-                    <View key={`${item.location}-${itemIndex}`} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                    <View key={`${item.location}-${itemIndex}`} style={{ flexDirection: "row", alignItems: "center" }}>
                       <Text style={{ fontFamily: sans, fontSize: 12.5, color: colors.textSecondary, flex: 1 }} numberOfLines={1}>
                         {itemIndex + 1}. {item.location}
-                      </Text>
-                      <Text style={{ fontFamily: sans, fontSize: 12.5, color: colors.textPrimary, fontWeight: "700" }}>
-                        ${item.estimated_cost_usd}
                       </Text>
                     </View>
                   ))}

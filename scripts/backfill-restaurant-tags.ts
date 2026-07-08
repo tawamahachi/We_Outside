@@ -95,9 +95,15 @@ async function fetchAll<T>(table: string, columns: string): Promise<T[]> {
 }
 
 async function main() {
-  console.log("Fetching restaurants, locations, and menu items…");
+  // --only-missing: classify just restaurants that have no cuisine tag yet
+  // (safe for incremental imports — won't clobber hand-curated tags).
+  const onlyMissing = process.argv.includes("--only-missing");
+  console.log(`Fetching restaurants, locations, and menu items…${onlyMissing ? " (only-missing)" : ""}`);
 
-  const restaurants = await fetchAll<{ id: string; name: string }>("restaurants", "id, name");
+  const restaurants = await fetchAll<{ id: string; name: string; cuisines: string[] | null }>(
+    "restaurants",
+    "id, name, cuisines",
+  );
   const locations = await fetchAll<{
     restaurant_id: string;
     category: string | null;
@@ -134,6 +140,7 @@ async function main() {
     const batch = restaurants.slice(i, i + CONCURRENCY);
     await Promise.all(
       batch.map(async (r) => {
+        if (onlyMissing && (r.cuisines?.length ?? 0) > 0) return;
         const loc = primaryLoc.get(r.id);
         const category = loc?.category ?? "";
         const aboutText = aboutToText(loc?.about);

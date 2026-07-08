@@ -1,6 +1,6 @@
 import { Tabs, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Platform, Text, View, useWindowDimensions } from "react-native";
+import { Platform, Text, View, TouchableOpacity, useWindowDimensions } from "react-native";
 import { BlurView } from "expo-blur";
 import { useAuth } from "@/context/AuthContext";
 import { getAdminSelf, type AdminSelf } from "@/lib/admin";
@@ -18,6 +18,7 @@ import {
   Users,
   UserPlus,
   LayoutDashboard,
+  ChevronLeft,
 } from "lucide-react-native";
 
 const EMPTY_ADMIN_SELF: AdminSelf = { isAdmin: false, mustSetPassword: false, role: null };
@@ -373,6 +374,26 @@ export default function AdminLayout() {
         headerShadowVisible: false,
         headerTintColor: colors.textPrimary,
         headerTitleStyle: { fontFamily: serif, fontWeight: "700", fontSize: 19 },
+        headerLeft: () => {
+          if (!router.canGoBack()) return null;
+          return (
+            <TouchableOpacity
+              onPress={() => router.back()}
+              style={{
+                marginLeft: 16,
+                padding: 6,
+                borderRadius: 8,
+                borderWidth: 1,
+                borderColor: colors.border,
+                backgroundColor: colors.surface,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <ChevronLeft size={20} color={colors.textPrimary} />
+            </TouchableOpacity>
+          );
+        },
         tabBarPosition: sidebar ? "left" : "bottom",
         tabBarVariant: sidebar ? "material" : "uikit",
         tabBarLabelPosition: sidebar ? "beside-icon" : undefined,
