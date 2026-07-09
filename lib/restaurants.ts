@@ -1050,7 +1050,7 @@ export interface ItineraryStopPlan {
   menuItems: PlanMenuItem[];
   /** Deterministic combos with is_extra already computed (AI-failure fallback). */
   fallbackMealOptions: MealOption[];
-  /** True when the pool was exhausted and this venue is reused — combo differs. */
+  /** Always false — venues are never reused across plans. Kept for API stability. */
   reused: boolean;
 }
 
@@ -1190,9 +1190,11 @@ function rankFoodCandidates(
     else s += (fits ? 25 : 0) + r.rating * 4;
     return s + r.rating;
   };
-  const fresh = pool.filter((r) => !chosen.has(r.id));
-  const base = fresh.length ? fresh : pool; // allow reuse only when exhausted
-  return base
+  // Never reuse a venue already placed in another plan/stop — a venue must not
+  // appear twice in one generation. When nothing fresh remains the caller skips
+  // the stop (and drops the plan if it ends up empty) rather than duplicating.
+  return pool
+    .filter((r) => !chosen.has(r.id))
     .map((r) => ({ venue: r, score: score(r) }))
     .sort((a, b) => b.score - a.score);
 }
@@ -1286,8 +1288,7 @@ export function assignItineraryVenues(
       // Sample from the top of the ranked list instead of always taking #1, so
       // repeat prompts surface different (still on-cuisine, on-budget) venues.
       const pick = sampleRankedVenue(ranked, rng);
-      if (!pick) continue;
-      const reused = chosen.has(pick.id);
+      if (!pick) continue; // pool exhausted for this variant — skip, never reuse
       chosen.add(pick.id);
       stopsForVariant.push({
         role: def.role,
@@ -1295,18 +1296,17 @@ export function assignItineraryVenues(
         stopBudget: perFoodBudget,
         restaurant: pick,
         isActivity: false,
-        reused,
+        reused: false,
       });
     }
 
     if (hasActivityStop) {
-      const fresh = activityPool.filter((r) => !chosen.has(r.id));
-      const ranked = (fresh.length ? fresh : activityPool)
-        .slice()
+      // Fresh activity venues only — no reuse across plans (drop the stop if dry).
+      const ranked = activityPool
+        .filter((r) => !chosen.has(r.id))
         .sort((a, b) => b.rating - a.rating);
-      const pick = ranked[weightedTopIndex(ranked.length, rng)];
+      const pick = ranked.length ? ranked[weightedTopIndex(ranked.length, rng)] : undefined;
       if (pick) {
-        const reused = chosen.has(pick.id);
         chosen.add(pick.id);
         const matched = pick.activities.find((a) => activities.includes(a));
         stopsForVariant.push({
@@ -1315,12 +1315,14 @@ export function assignItineraryVenues(
           stopBudget: Math.round(budget * 0.2),
           restaurant: pick,
           isActivity: true,
-          reused,
+          reused: false,
         });
       }
     }
 
-    plans.push({ variant, stops: stopsForVariant });
+    // Skip a variant that couldn't be filled with fresh venues — better to show
+    // fewer distinct plans than a plan that duplicates another's venue.
+    if (stopsForVariant.length) plans.push({ variant, stops: stopsForVariant });
   }
 
   return plans;

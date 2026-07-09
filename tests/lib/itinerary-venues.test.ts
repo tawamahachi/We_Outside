@@ -83,6 +83,29 @@ describe("assignItineraryVenues · variety", () => {
   });
 });
 
+describe("assignItineraryVenues · no venue appears twice in one generation", () => {
+  it("never repeats a venue across plans, even when the pool is too small for 3", () => {
+    // Only 2 food venues but 3 single-stop plans wanted — the old code reused a
+    // venue (same spot showed up under two plans). Now it drops to 2 plans.
+    const pool = [venue(), venue()];
+    for (let seed = 1; seed <= 25; seed++) {
+      const plans = assignItineraryVenues(pool, { budget: 30, stops: 1 }, mulberry32(seed));
+      const ids = plans.flatMap((p) => p.stops.map((s) => s.restaurant.id));
+      expect(new Set(ids).size).toBe(ids.length); // all venues distinct
+      expect(plans.length).toBeLessThanOrEqual(2); // fewer plans, never a duplicate
+    }
+  });
+
+  it("keeps every stop distinct across a healthy multi-stop generation", () => {
+    const pool = Array.from({ length: 12 }, () => venue());
+    for (let seed = 1; seed <= 25; seed++) {
+      const plans = assignItineraryVenues(pool, { budget: 120, stops: 3 }, mulberry32(seed));
+      const ids = plans.flatMap((p) => p.stops.map((s) => s.restaurant.id));
+      expect(new Set(ids).size).toBe(ids.length);
+    }
+  });
+});
+
 describe("assignItineraryVenues · relevance is preserved", () => {
   it("keeps honouring the cuisine filter while randomising within it", () => {
     // Plenty of italian venues (more than the 9 slots needed) plus some sushi.

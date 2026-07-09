@@ -317,7 +317,7 @@ For each stop generate exactly 3 meal_options. Each option must be distinct.`;
                   return `      ${it.name} $${it.price}${type ? ` (${type})` : ""}`;
                 })
                 .join("\n");
-              return `  Stop ${(s.index ?? 0) + 1} [FOOD]: ${s.venue} (${s.location}) — per-person budget $${s.stopBudget}\n    Menu:\n${items}`;
+              return `  Stop ${(s.index ?? 0) + 1} [FOOD]: ${s.venue} (${s.location}) — TOTAL budget for the whole party of ${people || 2} here: $${s.stopBudget}\n    Menu:\n${items}`;
             })
             .join("\n");
           return `OPTION ${pi + 1} (${p.variant}) — provisional title "${p.title}":\n${stopsText}`;
@@ -348,17 +348,20 @@ ${MEAL_COMPOSITION_RULES}
 
 RULES (never break these):
 1. Keep every venue, its order, and the stop count EXACTLY as given. Output the same number of options and the same number of stops per option.
-2. For each FOOD stop, create exactly 3 distinct meal_options using ONLY that stop's listed menu items (use the exact dish names and prices shown — the "(main)/(side)/(drink)" tag after an item tells you what it is). Each combo is what ONE person orders at that stop, and the per-stop budget is per person. Each combo MUST include a main dish AND a drink — both are required in every combo. Add a starter or side if the budget allows. NEVER drink-only or side-only combos. NEVER invent items or prices. No dish may appear in more than one of the 3 meal_options for a stop — every set must use entirely different items (a different main AND different drink). Only repeat a dish if the stop's menu is too small to fill 3 fully-unique sets. Draw from the FULL breadth of the menu instead of defaulting to the first-listed or cheapest dishes: rotate the TYPE of main across the 3 sets (e.g. a red-meat pick, a poultry/seafood pick, and a vegetarian/pasta pick when the menu offers them) and vary the drinks to match. Treat each set as a chance to showcase a different corner of the menu.
+2. For each FOOD stop, create exactly 3 distinct meal_options using ONLY that stop's listed menu items (use the exact dish names and prices shown — the "(main)/(side)/(drink)" tag after an item tells you what it is). These 3 options are SUGGESTIONS the user chooses between, so make each one a genuinely good, COMPLETE meal for the WHOLE party of ${people || 2} — NEVER a single-person portion, NEVER drink-only or side-only. Feed everyone, but build each option around ONE main: serve that main as a portion per person (for ${people || 2} people, that's ${people || 2}× the same dish) OR as a shareable platter that clearly covers ${people || 2} — PLUS a drink for each person, and an optional shared side/starter when budget allows. The budget shown at the stop is the TOTAL for all ${people || 2} people there, NOT per person. NEVER invent items or prices.
+   USE THE BUDGET — DON'T MINIMISE IT: the user wants the best way to enjoy their money, not the cheapest thing that scrapes under it. Build each option to land NEAR the stop's total budget with a satisfying meal for the party; only come in well under if the menu genuinely can't fill it. Make the 3 options a real spread to choose from — one great-VALUE option, one balanced MIDDLE option, and one that TREATS the party right up near the top of the budget.
+   Each of the 3 options must be built on a DIFFERENT main — do NOT spend two different mains inside one option, as that starves the others and forces repeats. Rotate the main across the options (e.g. red-meat, then poultry/seafood, then veg/pasta when the menu offers them) so each shows a different corner of the menu. (The same dish MAY appear more than once WITHIN one option — it's a portion per person.) Only reuse a main across options if the menu has fewer than 3 suitable mains.
 2a. FRESH EVERY TIME: the user may regenerate this plan repeatedly. Do not settle on one "safe" combo you'd always pick — actively explore less-obvious pairings the menu supports so that a re-roll feels genuinely new, while still respecting the budget and the rules above.${dietary ? `
 2b. DIETARY — HARD RULE: they said "${dietary}". NO combo may contain an item that conflicts with this (e.g. vegetarian → no meat, chicken, beef, pork, fish or seafood dishes). If a stop's menu genuinely cannot support it, build the closest safe combos you can and say so briefly in that stop's "activity" line.` : ""}
-3. Keep each combo at or under that stop's per-person budget when possible. If even the cheapest sensible combo exceeds the budget, set "is_extra": true on the specific item(s) that push it over.
+2c. DRINKS — SHOW THE OPTIONS: drinks are cheap and they're where the spare budget goes, so make the drink choice visible instead of hiding it. Give each of the ${people || 2} people a drink in every option, and walk the drink ladder across the 3 options so the user can see what each tier costs — pair the VALUE option with the humble round (water, tea, juice or a soft drink), the MIDDLE option with sodas/soft drinks, and the TOP option with beers, ciders or the venue's nicer drinks. Each of the 3 options must use a DIFFERENT drink whenever the stop lists 3 or more drinks — a reused drink hides the choice you're meant to show. Use only drinks on this stop's menu; if a tier isn't listed use the closest the menu offers — never invent one.
+3. Judge each combo against that stop's TOTAL party budget (not per person). Aim to use most of it on a complete meal for ${people || 2}; landing a little under is fine, but do NOT pad with pointless items just to hit the number — every item must earn its place in a real order. When a sensible complete meal for the party runs over budget, set "is_extra": true on the specific item(s) that tip it over.
 4. For each ACTIVITY stop, write a short "activity" line and return "meal_options": [].
 5. COPY CRAFT — this is written for people in Harare, so be specific, never generic:
    - "plan_title": 2–5 words that capture THIS route's character (not "Great Night Out").
    - "tagline": one line that sells the feel of the route and nods to the occasion/vibe above when known.
    - "activity" per stop: 2–4 full sentences (NOT one line) that paint the stop in rich detail — what the venue is known for and its atmosphere, the standout dish(es) worth ordering from the combos, and what the moment actually feels like there. Be concrete and sensory, and weave in one practical beat (where to sit, what to share, the signature drink). Example: "Grab the corner booth as the braai smoke drifts across the garden and start with the peri-peri platter to share. Their duck phad thai is the dish regulars come back for — bold, aromatic, worth the wait. Wind down with a frozen margarita while the night settles in." Never a bare "Dine at X".
    - "pro_tip": ONE genuinely actionable local tip — best time to arrive, what to share, where to sit for sunset, parking, order-ahead. BANNED: filler like "confirm prices on arrival", "make a reservation if busy", "enjoy your meal".
-   Overall budget guide: $${budget || 0} per person.${previousDishList.length ? `\n6. FRESH VARIETY REQUIRED: The user already saw these dishes — do NOT reuse them. Choose entirely different items from each stop's menu to give fresh options: ${previousDishList.join(", ")}.` : ""}
+   Overall budget: $${budget || 0} is the TOTAL for the whole party of ${people || 2} across all stops — spend it well rather than hoarding it.${previousDishList.length ? `\n6. FRESH VARIETY REQUIRED: The user already saw these dishes — do NOT reuse them. Choose entirely different items from each stop's menu to give fresh options: ${previousDishList.join(", ")}.` : ""}
 
 Respond ONLY with valid JSON exactly matching this structure:
 {
@@ -843,7 +846,7 @@ Respond ONLY with valid JSON structure representing the plan.`;
         attemptMessages = messages.map((m) => ({ ...m }));
         const last = attemptMessages[attemptMessages.length - 1];
         if (last && typeof last.content === "string") {
-          last.content = `${last.content}\n\n(Respond NOW with ONLY the JSON object specified. The "reply" field MUST be a non-empty string.)`;
+          last.content = `${last.content}\n\n(Respond NOW with ONLY the JSON object specified above — no prose. It MUST be complete and non-empty.)`;
         }
       }
 
@@ -881,7 +884,11 @@ Respond ONLY with valid JSON structure representing the plan.`;
     // Retry up to 4 perturbed attempts when content comes back empty.
     let generatedText = "";
     let finishReason = "unknown";
-    const maxAttempts = action === "conciergeChat" ? 4 : 1;
+    // conciergeChat and composeItineraries both hit DeepSeek's json-mode blank
+    // quirk; retry (perturbed) so a blank doesn't strip the user's AI plans.
+    // A blank returns near-instantly (empty content), so extra attempts are cheap
+    // on time — only a genuine generation is slow, and we never do 3 of those.
+    const maxAttempts = action === "conciergeChat" ? 4 : action === "composeItineraries" ? 3 : 1;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       ({ content: generatedText, finishReason } = await callDeepSeek(attempt));
       if (generatedText.trim()) break;

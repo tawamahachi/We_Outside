@@ -174,7 +174,7 @@ BEGIN
 
     'engagement', jsonb_build_object(
       'ai_plans_mtd',      COALESCE((SELECT SUM(plan_count) FROM ai_plan_usage
-                                     WHERE month_key = v_month), 0),
+                                     WHERE month_key LIKE v_month || '%'), 0),
       'saved_plans_total', (SELECT COUNT(*) FROM saved_plans),
       'completed_plans',   (SELECT COUNT(*) FROM saved_plans WHERE completed_at IS NOT NULL),
       'saved_plans_7d',    (SELECT COUNT(*) FROM saved_plans

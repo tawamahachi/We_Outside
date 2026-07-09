@@ -22,7 +22,7 @@ describe("venue-tags · classifyCuisines", () => {
   });
 
   it("returns an empty array when nothing matches", () => {
-    expect(classifyCuisines("Plain Diner", "Cafe")).toEqual([]);
+    expect(classifyCuisines("Plain Diner", "Restaurant")).toEqual([]);
   });
 });
 

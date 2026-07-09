@@ -19,6 +19,7 @@ import {
 } from "lucide-react-native";
 import { useState, useEffect, useCallback } from "react";
 import { Image } from "expo-image";
+import { venueImageSource } from "@/lib/restaurants";
 import Svg, { Polygon, Circle, Line, G, Text as SvgText } from "react-native-svg";
 import { useAuth } from "@/context/AuthContext";
 import { getSaved } from "@/lib/favourites";
@@ -383,13 +384,11 @@ export default function ProfileScreen() {
                         overflow: "hidden",
                         backgroundColor: placeholderColor(entry.slug),
                       }}>
-                        {savedImages[entry.slug] ? (
-                          <Image
-                            source={{ uri: savedImages[entry.slug] }}
-                            style={{ width: "100%", height: "100%" }}
-                            contentFit="cover"
-                          />
-                        ) : null}
+                        <Image
+                          source={venueImageSource(savedImages[entry.slug])}
+                          style={{ width: "100%", height: "100%" }}
+                          contentFit="cover"
+                        />
                       </View>
                       <Text
                         numberOfLines={1}

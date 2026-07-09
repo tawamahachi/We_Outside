@@ -96,7 +96,8 @@ const rubric = {
   structure: 0,        // wrong option/stop/combo counts
   offMenu: 0,          // invented dishes or wrong prices
   incompleteCombo: 0,  // combo missing a main or a drink
-  crossRepeat: 0,      // dish reused across a stop's 3 combos
+  partyPortions: 0,    // combo doesn't feed the whole party (< 1 drink/person)
+  crossRepeat: 0,      // main/anchor reused across a stop's 3 options
   dietary: 0,          // meat despite "vegetarian"
   genericCopy: 0,      // banned pro_tip filler / placeholder titles
   mealType: 0,         // breakfast test picked dinner items
@@ -151,11 +152,14 @@ async function testCompose() {
       rubric.structure++;
       console.log(`${C.red}    ✗ expected 3 combos, got ${combos.length}${C.reset}`);
     }
-    const seenAcross = new Set();
+    const PEOPLE = 2; // testCompose calls composeItineraries with people: 2
+    const seenAnchors = new Set();
     for (const combo of combos) {
       const items = combo.items ?? [];
       let hasMain = false;
       let hasDrink = false;
+      let drinkCount = 0;
+      const anchorKeys = new Set();
       const line = items.map((it) => `${it.dish} $${it.price}`).join(", ");
       console.log(`${C.dim}    • ${combo.combo_name}: ${line}${C.reset}`);
       for (const it of items) {
@@ -175,17 +179,28 @@ async function testCompose() {
           console.log(`${C.red}    ✗ dietary violation (meat): "${it.dish}"${C.reset}`);
         }
         // Desserts anchor the café stop; mains anchor the dinner stop.
-        if (menuItem.type === "main" || menuItem.type === "dessert") hasMain = true;
-        if (menuItem.type === "drink") hasDrink = true;
-        if (seenAcross.has(key)) {
+        const isAnchor = menuItem.type === "main" || menuItem.type === "dessert";
+        if (isAnchor) { hasMain = true; anchorKeys.add(key); }
+        if (menuItem.type === "drink") { hasDrink = true; drinkCount++; }
+      }
+      // Each option must be built on a DIFFERENT main/anchor. Sides and drinks
+      // may recur (a small menu can't offer 3 distinct sides, and chips go with
+      // everything), so only the anchor is checked across the stop's 3 options.
+      for (const key of anchorKeys) {
+        if (seenAnchors.has(key)) {
           rubric.crossRepeat++;
-          console.log(`${C.red}    ✗ dish repeated across combos: "${it.dish}"${C.reset}`);
+          console.log(`${C.red}    ✗ main repeated across options: "${key}"${C.reset}`);
         }
-        seenAcross.add(key);
+        seenAnchors.add(key);
       }
       if (!hasMain || !hasDrink) {
         rubric.incompleteCombo++;
         console.log(`${C.red}    ✗ combo "${combo.combo_name}" missing ${!hasMain ? "a main/anchor" : "a drink"}${C.reset}`);
+      }
+      // Every option must feed the whole party — at least one drink per person.
+      if (drinkCount < PEOPLE) {
+        rubric.partyPortions++;
+        console.log(`${C.red}    ✗ combo "${combo.combo_name}" only has ${drinkCount} drink(s) for ${PEOPLE} people${C.reset}`);
       }
     }
   });
@@ -275,7 +290,8 @@ async function main() {
   console.log(`  Structure (options/stops/combos) : ${pass(rubric.structure)}`);
   console.log(`  Off-menu dishes / wrong prices   : ${pass(rubric.offMenu)}`);
   console.log(`  Combo missing main or drink      : ${pass(rubric.incompleteCombo)}`);
-  console.log(`  Dish repeated across combos      : ${pass(rubric.crossRepeat)}`);
+  console.log(`  Combo feeds the whole party      : ${pass(rubric.partyPortions)}`);
+  console.log(`  Main repeated across options     : ${pass(rubric.crossRepeat)}`);
   console.log(`  Dietary (vegetarian) violations  : ${pass(rubric.dietary)}`);
   console.log(`  Generic copy / banned pro_tips   : ${pass(rubric.genericCopy)}`);
   console.log(`  Meal-type (breakfast) violations : ${pass(rubric.mealType)}`);

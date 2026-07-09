@@ -46,8 +46,12 @@ BEGIN
     ORDER BY (us.status IN ('active','trialing')) DESC, us.current_period_end DESC NULLS LAST
     LIMIT 1
   ) s ON true
-  LEFT JOIN public.ai_plan_usage pu
-    ON pu.user_id = u.id AND pu.month_key = to_char(now(), 'YYYY-MM')
+  LEFT JOIN (
+    SELECT pu.user_id, SUM(pu.plan_count)::int AS plan_count
+    FROM public.ai_plan_usage pu
+    WHERE pu.month_key LIKE to_char(now(), 'YYYY-MM') || '%'
+    GROUP BY pu.user_id
+  ) pu ON pu.user_id = u.id
   LEFT JOIN (
     SELECT ps.user_id, COUNT(*) AS payment_count
     FROM public.payment_submissions ps
