@@ -481,6 +481,8 @@ export interface PlanContext {
   occasion?: string | null;
   dietary?: string | null;
   notes?: string | null;
+  /** Meal being planned ("breakfast" | "lunch" | "dinner" | "supper" | ...). */
+  mealType?: string | null;
 }
 
 async function _selectAndCompose(
@@ -498,6 +500,7 @@ async function _selectAndCompose(
 ): Promise<{ plans: AIPlan[]; skeletons: ItineraryPlanSkeleton[] }> {
   const cuisines = parseTagCsv(cuisine);
   const activities = parseTagCsv(activity);
+  const mealType = context?.mealType?.trim().toLowerCase() || undefined;
 
   let skeletons: ItineraryPlanSkeleton[] = [];
   let selectionTimedOut = false;
@@ -506,7 +509,7 @@ async function _selectAndCompose(
       setTimeout(() => { selectionTimedOut = true; resolve([]); }, 12000),
     );
     skeletons = await Promise.race([
-      selectItineraryVenues({ budget, vibe, cuisines, activities, people, stops, excludedVenueNames, location, pinnedVenueNames }),
+      selectItineraryVenues({ budget, vibe, cuisines, activities, people, stops, excludedVenueNames, location, pinnedVenueNames, mealType }),
       selectionTimeout,
     ]);
   } catch (err) {
@@ -551,6 +554,7 @@ async function _selectAndCompose(
           occasion: context?.occasion ?? "",
           dietary: context?.dietary ?? "",
           notes: context?.notes ?? "",
+          mealType: mealType ?? "",
           plans: [toEdgeSkeleton(skeleton)],
         },
       });
@@ -760,6 +764,7 @@ export async function reshufflePlanMeals(
         occasion: params.context?.occasion ?? "",
         dietary: params.context?.dietary ?? "",
         notes: params.context?.notes ?? "",
+        mealType: params.context?.mealType?.trim().toLowerCase() ?? "",
         plans: [toEdgeSkeleton(skeleton)],
         previousDishes,
       },

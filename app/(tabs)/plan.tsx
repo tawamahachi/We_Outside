@@ -121,6 +121,8 @@ interface GenParams {
   stops: number;
   cuisine: string;
   activity: string;
+  /** Meal being planned — "breakfast" | "lunch" | "dinner" | ... ("dinner" for a night out). */
+  mealType: string;
 }
 
 const AnimatedPressableBase = Animated.createAnimatedComponent(Pressable);
@@ -185,10 +187,12 @@ export default function PlanScreen() {
   const stops = Number(params.stops) || 4;
   const cuisine = (params.cuisine as string) || "";
   const activity = (params.activity as string) || "";
+  // Multi-stop route params are an evening out unless told otherwise.
+  const mealType = (params.mealType as string) || "dinner";
 
   const insets = useSafeAreaInsets();
   const lastGenParamsRef = useRef<GenParams>({
-    budget, vibe, location, transport, people, stops, cuisine, activity,
+    budget, vibe, location, transport, people, stops, cuisine, activity, mealType,
   });
 
   const [screenState, setScreenState] = useState<
@@ -344,6 +348,7 @@ export default function PlanScreen() {
         p.cuisine,
         p.activity,
         exclusions.length ? exclusions : undefined,
+        { mealType: p.mealType || "dinner" },
       );
       setPlans(nextPlans);
       setSkeletons(nextSkeletons);
@@ -393,6 +398,7 @@ export default function PlanScreen() {
         location: rp.location,
         transport: rp.transport,
         previousPlan: selectedPlan ?? undefined,
+        context: { mealType: rp.mealType || "dinner" },
       });
       setPlans((prev) => {
         const next = [...prev];
@@ -484,6 +490,8 @@ export default function PlanScreen() {
         ? [mealCravingTag, ...setupCuisines.map(titleCase)].filter(Boolean).join(",")
         : setupCuisines.join(",").toLowerCase(),
       activity: isMeal ? "" : setupActivities.join(",").toLowerCase(),
+      // "Compose my evening" is a night out — dinner venues only.
+      mealType: isMeal ? setupMealType : "dinner",
     };
     setShowSetup(false);
     setShowQuestionnaire(false);
@@ -503,6 +511,7 @@ export default function PlanScreen() {
         stops: Number(builtParams.stops) || 3,
         cuisine: "",
         activity: "",
+        mealType: "dinner",
       };
       successHaptic().catch(() => {});
       setShowSetup(false);

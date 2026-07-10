@@ -342,6 +342,16 @@ export default function ConciergeScreen() {
       .reverse()
       .find((m) => m.role === "assistant" && m.understanding)?.understanding;
 
+    // Map Tari's timing onto a meal type so the breakdown never composes a
+    // tea/coffee order for an evening route. Evening is the default — most
+    // concierge plans are nights out.
+    const timing = (understanding?.timing ?? "").toLowerCase();
+    const mealType = /breakfast|brunch|morning/.test(timing)
+      ? "breakfast"
+      : /lunch|midday|noon|afternoon/.test(timing)
+        ? "lunch"
+        : "dinner";
+
     try {
       const generated = await generateAIPlans(
         option.budget,
@@ -358,6 +368,7 @@ export default function ConciergeScreen() {
           occasion: understanding?.occasion ?? null,
           dietary: understanding?.dietary ?? null,
           notes: understanding?.notes ?? null,
+          mealType,
         },
       );
       const topPlan = generated.slice(0, 1);
@@ -373,13 +384,28 @@ export default function ConciergeScreen() {
         },
       ]);
     } catch (error: any) {
-      trackEvent("concierge_plan_gen_failed", { message: error?.message ?? "unknown" }).catch(() => {});
+      const msg = String(error?.message ?? "");
+      trackEvent("concierge_plan_gen_failed", { message: msg || "unknown" }).catch(() => {});
+      // Tell the user WHAT went wrong — a generic "snag" hides out-of-credits
+      // and connectivity behind the same shrug.
+      let text =
+        "I hit a snag pulling the exact meals for that route. Want to try another one?";
+      if (msg.includes("out of AI credits")) {
+        text =
+          "You've used all 5 of today's free AI credits, so I can't pull the meal breakdown right now. Your credits refill at midnight — the route above still stands.";
+      } else if (msg === "CONNECTIVITY_NO_INTERNET") {
+        text =
+          "You look offline — I couldn't reach the kitchen. Check your connection and tap the route again.";
+      } else if (msg === "CONNECTIVITY_POOR") {
+        text =
+          "Your connection is too slow to pull menus right now. Give it a moment and tap the route again.";
+      }
       setMessages((current) => [
         ...current,
         {
           id: `assistant-${Date.now()}`,
           role: "assistant",
-          text: "I hit a snag pulling the exact meals for that route. Want to try another one?",
+          text,
         },
       ]);
     } finally {

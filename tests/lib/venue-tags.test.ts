@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   classifyActivities,
   classifyCuisines,
+  classifyMealTypes,
   cuisineToCountry,
 } from "../../lib/venue-tags";
 
@@ -40,6 +41,46 @@ describe("venue-tags · classifyActivities", () => {
 
   it("matches the lowercased chip vocabulary (incl. spaces)", () => {
     expect(classifyActivities("City Rink", "Roller skating rink")).toContain("roller skating");
+  });
+});
+
+describe("venue-tags · classifyMealTypes", () => {
+  it("never tags a coffee shop / bakery / tea room with dinner", () => {
+    for (const [name, category] of [
+      ["Aroma Caffè", "Coffee shop"],
+      ["Maize & Mingle Cafe", "Café"],
+      ["Sweet Crumb", "Bakery"],
+      ["The Tea Room", "Tea room"],
+    ] as const) {
+      const meals = classifyMealTypes(name, category);
+      expect(meals).not.toContain("dinner");
+      expect(meals).toContain("breakfast");
+    }
+  });
+
+  it("tags restaurants, grills and bars as dinner venues", () => {
+    expect(classifyMealTypes("The Smokehouse", "Grill restaurant")).toContain("dinner");
+    expect(classifyMealTypes("Spur Zimbabwe", "Steakhouse")).toContain("supper");
+    const bar = classifyMealTypes("Harare Sports Bar", "Bar");
+    expect(bar).toContain("dinner");
+    expect(bar).toContain("drinks");
+  });
+
+  it("defaults unknown venues to lunch + dinner (safe generic)", () => {
+    const meals = classifyMealTypes("Mystery Spot", "");
+    expect(meals).toContain("lunch");
+    expect(meals).toContain("dinner");
+    expect(meals).not.toContain("breakfast");
+  });
+
+  it("picks up explicit breakfast signals in the name", () => {
+    expect(classifyMealTypes("Sunrise Grill", "Restaurant")).toContain("breakfast");
+  });
+
+  it("a café-grill hybrid serves both morning and evening", () => {
+    const meals = classifyMealTypes("Garden Café & Grill", "Restaurant");
+    expect(meals).toContain("breakfast");
+    expect(meals).toContain("dinner");
   });
 });
 

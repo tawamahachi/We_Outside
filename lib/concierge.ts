@@ -9,6 +9,7 @@ import {
 } from "./restaurants";
 import { supabase } from "./supabase";
 import { searchAndFetchVenues } from "./venue-search";
+import { classifyMealTypes } from "./venue-tags";
 
 export interface ConciergeStopItem {
   type: "food" | "activity";
@@ -281,6 +282,7 @@ async function buildVenueSnapshot(limit = 30): Promise<VenueSnapshot> {
         cuisines && `cuisine: ${cuisines}`,
         vibes && `vibe: ${vibes}`,
         activities && `activities: ${activities}`,
+        `serves: ${classifyMealTypes(venue.name, venue.category).join(", ")}`,
         price,
         area && `area: ${area}`,
         venue.menu_item_count ? `${venue.menu_item_count} menu items` : "",
@@ -365,6 +367,7 @@ async function buildVenueSnapshotRAG(
           cuisines && `cuisine: ${cuisines}`,
           vibes && `vibe: ${vibes}`,
           activities && `activities: ${activities}`,
+          `serves: ${classifyMealTypes(venue.name, venue.category).join(", ")}`,
           price,
           rawArea && `area: ${rawArea}`,
           venue.menu_item_count ? `${venue.menu_item_count} menu items` : "",

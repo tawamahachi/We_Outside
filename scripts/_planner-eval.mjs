@@ -221,6 +221,7 @@ async function testCompose() {
     occasion: "anniversary",
     dietary: "vegetarian",
     notes: "she loves candlelit spots",
+    mealType: "dinner",
     plans: [SKELETON],
   };
   let data = await callEdge(body);
@@ -280,6 +281,7 @@ async function testBigBudget() {
     occasion: "birthday",
     dietary: "",
     notes: "",
+    mealType: "dinner",
     plans: [
       {
         variant: "experience",

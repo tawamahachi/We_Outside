@@ -100,3 +100,58 @@ export function cuisineToCountry(cuisines: string[]): string {
   }
   return "Zimbabwe";
 }
+
+// ── Meal-type detection ───────────────────────────────────────────────────────
+// Which meals a venue can plausibly serve, derived from its name + category.
+// "supper" is treated as an alias of dinner (common Zim usage). The core
+// guarantee: a coffee shop / bakery / tea room is NEVER tagged dinner, so a
+// night-out plan can't land on a tea-and-cake café.
+
+export const MEAL_TYPES = ["breakfast", "brunch", "lunch", "dinner", "supper", "snack", "drinks"] as const;
+export type MealType = (typeof MEAL_TYPES)[number];
+
+/** Daytime-only venues: cafés, coffee shops, bakeries, tea rooms, juice bars.
+ *  NB: no trailing \b after the accented vowel — \b is ASCII-only in JS, so
+ *  "\bcafé\b" would never match. */
+const DAYTIME_ONLY_RE =
+  /\bcaff?[eéè]|coffee|espresso bar|bakery|patisserie|tea (?:room|house|garden)|juice bar|smoothie|ice.?cream|creamery|dessert|donut|doughnut|pancake|waffle|brunch spot/;
+
+/** Evening-capable venues: restaurants, grills, bars — anything that serves supper. */
+const EVENING_RE =
+  /restaurant|grill|steakhouse|chophouse|smokehouse|shisa.?nyama|braai|\bbar\b|pub|tavern|lounge|bistro|brasserie|nightclub|\bclub\b|fine dining|buffet|pizzeria|takeaway|fast food|food court|eatery|kitchen|diner|sports bar|wine bar|cocktail/;
+
+/** Explicit breakfast signals in the name ("All-Day Breakfast", "Sunrise Café"). */
+const BREAKFAST_RE = /breakfast|brunch|sunrise|morning/;
+
+const DRINKS_RE = /\bbar\b|pub|tavern|lounge|nightclub|\bclub\b|shisha|cocktail|brewery|wine/;
+
+/**
+ * Classify which meal types a venue serves from its name + category text.
+ * Unknown venues default to lunch + dinner (safe for a generic restaurant);
+ * daytime-only venues get breakfast/brunch/lunch/snack and NO dinner.
+ */
+export function classifyMealTypes(...parts: (string | null | undefined)[]): MealType[] {
+  const text = normalise(parts.filter(Boolean).join(" \n "));
+  const daytime = DAYTIME_ONLY_RE.test(text);
+  const evening = EVENING_RE.test(text);
+  const out = new Set<MealType>();
+
+  if (daytime) {
+    out.add("breakfast");
+    out.add("brunch");
+    out.add("lunch");
+    out.add("snack");
+  }
+  if (evening || !daytime) {
+    // Evening-capable, or nothing matched at all (generic venue): lunch + dinner.
+    out.add("lunch");
+    out.add("dinner");
+    out.add("supper");
+  }
+  if (BREAKFAST_RE.test(text)) {
+    out.add("breakfast");
+    out.add("brunch");
+  }
+  if (DRINKS_RE.test(text)) out.add("drinks");
+  return [...out];
+}

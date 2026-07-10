@@ -20,6 +20,7 @@ import { supabase } from "./supabase";
 import {
   classifyActivities,
   classifyCuisines,
+  classifyMealTypes,
   cuisineToCountry,
 } from "./venue-tags";
 import type { MealItem, MealOption } from "./plan-types";
@@ -67,6 +68,8 @@ export interface RestaurantListItem {
   activities: string[];
   /** Country of origin derived from cuisines (e.g. "India"); "Zimbabwe" by default. */
   country: string;
+  /** Meals this venue plausibly serves (e.g. "breakfast", "dinner") — derived from name/category. */
+  mealTypes: string[];
   /** Number of priced menu items — 0 for pure activity venues. */
   menuItemCount: number;
 }
@@ -508,6 +511,7 @@ function mapListRow(r: RestaurantListViewRow): RestaurantListItem {
     typeof stored.country === "string" && stored.country
       ? stored.country
       : cuisineToCountry(cuisines);
+  const mealTypes = classifyMealTypes(r.name, r.category);
 
   return {
     id: r.id ?? "",
@@ -528,6 +532,7 @@ function mapListRow(r: RestaurantListViewRow): RestaurantListItem {
     cuisines,
     activities,
     country,
+    mealTypes,
     menuItemCount: Number(r.menu_item_count || 0),
   };
 }
@@ -1045,6 +1050,9 @@ export interface ItineraryCriteria {
   location?: string;
   /** Exact venue names to use (bypasses normal selection — used by concierge drill-down). */
   pinnedVenueNames?: string[];
+  /** Meal being planned ("breakfast" | "brunch" | "lunch" | "dinner" | "supper" | ...).
+   *  Venues that don't serve it are effectively never picked. */
+  mealType?: string;
 }
 
 const ACTIVITY_EMOJI: Record<string, string> = {
@@ -1148,11 +1156,16 @@ function rankFoodCandidates(
     stopBudget: number;
     variant: ItineraryVariant;
     chosen: Set<string>;
+    mealType?: string;
   },
 ): ScoredVenue[] {
-  const { vibe, cuisines, stopBudget, variant, chosen } = opts;
+  const { vibe, cuisines, stopBudget, variant, chosen, mealType } = opts;
   const score = (r: RestaurantListItem): number => {
     let s = 0;
+    // Wrong meal time (e.g. a coffee shop for dinner) — a penalty far outside
+    // RELEVANCE_BAND, so such venues are only ever picked when NOTHING that
+    // serves this meal exists in the pool.
+    if (mealType && r.mealTypes.length && !r.mealTypes.includes(mealType)) s -= 500;
     if (cuisines.length && r.cuisines.some((c) => cuisines.includes(c))) s += 100;
     if (vibe && r.vibes.includes(vibe)) s += 40;
     const fits = r.costPerPerson <= stopBudget;
@@ -1218,6 +1231,7 @@ export function assignItineraryVenues(
   rng: () => number = Math.random,
 ): RawItineraryPlan[] {
   const { budget, vibe = "", cuisines = [], activities = [], stops = 3, excludedVenueNames = [] } = criteria;
+  const mealType = criteria.mealType?.trim().toLowerCase() || undefined;
 
   const allFoodVenues = pool.filter((r) => r.menuItemCount > 0);
   if (allFoodVenues.length === 0) return [];
@@ -1255,6 +1269,7 @@ export function assignItineraryVenues(
         stopBudget: perFoodBudget,
         variant,
         chosen,
+        mealType,
       });
       // Sample from the top of the ranked list instead of always taking #1, so
       // repeat prompts surface different (still on-cuisine, on-budget) venues.
@@ -1333,7 +1348,7 @@ export async function selectItineraryVenues(
         queryParts.push(criteria.location);
       }
       if (criteria.budget) queryParts.push(`$${criteria.budget} per person`);
-      queryParts.push("dinner restaurant");
+      queryParts.push(criteria.mealType?.trim() || "dinner", "restaurant");
 
       const searchQuery = queryParts.join(" ").trim();
       if (searchQuery) {

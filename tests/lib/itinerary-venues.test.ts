@@ -43,6 +43,7 @@ function venue(over: Partial<RestaurantListItem> = {}): RestaurantListItem {
     cuisines: [],
     activities: [],
     country: "Zimbabwe",
+    mealTypes: [],
     menuItemCount: 8,
     ...over,
   };
@@ -102,6 +103,33 @@ describe("assignItineraryVenues · no venue appears twice in one generation", ()
       const plans = assignItineraryVenues(pool, { budget: 120, stops: 3 }, mulberry32(seed));
       const ids = plans.flatMap((p) => p.stops.map((s) => s.restaurant.id));
       expect(new Set(ids).size).toBe(ids.length);
+    }
+  });
+});
+
+describe("assignItineraryVenues · meal-time fit", () => {
+  it("never books a daytime café for a dinner plan while dinner venues exist", () => {
+    // 6 cafés (higher rated!) + 9 dinner-capable restaurants.
+    const cafes = Array.from({ length: 6 }, () =>
+      venue({ rating: 5, mealTypes: ["breakfast", "brunch", "lunch", "snack"] }),
+    );
+    const cafeIds = new Set(cafes.map((c) => c.id));
+    const restaurants = Array.from({ length: 9 }, () =>
+      venue({ rating: 4, mealTypes: ["lunch", "dinner", "supper"] }),
+    );
+    const pool = [...cafes, ...restaurants];
+
+    for (let seed = 1; seed <= 30; seed++) {
+      const plans = assignItineraryVenues(
+        pool,
+        { budget: 90, stops: 3, mealType: "dinner" },
+        mulberry32(seed),
+      );
+      for (const p of plans) {
+        for (const s of p.stops) {
+          expect(cafeIds.has(s.restaurant.id)).toBe(false);
+        }
+      }
     }
   });
 });
