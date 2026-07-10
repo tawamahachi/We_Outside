@@ -817,22 +817,10 @@ export interface PlanMenuItem {
   type: string;
 }
 
-export interface MealSet {
-  label: string;
-  items: PlanMenuItem[];
-  total: number;
-}
-
-export interface PlanStop {
-  stopNumber: number;
-  role: "cafe" | "lunch" | "dinner" | "drinks" | "dessert";
-  roleLabel: string;
-  restaurant: RestaurantListItem;
-  mealSets: MealSet[];
-}
+export type PlanStopRole = "cafe" | "lunch" | "dinner" | "drinks" | "dessert";
 
 const STOP_DEFS: Array<{
-  role: PlanStop["role"];
+  role: PlanStopRole;
   label: string;
   budgetPct: number;
 }> = [
@@ -844,24 +832,6 @@ const STOP_DEFS: Array<{
 ];
 
 const SET_LABELS = ["Set A", "Set B", "Set C"];
-
-/** Fetch priced menu items for a restaurant from Supabase */
-async function getMenuItemsForPlan(
-  restaurantId: string,
-): Promise<PlanMenuItem[]> {
-  const { data } = await supabase
-    .from("menu_items")
-    .select("name, price, item_type")
-    .eq("restaurant_id", restaurantId)
-    .gt("price", 0);
-
-  if (!data) return [];
-  return data.map((item) => ({
-    name: item.name,
-    price: item.price ?? 0,
-    type: item.item_type ?? "main",
-  }));
-}
 
 // ─── Variety helpers ─────────────────────────────────────────────────────────
 // The planner is otherwise fully deterministic: identical inputs produced the
@@ -902,147 +872,147 @@ function weightedTopIndex(count: number, rng: () => number): number {
   return 0;
 }
 
-/**
- * Build a single balanced meal combo.
- * 1 main + 1 starter/side + 1 drink, fitting within stopBudget.
- *
- * Each candidate pool is shuffled so the combo isn't the same fixed pick every
- * time the same venue recurs — the price/budget constraints still apply.
- */
-function buildMealCombo(
-  allItems: PlanMenuItem[],
-  stopBudget: number,
-  exclude: Set<string>,
-  rng: () => number = Math.random,
-): PlanMenuItem[] | null {
-  const mains = shuffled(
-    allItems.filter((i) => i.type === "main" && !exclude.has(i.name)),
-    rng,
-  );
-  const starters = shuffled(
-    allItems.filter(
-      (i) => (i.type === "starter" || i.type === "side") && !exclude.has(i.name),
-    ),
-    rng,
-  );
-  const drinks = shuffled(
-    allItems.filter((i) => i.type === "drink" && !exclude.has(i.name)),
-    rng,
-  );
-  const desserts = shuffled(
-    allItems.filter((i) => i.type === "dessert" && !exclude.has(i.name)),
-    rng,
-  );
-  const food = allItems.filter(
-    (i) => i.type !== "drink" && !exclude.has(i.name),
-  );
+// ─── Dish-name classifiers ────────────────────────────────────────────────────
+// `menu_items.item_type` defaults to "main" when the importer couldn't tell, so
+// untyped drinks ("Teas", "Sparkling Water") masquerade as mains and used to
+// anchor drink-only "meals". The NAME is the more honest signal: these
+// classifiers guard every place an item is allowed to anchor a combo.
 
-  let mainPick: PlanMenuItem | null = null;
-  for (const m of mains) {
-    if (m.price <= stopBudget) {
-      mainPick = m;
-      break;
-    }
-  }
-  if (!mainPick) {
-    const sorted = [...food].sort((a, b) => b.price - a.price);
-    mainPick = sorted.length > 0 ? sorted[0] : null;
-  }
-  if (!mainPick) return null;
+/** Names that clearly describe real food — overrides drink/side word hits
+ *  ("Steak in red wine sauce", "Fish & Chips"). */
+const FOOD_NAME_HINT_RE =
+  /\b(steak|t-?bone|beef|chicken|pork|lamb|goat|oxtail|fish|bream|kapenta|prawns?|calamari|burgers?|pizzas?|pasta|spaghetti|linguine|penne|lasagn\w*|noodles?|wraps?|sandwich|toastie|panini|platter|ribs?|wings?|schnitzel|curry|stew|sadza|bowl|omelette|benedict|breakfast|salad|pie|quiche|halloumi|falafel|kebab|shawarma|espetada|gango|braai)\b/i;
 
-  const combo: PlanMenuItem[] = [mainPick];
+const DRINK_NAME_RE =
+  /\b(teas?|coffee|espresso|cappuccino|latte|americano|mocha|macchiato|juice|sodas?|soft drinks?|water|beers?|lager|cider|wines?|gin|vodka|whisk(e)?y|brandy|rum|cocktails?|mocktails?|milkshakes?|smoothies?|lemonade|coke|coca[- ]?cola|fanta|sprite|pepsi|cordial|hot chocolate|cocoa|frappe|cold brew|tonic|energy drink|red bull|drinks?)\b/i;
 
-  const sideOptions = starters.filter((s) => s.name !== mainPick!.name);
-  let sidePick: PlanMenuItem | null =
-    sideOptions.find(
-      (s) => s.price <= Math.max(stopBudget - mainPick!.price, 5),
-    ) ?? null;
-  if (!sidePick)
-    sidePick = desserts.find((d) => d.name !== mainPick!.name) ?? null;
-  if (!sidePick)
-    sidePick =
-      mains.find((m) => m.name !== mainPick!.name && !exclude.has(m.name)) ??
-      null;
-  if (sidePick) combo.push(sidePick);
+/** True when a dish NAME reads as a beverage (used for AI output too, where no
+ *  item_type exists). Food-hinted names are never drinks. */
+export function looksLikeDrinkName(name: string): boolean {
+  const n = String(name ?? "");
+  if (FOOD_NAME_HINT_RE.test(n)) return false;
+  return DRINK_NAME_RE.test(n);
+}
 
-  const drinkBudget = stopBudget - combo.reduce((s, i) => s + i.price, 0);
-  const drinkPick =
-    drinks.find((d) => d.price <= Math.max(drinkBudget, 5)) ?? null;
-  if (drinkPick) combo.push(drinkPick);
+const SIDE_NAME_RE =
+  /\b(onion rings|coleslaw|slaw|garlic bread|bread rolls?|side salad|garden salad|extras?|add[- ]?ons?)\b|^\s*(hand[- ]cut\s+)?(chips|fries)\s*$/i;
 
-  return combo.length >= 2 ? combo : null;
+function isDrinkItem(it: PlanMenuItem): boolean {
+  return it.type === "drink" || looksLikeDrinkName(it.name);
+}
+
+/** Can this item anchor a meal? Not a drink, not a typed/named side-dish. */
+function isAnchorItem(it: PlanMenuItem): boolean {
+  if (isDrinkItem(it)) return false;
+  if (it.type === "side" || it.type === "starter" || it.type === "dessert") return false;
+  if (FOOD_NAME_HINT_RE.test(it.name)) return true;
+  return !SIDE_NAME_RE.test(it.name);
 }
 
 /**
- * Builds a curated date plan with up to 5 stops.
- * Now async — queries Supabase for restaurants and menu items.
+ * True when a venue's menu can feed `people` a real meal near this stop budget:
+ * at least 2 distinct anchor dishes priced within a person's share (so the 3
+ * suggestion sets aren't forced onto one dish). Cafés that are all $2 teas plus
+ * one $18 pasta fail this and get re-picked by selectItineraryVenues.
  */
-export async function getPlanStops(
-  budget: number,
-  vibe: string,
-): Promise<PlanStop[]> {
-  let pool = await getAllRestaurants();
-  if (vibe) {
-    const vibePool = pool.filter((r) => r.vibes.includes(vibe));
-    if (vibePool.length >= 5) pool = vibePool;
+export function canMenuFeedParty(
+  items: PlanMenuItem[],
+  stopBudget: number,
+  people: number,
+): boolean {
+  const perHead = stopBudget / Math.max(1, people);
+  // ponytail: 1.25 slack — a slightly-over anchor is fine, is_extra flags it
+  const affordable = items.filter(
+    (i) => isAnchorItem(i) && i.price <= perHead * 1.25,
+  );
+  return new Set(affordable.map((i) => i.name)).size >= 2;
+}
+
+/**
+ * Build ONE complete party order: an anchor dish as a portion per person (or
+ * the priciest affordable anchor when nothing fits — flagged is_extra later),
+ * a drink per person when the menu lists any, and one shared side/starter/
+ * dessert if budget remains. `tier` walks value → middle → treat across a
+ * stop's sets so the user sees a real spread, not three cheapest-escapes.
+ */
+function buildPartyCombo(
+  allItems: PlanMenuItem[],
+  stopBudget: number,
+  people: number,
+  exclude: Set<string>,
+  tier: number,
+  rng: () => number = Math.random,
+): PlanMenuItem[] | null {
+  const fresh = (pred: (i: PlanMenuItem) => boolean) =>
+    allItems.filter((i) => pred(i) && !exclude.has(i.name));
+
+  // Anchor pool: fresh anchors → fresh non-drink food (side-typed real food on
+  // sparse menus) → any anchor even if already used (small-menu reuse floor).
+  let anchors = fresh(isAnchorItem);
+  if (!anchors.length) anchors = fresh((i) => !isDrinkItem(i));
+  if (!anchors.length) anchors = allItems.filter(isAnchorItem);
+  if (!anchors.length) return null; // menu is drinks-only — no meal here
+
+  const drinksAll = allItems.filter(isDrinkItem);
+  const drinksFresh = drinksAll.filter((d) => !exclude.has(d.name));
+  const drinks = (drinksFresh.length ? drinksFresh : drinksAll)
+    .slice()
+    .sort((a, b) => a.price - b.price);
+  const cheapestDrink = drinks[0]?.price ?? 0;
+
+  // Pick the anchor by tier among those that leave room for everyone's drink.
+  const byPrice = anchors.slice().sort((a, b) => a.price - b.price);
+  const fitting = byPrice.filter(
+    (a) => (a.price + cheapestDrink) * people <= stopBudget,
+  );
+  let anchor: PlanMenuItem;
+  if (fitting.length) {
+    const idx =
+      tier <= 0 ? 0 : tier === 1 ? Math.floor((fitting.length - 1) / 2) : fitting.length - 1;
+    anchor = fitting[idx];
+  } else {
+    anchor = byPrice[0]; // cheapest real meal — over budget, is_extra will show
   }
-  pool.sort((a, b) => b.rating - a.rating);
 
-  const chosen: string[] = [];
-  const stops: PlanStop[] = [];
+  const combo: PlanMenuItem[] = Array.from({ length: people }, () => anchor);
 
-  for (const def of STOP_DEFS) {
-    const stopBudget = Math.round(budget * def.budgetPct);
-
-    let restaurant: RestaurantListItem | null = null;
-    const withinBudget = pool.filter(
-      (r) =>
-        r.costPerPerson <= Math.max(stopBudget, 10) && !chosen.includes(r.id),
-    );
-    restaurant =
-      withinBudget[0] ?? pool.find((r) => !chosen.includes(r.id)) ?? null;
-    if (!restaurant) continue;
-    chosen.push(restaurant.id);
-
-    const allItems = await getMenuItemsForPlan(restaurant.id);
-    const sets: MealSet[] = [];
-    const usedItems = new Set<string>();
-
-    for (let s = 0; s < 3; s++) {
-      const combo = buildMealCombo(allItems, stopBudget, usedItems);
-      if (!combo) break;
-      for (const it of combo) usedItems.add(it.name); // track every dish, not just the main
-      sets.push({
-        label: SET_LABELS[s],
-        items: combo,
-        total: combo.reduce((sum, i) => sum + i.price, 0),
-      });
-    }
-
-    stops.push({
-      stopNumber: stops.length + 1,
-      role: def.role,
-      roleLabel: def.label,
-      restaurant,
-      mealSets: sets,
-    });
+  if (drinks.length) {
+    const spent = anchor.price * people;
+    const dFitting = drinks.filter((d) => spent + d.price * people <= stopBudget);
+    const pool = dFitting.length ? dFitting : drinks;
+    const idx =
+      tier <= 0 ? 0 : tier === 1 ? Math.floor((pool.length - 1) / 2) : pool.length - 1;
+    combo.push(...Array.from({ length: people }, () => pool[idx]));
   }
 
-  return stops;
+  // Spend remaining budget on ONE shared side/starter/dessert.
+  const spent = combo.reduce((s, i) => s + i.price, 0);
+  const extra = shuffled(
+    fresh(
+      (i) =>
+        !isDrinkItem(i) &&
+        i.name !== anchor.name &&
+        (i.type === "side" || i.type === "starter" || i.type === "dessert" ||
+          SIDE_NAME_RE.test(i.name)),
+    ),
+    rng,
+  ).find((e) => spent + e.price <= stopBudget);
+  if (extra) combo.push(extra);
+
+  return combo;
 }
 
 // ─── AI Itinerary Selection (deterministic venue picker) ─────────────────────
 // Code picks the venues — matched by cuisine/country + vibe + activity + budget,
 // de-duplicated across all 3 plan options, with over-budget flagged — then the
-// AI only writes meal combos + copy (see lib/ai-planner.ts). Reuses the same
-// budget split, dedup tracker and combo builder as getPlanStops().
+// AI only writes meal combos + copy (see lib/ai-planner.ts).
 
 export type ItineraryVariant = "balanced" | "experience" | "budget";
 
 export interface ItineraryStopPlan {
-  role: PlanStop["role"] | "activity";
+  role: PlanStopRole | "activity";
   roleLabel: string;
-  /** Per-person budget allotted to this stop. */
+  /** TOTAL party budget allotted to this stop (not per person). */
   stopBudget: number;
   restaurant: RestaurantListItem;
   isActivity: boolean;
@@ -1062,7 +1032,7 @@ export interface ItineraryPlanSkeleton {
 }
 
 export interface ItineraryCriteria {
-  /** Per-person budget for the whole night. */
+  /** TOTAL party budget for the whole night (matches the UI slider). */
   budget: number;
   vibe?: string;
   cuisines?: string[];
@@ -1130,25 +1100,26 @@ export function toMealOption(
 }
 
 /**
- * Build up to 3 combos for a stop. Every dish is unique across the sets when the
- * menu is large enough; on a small menu it falls back to combos that at least use
- * a main course not yet used at this stop, so the sets never become identical.
+ * Build up to 3 complete party combos for a stop (value → middle → treat).
+ * Each set anchors on a different dish when the menu allows, feeds the whole
+ * party (portion per person + drink per person), and spends toward the stop's
+ * total budget instead of minimising it. Never emits a drink-only set.
  */
 export function buildStopCombos(
   items: PlanMenuItem[],
   stopBudget: number,
   usedItems: Set<string>,
   rng: () => number = Math.random,
+  people: number = 1,
 ): MealOption[] {
   const out: MealOption[] = [];
-  const usedMains = new Set<string>(); // within-stop floor for the small-menu fallback
+  const seenSets = new Set<string>(); // guard against identical small-menu repeats
   for (let s = 0; s < 3; s++) {
-    // Prefer a combo that repeats no dish at all; if the menu is too small for
-    // that, accept one that at least uses a main we haven't used here yet.
-    let combo = buildMealCombo(items, stopBudget, usedItems, rng);
-    if (!combo) combo = buildMealCombo(items, stopBudget, usedMains, rng);
+    const combo = buildPartyCombo(items, stopBudget, people, usedItems, s, rng);
     if (!combo) break;
-    if (combo[0]) usedMains.add(combo[0].name);
+    const key = combo.map((i) => i.name).sort().join("|");
+    if (seenSets.has(key)) break; // menu exhausted — identical set adds nothing
+    seenSets.add(key);
     for (const it of combo) usedItems.add(it.name); // track EVERY dish, not just the main
     out.push(toMealOption(combo, stopBudget, SET_LABELS[s]));
   }
@@ -1223,7 +1194,7 @@ function sampleRankedVenue(
 }
 
 export interface RawItineraryStop {
-  role: PlanStop["role"] | "activity";
+  role: PlanStopRole | "activity";
   roleLabel: string;
   stopBudget: number;
   restaurant: RestaurantListItem;
@@ -1400,14 +1371,46 @@ export async function selectItineraryVenues(
     }
   }
 
-  const rawByVariant = assignItineraryVenues(pool, criteria);
+  let rawByVariant = assignItineraryVenues(pool, criteria);
   if (rawByVariant.length === 0) return [];
 
   // ── Batch-fetch menus, then build combos with cross-variant different-dish tracking ──
-  const foodIds = Array.from(
-    new Set(rawByVariant.flatMap((v) => v.stops.filter((s) => !s.isActivity).map((s) => s.restaurant.id))),
-  );
-  const menus = await getMenuItemsForRestaurants(foodIds);
+  const collectFoodIds = (plans: RawItineraryPlan[]) =>
+    Array.from(
+      new Set(plans.flatMap((v) => v.stops.filter((s) => !s.isActivity).map((s) => s.restaurant.id))),
+    );
+  const people = Math.max(1, criteria.people ?? 2);
+  const menus = await getMenuItemsForRestaurants(collectFoodIds(rawByVariant));
+
+  // ── Feedability gate: re-pick venues whose menus can't feed the party ────────
+  // A café of $2 teas with one $18 pasta ranks well on cost but can't serve a
+  // real meal for this budget — swap those venues out and assign again.
+  // ponytail: one retry pass; replacement venues aren't re-checked.
+  if (!criteria.pinnedVenueNames?.length) {
+    const unfeedable = new Set<string>();
+    for (const v of rawByVariant) {
+      for (const s of v.stops) {
+        if (s.isActivity) continue;
+        if (!canMenuFeedParty(menus.get(s.restaurant.id) ?? [], s.stopBudget, people)) {
+          unfeedable.add(s.restaurant.id);
+        }
+      }
+    }
+    if (unfeedable.size) {
+      const trimmed = pool.filter((r) => !unfeedable.has(r.id));
+      const retry = assignItineraryVenues(trimmed, criteria);
+      if (retry.length) {
+        const missing = collectFoodIds(retry).filter((id) => !menus.has(id));
+        if (missing.length) {
+          for (const [id, items] of await getMenuItemsForRestaurants(missing)) {
+            menus.set(id, items);
+          }
+        }
+        rawByVariant = retry;
+      }
+    }
+  }
+
   const usedItemsByVenue = new Map<string, Set<string>>();
 
   return rawByVariant.map(({ variant, stops: rawStops }) => ({
@@ -1423,7 +1426,7 @@ export async function selectItineraryVenues(
       return {
         ...s,
         menuItems: items,
-        fallbackMealOptions: s.isActivity ? [] : buildStopCombos(items, s.stopBudget, usedItems),
+        fallbackMealOptions: s.isActivity ? [] : buildStopCombos(items, s.stopBudget, usedItems, Math.random, people),
       };
     }),
   }));

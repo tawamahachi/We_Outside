@@ -8,7 +8,12 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
 }));
 vi.mock("../../lib/supabase", () => ({ supabase: {} }));
 
-import { buildStopCombos, type PlanMenuItem } from "../../lib/restaurants";
+import {
+  buildStopCombos,
+  canMenuFeedParty,
+  looksLikeDrinkName,
+  type PlanMenuItem,
+} from "../../lib/restaurants";
 
 type Sets = ReturnType<typeof buildStopCombos>;
 const allDishes = (sets: Sets) => sets.flatMap((s) => s.items.map((i) => i.dish));
@@ -57,5 +62,59 @@ describe("buildStopCombos · variety", () => {
     const dishes = allDishes(sets);
     expect(dishes).not.toContain("Fairy Breakfast");
     expect(dishes).not.toContain("All Day Breakfast");
+  });
+});
+
+/** Menu with a real value→treat spread for a party of two on a $20 stop. */
+const partyMenu: PlanMenuItem[] = [
+  { name: "Cheese Burger", price: 6, type: "main" },
+  { name: "Hawaiian Pizza", price: 10, type: "main" },
+  { name: "Half Chicken", price: 14, type: "main" },
+  { name: "Soft Drink", price: 2, type: "drink" },
+  { name: "Fruit Juice", price: 3, type: "drink" },
+  { name: "House Beer", price: 4, type: "drink" },
+  { name: "Side Salad", price: 2.5, type: "side" },
+];
+
+/** Café whose untyped drinks masquerade as mains (item_type defaults to "main"). */
+const cafeTrap: PlanMenuItem[] = [
+  { name: "Teas", price: 2, type: "main" }, // mistyped drink
+  { name: "Sparkling Water", price: 4, type: "main" }, // mistyped drink
+  { name: "Espresso", price: 3, type: "drink" },
+  { name: "Bacon Plate", price: 10, type: "main" },
+  { name: "Linguine with Pesto", price: 18, type: "main" },
+];
+
+describe("buildStopCombos · complete party meals", () => {
+  it("feeds the whole party: a portion per person plus a drink each", () => {
+    const sets = buildStopCombos(partyMenu, 20, new Set(), () => 0, 2);
+    expect(sets).toHaveLength(3);
+    for (const s of sets) {
+      const drinks = s.items.filter((i) => looksLikeDrinkName(i.dish));
+      expect(drinks).toHaveLength(2); // one drink per person
+      expect(s.items.length - drinks.length).toBeGreaterThanOrEqual(2); // food portions for both
+    }
+    // The value set fits the budget; the spread actually uses the money.
+    expect(sets[0].combo_total).toBeLessThanOrEqual(20);
+    expect(Math.max(...sets.map((s) => s.combo_total))).toBeGreaterThanOrEqual(14);
+  });
+
+  it("never emits a drink-only set, even when drinks are mistyped as mains", () => {
+    const sets = buildStopCombos(cafeTrap, 20, new Set(), () => 0, 2);
+    expect(sets.length).toBeGreaterThanOrEqual(1);
+    for (const s of sets) {
+      expect(s.items.some((i) => !looksLikeDrinkName(i.dish))).toBe(true);
+    }
+  });
+});
+
+describe("canMenuFeedParty (venue feedability gate)", () => {
+  it("rejects a drinks-café whose real mains bust the per-person share", () => {
+    // Only Bacon Plate ($10) fits a $10/head share — one anchor can't fill 3 sets.
+    expect(canMenuFeedParty(cafeTrap, 20, 2)).toBe(false);
+  });
+
+  it("accepts a menu with several affordable anchors", () => {
+    expect(canMenuFeedParty(partyMenu, 20, 2)).toBe(true);
   });
 });

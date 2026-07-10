@@ -13,7 +13,11 @@ import type {
   AIPlan,
   AIPlansResponse,
 } from "./plan-types";
-import { selectItineraryVenues, type ItineraryPlanSkeleton } from "./restaurants";
+import {
+  selectItineraryVenues,
+  looksLikeDrinkName,
+  type ItineraryPlanSkeleton,
+} from "./restaurants";
 
 type RestaurantRow = Database["public"]["Tables"]["restaurants"]["Row"];
 type VenueLocationRow = Pick<
@@ -527,35 +531,47 @@ async function _selectAndCompose(
 
   const deterministicPlans = skeletons.map((s) => skeletonToPlan(s));
 
-  let enhanced: AIPlan[] | null = null;
-  try {
-    const { data, error } = await supabase.functions.invoke("curate-vibe", {
-      body: {
-        action: "composeItineraries",
-        people,
-        budget,
-        vibe,
-        cuisine: cuisine ?? "",
-        activity: activity ?? "",
-        location: location ?? "",
-        transport: transport ?? "",
-        occasion: context?.occasion ?? "",
-        dietary: context?.dietary ?? "",
-        notes: context?.notes ?? "",
-        plans: skeletons.map(toEdgeSkeleton),
-      },
-    });
-    const options = (data?.data as AIPlansResponse | undefined)?.options;
-    if (!error && Array.isArray(options) && options.length) {
-      enhanced = mergeAiIntoSkeletons(skeletons, options as AiComposeOption[]);
+  // One edge call PER plan option, in parallel. A combined 3-plan call routinely
+  // blew the edge function's 150s wall clock (504) once combos became party-sized
+  // — per-plan calls are fast, and one plan's failure no longer sinks the others.
+  const composeOne = async (
+    skeleton: ItineraryPlanSkeleton,
+  ): Promise<AiComposeOption | null> => {
+    try {
+      const { data, error } = await supabase.functions.invoke("curate-vibe", {
+        body: {
+          action: "composeItineraries",
+          people,
+          budget,
+          vibe,
+          cuisine: cuisine ?? "",
+          activity: activity ?? "",
+          location: location ?? "",
+          transport: transport ?? "",
+          occasion: context?.occasion ?? "",
+          dietary: context?.dietary ?? "",
+          notes: context?.notes ?? "",
+          plans: [toEdgeSkeleton(skeleton)],
+        },
+      });
+      const options = (data?.data as AIPlansResponse | undefined)?.options;
+      if (!error && Array.isArray(options) && options.length) {
+        return options[0] as AiComposeOption;
+      }
+    } catch (err) {
+      warnPlannerOnce(
+        "compose-failed",
+        "[ai-planner] AI compose unavailable, using deterministic plans",
+        err,
+      );
     }
-  } catch (err) {
-    warnPlannerOnce(
-      "compose-failed",
-      "[ai-planner] AI compose unavailable, using deterministic plans",
-      err,
-    );
-  }
+    return null;
+  };
+
+  const aiOptions = await Promise.all(skeletons.map(composeOne));
+  const enhanced = aiOptions.some(Boolean)
+    ? mergeAiIntoSkeletons(skeletons, aiOptions)
+    : null;
 
   const finalPlans = enhanced ?? deterministicPlans;
   const sanitised = sanitiseAIPlans(finalPlans);
@@ -848,19 +864,10 @@ function toEdgeSkeleton(skeleton: ItineraryPlanSkeleton) {
   };
 }
 
-/** Drinks that can't stand alone as a meal anchor (shared by dedup + sanitiser). */
-const NON_ANCHOR_DISHES = new Set([
-  "water",
-  "coke",
-  "soda",
-  "juice",
-  "still water",
-  "sparkling water",
-]);
-
-/** True when a combo still has at least one real food item (not just a drink). */
+/** True when a combo still has at least one real food item (not just drinks).
+ *  Name-based: catches espresso/tea/beer-only combos, not just water/soda. */
 function comboHasAnchor(items: MealItem[]): boolean {
-  return items.some((it) => !NON_ANCHOR_DISHES.has(it.dish.trim().toLowerCase()));
+  return items.some((it) => !looksLikeDrinkName(it.dish));
 }
 
 /** Lowercased, trimmed dish names of a combo (for cross-combo de-duplication). */
@@ -871,20 +878,35 @@ function comboDishKeys(combo: MealOption): string[] {
 }
 
 /**
- * Guarantee no dish repeats across a single stop's meal options. Items already
- * used in an earlier set are dropped; if that strips a set of its food anchor,
- * the deterministic (already-unique) fallback combo for that slot is used
- * instead — so the user always sees three genuinely different sets.
+ * Guarantee no FOOD dish repeats across a single stop's meal options (drinks
+ * may repeat — menus rarely list enough drinks for three parties, and stripping
+ * them would leave incomplete meals). Repeated food items are dropped; if that
+ * strips a set of its anchor — or the set never had one — the deterministic
+ * fallback combo for that slot is used instead, so the user always sees
+ * complete, genuinely different sets.
  */
 function dedupeStopMealOptions(
   combos: MealOption[],
   fallback: MealOption[],
   budget: number,
 ): MealOption[] {
-  const used = new Set<string>();
+  const keyOf = (dish: string) => dish.trim().toLowerCase();
+  const used = new Set<string>(); // food dishes only
+  const markUsed = (option: MealOption) => {
+    for (const it of option.items) {
+      if (!looksLikeDrinkName(it.dish)) used.add(keyOf(it.dish));
+    }
+  };
   return combos.map((combo, ci) => {
+    // Drink-only AI combo (no food anchor at all) — replace with the complete
+    // deterministic set for this slot instead of showing a non-meal.
+    if (!comboHasAnchor(combo.items)) {
+      const swap = fallback[ci] ?? combo;
+      markUsed(swap);
+      return swap;
+    }
     const fresh = combo.items.filter(
-      (it) => !used.has(it.dish.trim().toLowerCase()),
+      (it) => looksLikeDrinkName(it.dish) || !used.has(keyOf(it.dish)),
     );
     let next: MealOption;
     if (fresh.length === combo.items.length) {
@@ -903,15 +925,16 @@ function dedupeStopMealOptions(
       // De-duping gutted the combo — swap in the unique deterministic fallback.
       next = fallback[ci] ?? combo;
     }
-    for (const it of next.items) used.add(it.dish.trim().toLowerCase());
+    markUsed(next);
     return next;
   });
 }
 
-/** Overlay AI combos + copy onto skeletons; venues/order/times stay code-owned. */
+/** Overlay AI combos + copy onto skeletons; venues/order/times stay code-owned.
+ *  A null entry (that plan's compose call failed) keeps its deterministic base. */
 function mergeAiIntoSkeletons(
   skeletons: ItineraryPlanSkeleton[],
-  aiOptions: AiComposeOption[],
+  aiOptions: Array<AiComposeOption | null>,
 ): AIPlan[] {
   return skeletons.map((skeleton, i) => {
     const ai = aiOptions[i];
@@ -1011,15 +1034,10 @@ function sanitiseAIPlans(plans: AIPlan[]): AIPlan[] {
           continue;
         }
 
-        // Validate the remaining items form a sensible meal
-        // (at least one item that isn't purely a side/drink-only)
-        // Anything that isn't a bare drink counts as a food anchor — the AI
-        // prompt does the heavy lifting (see NON_ANCHOR_DISHES).
-        const hasAnchor = foodItems.some(
-          (item) => !NON_ANCHOR_DISHES.has(item.dish.trim().toLowerCase()),
-        );
-
-        if (!hasAnchor && foodItems.length < 2) {
+        // Validate the remaining items form a sensible meal: at least one item
+        // that isn't a beverage. Drink-only combos (espresso ×3, teas + water)
+        // are never shown, regardless of how many drinks they bundle.
+        if (!comboHasAnchor(foodItems)) {
           warnPlannerOnce(
             `sanitise-combo-noanchor-${plan.plan_title}-${option.combo_name}`,
             `[ai-planner] discarded drink-only combo: "${option.combo_name}"`,
