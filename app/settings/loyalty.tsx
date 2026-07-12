@@ -1,18 +1,15 @@
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { ArrowLeft, CreditCard, Shield } from "lucide-react-native";
+import { ArrowLeft, Award, Check } from "lucide-react-native";
 import { useTheme } from "@/context/ThemeContext";
 import {
   getPartnerLoyaltyWaitlistEnabled,
   setPartnerLoyaltyWaitlistEnabled,
 } from "@/lib/user-settings";
-
-const mono = {
-  ios: "Menlo",
-  android: "monospace",
-  default: "monospace",
-} as const;
+import { SoftCard } from "@/components/ui";
+import { serif, sans, RADIUS, SOFT_SHADOW_SM } from "@/lib/design";
+import { tapHaptic } from "@/lib/haptics";
 
 export default function LoyaltySettingsScreen() {
   const { colors } = useTheme();
@@ -24,6 +21,7 @@ export default function LoyaltySettingsScreen() {
   }, []);
 
   async function handleToggle() {
+    tapHaptic().catch(() => {});
     const next = !joined;
     setJoined(next);
     try {
@@ -36,127 +34,88 @@ export default function LoyaltySettingsScreen() {
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={{ padding: 20, paddingBottom: 48 }}
+      contentContainerStyle={{ padding: 20, paddingTop: 60, paddingBottom: 48 }}
+      showsVerticalScrollIndicator={false}
     >
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 12,
-          marginTop: 36,
-          marginBottom: 20,
-        }}
-      >
+      {/* Header */}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 14, marginBottom: 24 }}>
         <Pressable
-          onPress={() => router.back()}
+          onPress={() => { tapHaptic().catch(() => {}); router.back(); }}
           style={{
-            width: 40,
-            height: 40,
+            width: 36,
+            height: 36,
+            borderRadius: RADIUS.soft,
             alignItems: "center",
             justifyContent: "center",
-            borderWidth: 1,
-            borderColor: colors.textPrimary,
+            backgroundColor: colors.surface,
+            ...SOFT_SHADOW_SM,
           }}
         >
-          <ArrowLeft size={18} color={colors.textPrimary} />
+          <ArrowLeft size={16} color={colors.textPrimary} />
         </Pressable>
-        <View style={{ flex: 1 }}>
-          <Text
-            style={{
-              fontFamily: mono.default,
-              fontSize: 10,
-              color: colors.accent,
-              letterSpacing: 2,
-            }}
-          >
-            // integrations
-          </Text>
-          <Text
-            style={{
-              fontFamily: mono.default,
-              fontSize: 22,
-              fontWeight: "900",
-              color: colors.textPrimary,
-              textTransform: "uppercase",
-              letterSpacing: 2,
-            }}
-          >
-            Partner Loyalty
-          </Text>
-        </View>
+        <Text style={{ fontFamily: serif, fontSize: 26, fontWeight: "600", color: colors.textPrimary }}>
+          Partner loyalty
+        </Text>
       </View>
 
-      <View
-        style={{
-          borderWidth: 1.5,
-          borderColor: colors.textPrimary,
-          borderRadius: 8,
-          backgroundColor: colors.surface,
-          padding: 18,
-          marginBottom: 16,
-          gap: 12,
-        }}
-      >
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-          <Shield size={16} color={colors.accent} />
-          <Text
-            style={{
-              fontFamily: mono.default,
-              fontSize: 13,
-              fontWeight: "700",
-              color: colors.textPrimary,
-              textTransform: "uppercase",
-            }}
-          >
-            Early Access Rollout
-          </Text>
-        </View>
-        <Text
+      <SoftCard contentStyle={{ padding: 20 }}>
+        <View
           style={{
-            fontFamily: mono.default,
-            fontSize: 11,
-            color: colors.textSecondary,
-            lineHeight: 18,
+            width: 44,
+            height: 44,
+            borderRadius: RADIUS.soft,
+            backgroundColor: `${colors.accent}14`,
+            alignItems: "center",
+            justifyContent: "center",
+            marginBottom: 14,
           }}
         >
+          <Award size={20} color={colors.accent} />
+        </View>
+        <Text style={{ fontFamily: serif, fontSize: 18, fontWeight: "600", color: colors.textPrimary, marginBottom: 8 }}>
+          Early access rollout
+        </Text>
+        <Text style={{ fontFamily: sans, fontSize: 13, color: colors.textSecondary, lineHeight: 20, marginBottom: 18 }}>
           Join the rollout list for linked restaurant loyalty wallets, partner
           rewards, and redemption inside saved plans when the integration goes
           live.
         </Text>
         <Pressable
           onPress={handleToggle}
-          style={{
-            marginTop: 4,
-            borderWidth: 1.5,
-            borderColor: colors.textPrimary,
-            borderRadius: 6,
-            backgroundColor: joined ? colors.textPrimary : colors.background,
-            paddingVertical: 14,
+          style={({ pressed }) => ({
+            borderRadius: RADIUS.xl,
+            paddingVertical: 13,
             alignItems: "center",
             flexDirection: "row",
             justifyContent: "center",
             gap: 8,
-            shadowColor: colors.accent,
-            shadowOffset: { width: 4, height: 4 },
-            shadowOpacity: joined ? 1 : 0,
-            shadowRadius: 0,
-            elevation: joined ? 5 : 0,
-          }}
+            backgroundColor: joined ? `${colors.accent}14` : colors.accent,
+            borderWidth: joined ? 1 : 0,
+            borderColor: joined ? colors.accent : "transparent",
+            opacity: pressed ? 0.8 : 1,
+            ...(joined
+              ? {}
+              : { ...SOFT_SHADOW_SM, shadowColor: colors.accent, shadowOpacity: 0.35 }),
+          })}
         >
-          <CreditCard size={14} color={joined ? colors.background : colors.textPrimary} />
+          {joined && <Check size={15} color={colors.accent} />}
           <Text
             style={{
-              fontFamily: mono.default,
-              fontSize: 11,
-              fontWeight: "900",
-              color: joined ? colors.background : colors.textPrimary,
-              letterSpacing: 2,
+              fontFamily: sans,
+              fontSize: 14,
+              fontWeight: "700",
+              color: joined ? colors.accent : "#FFFFFF",
             }}
           >
-            {joined ? "ON THE WAITLIST" : "JOIN WAITLIST"}
+            {joined ? "On the waitlist" : "Join the waitlist"}
           </Text>
         </Pressable>
-      </View>
+        {joined && (
+          <Text style={{ fontFamily: sans, fontSize: 12, color: colors.textSecondary, textAlign: "center", marginTop: 12 }}>
+            Tap again to leave the list.
+          </Text>
+        )}
+      </SoftCard>
     </ScrollView>
   );
 }

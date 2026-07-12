@@ -143,7 +143,8 @@ export default function AdminVenues() {
   async function fetchVenues() {
     try {
       setLoading(true);
-      const { data, error } = await (supabase as any).from('restaurants').select('*').order('name');
+      // Not `*`: menu_raw is REVOKE'd from authenticated (20260720010000).
+      const { data, error } = await (supabase as any).from('restaurants').select('id, name, slug, description, price_range, created_at, updated_at, is_active, needs_reembed, cuisines, country, activities, vibes, city').order('name');
       if (error) throw error;
       setVenues(data || []);
     } catch (error: any) { showAlert('Error fetching venues', error.message); } finally { setLoading(false); }

@@ -47,6 +47,65 @@ function warnRestaurantsOnce(
   console.warn(message, detail);
 }
 
+// ─── Metered feed RPCs ───────────────────────────────────────────────────────
+// The pre-joined views are no longer readable by the `authenticated` role
+// (20260720020000). All bulk reads go through get_venue_feed / get_map_feed —
+// SECURITY DEFINER RPCs that rate-limit per user and keyset-paginate on `id`.
+// These helpers loop the pages back into the full list so every caller can keep
+// filtering/sorting client-side exactly as it did against the view. `.rpc` is
+// untyped here (the RPCs post-date the generated types), hence the casts.
+
+// ponytail: page size must be <= the PostgREST "Max rows" cap (1000). Stop-on-
+// short-page assumes the server returns a full page until the end; a smaller Max
+// rows would truncate every page and stop early. MAX_PAGES caps a runaway loop.
+const FEED_PAGE_SIZE = 1000;
+const FEED_MAX_PAGES = 50;
+
+async function fetchFeedPages<T extends { id: string | null }>(
+  fn: "get_venue_feed" | "get_map_feed",
+  warnKey: string,
+): Promise<T[]> {
+  const rows: T[] = [];
+  let after: string | null = null;
+  for (let page = 0; page < FEED_MAX_PAGES; page++) {
+    const { data, error } = await (supabase as any).rpc(fn, {
+      p_after: after,
+      p_limit: FEED_PAGE_SIZE,
+    });
+    if (error || !data) {
+      warnRestaurantsOnce(warnKey, `[restaurants] ${fn} RPC failed`, error?.message);
+      return []; // discard any partial pages so callers fall back to cache
+    }
+    const batch = data as T[];
+    rows.push(...batch);
+    if (batch.length < FEED_PAGE_SIZE) break; // short page → last page
+    const last = batch[batch.length - 1];
+    if (!last?.id) break; // no cursor to advance (shouldn't happen: id is PK)
+    after = last.id;
+  }
+  return rows;
+}
+
+/** Full restaurant_list_view via the metered, paginated RPC; `[]` on error. */
+export async function getVenueFeed(): Promise<RestaurantListViewRow[]> {
+  const rows = await fetchFeedPages<RestaurantListViewRow>(
+    "get_venue_feed",
+    "venue-feed-rpc-failed",
+  );
+  // Reapply the old server order (trending DESC NULLS LAST, name) post-paging.
+  return rows.sort((a, b) => {
+    const ta = a.trending ? 1 : 0;
+    const tb = b.trending ? 1 : 0;
+    if (ta !== tb) return tb - ta;
+    return (a.name ?? "").localeCompare(b.name ?? "");
+  });
+}
+
+/** Full map_locations_view via the metered, paginated RPC; `[]` on error. */
+export function getMapFeed(): Promise<MapLocationViewRow[]> {
+  return fetchFeedPages<MapLocationViewRow>("get_map_feed", "map-feed-rpc-failed");
+}
+
 // ─── App-facing types (unchanged — every consumer imports these) ─────────────
 
 export interface RestaurantListItem {
@@ -547,14 +606,11 @@ export async function getAllRestaurants(
   // The planner's activity stops need menu-less venues too. This pool is not
   // cached (used occasionally) and skips the menu_item_count > 0 filter.
   if (options.includeMenuless) {
-    const { data, error } = await supabase
-      .from("restaurant_list_view")
-      .select("*")
-      .order("trending", { ascending: false });
-    if (error || !data) {
+    const data = await getVenueFeed();
+    if (!data.length) {
       return filterExcludedRestaurants(_listCache ?? [], excludedSlugs);
     }
-    const items = (data as RestaurantListViewRow[]).map(mapListRow);
+    const items = data.map(mapListRow);
     return filterExcludedRestaurants(items, excludedSlugs);
   }
 
@@ -567,16 +623,12 @@ export async function getAllRestaurants(
     return filterExcludedRestaurants(persisted, excludedSlugs);
   }
 
-  const { data, error } = await supabase
-    .from("restaurant_list_view")
-    .select("*")
-    .order("trending", { ascending: false });
+  const data = await getVenueFeed();
 
-  if (error || !data) {
+  if (!data.length) {
     warnRestaurantsOnce(
       "list-query-failed",
       "[restaurants] list query failed, returning cache or []",
-      error?.message,
     );
     return filterExcludedRestaurants(
       _listCache ?? persisted ?? [],
@@ -602,7 +654,11 @@ export async function getRestaurantBySlug(
   // so cast the column key (the admin screens use the same untyped access).
   const { data: rest, error: restErr } = await supabase
     .from("restaurants")
-    .select("*")
+    // Not `*`: menu_raw (verbatim dump) is REVOKE'd from authenticated
+    // (20260720010000) so a bare `*` would 403. Keep in sync with the GRANT list.
+    .select(
+      "id, name, slug, description, price_range, created_at, updated_at, is_active, needs_reembed, cuisines, country, activities, vibes",
+    )
     .eq("slug", slug)
     .eq("is_active" as any, true)
     .single();
@@ -611,8 +667,12 @@ export async function getRestaurantBySlug(
 
   // 2. Fetch locations for this restaurant (hidden branches are excluded).
   const { data: locs } = await supabase
+    // Not `*`: sourcing columns (place_id, google_cid, emails, owner, …) are
+    // REVOKE'd from authenticated (20260720010000). Keep in sync with the GRANT.
     .from("locations")
-    .select("*")
+    .select(
+      "id, restaurant_id, title, address, latitude, longitude, category, phone, website, status, google_maps_link, thumbnail, timezone, review_count, review_rating, images, about, created_at, updated_at, is_active",
+    )
     .eq("restaurant_id", rest.id)
     .eq("is_active" as any, true)
     .order("review_count", { ascending: false });
@@ -691,7 +751,7 @@ export async function getRestaurantBySlug(
   }));
 
   // 6. Build locations list
-  const locations: LocationDetail[] = (locs ?? []).map((loc: LocationRow) => ({
+  const locations: LocationDetail[] = (locs ?? []).map((loc) => ({
     title: loc.title ?? "",
     address: loc.address ?? "",
     lat: loc.latitude,
@@ -772,19 +832,12 @@ export async function getRestaurantBySlug(
 /** Get all locations with coordinates for the interactive map. Now async. */
 export async function getMapLocations(): Promise<MapLocation[]> {
   const excludedSlugs = new Set(await getExcludedRestaurantSlugs());
-  // First get valid menus directly from the list view since map view lacks the count
-  const { data: menuCounts, error: countErr } = await supabase
-    .from("restaurant_list_view")
-    .select("slug, menu_item_count");
+  // menu_item_count lives on the list feed (the map feed lacks it); markers come
+  // from the map feed. Both go through the metered RPCs.
+  const [menuCounts, data] = await Promise.all([getVenueFeed(), getMapFeed()]);
 
-  const { data, error } = await supabase.from("map_locations_view").select("*");
-
-  if (countErr || error || !data || !menuCounts) {
-    warnRestaurantsOnce(
-      "map-query-failed",
-      "[restaurants] map query failed",
-      error?.message ?? countErr?.message,
-    );
+  if (!data.length || !menuCounts.length) {
+    warnRestaurantsOnce("map-query-failed", "[restaurants] map query failed");
     return [];
   }
 
@@ -1600,13 +1653,12 @@ export async function getRestaurantsByFoodCategory(
   if (byRestaurant.size === 0) return [];
 
   // Fetch restaurant details from the list view
-  const restaurantIds = Array.from(byRestaurant.keys());
-  const { data: venues } = await supabase
-    .from("restaurant_list_view")
-    .select("id, name, slug, location, image, rating, latitude, longitude")
-    .in("id", restaurantIds);
+  const restaurantIds = new Set(byRestaurant.keys());
+  const venues = (await getVenueFeed()).filter(
+    (v) => v.id && restaurantIds.has(v.id),
+  );
 
-  if (!venues || venues.length === 0) return [];
+  if (venues.length === 0) return [];
 
   const results: FoodCategoryResult[] = venues.map((v) => {
     const match = byRestaurant.get(v.id ?? "")!;

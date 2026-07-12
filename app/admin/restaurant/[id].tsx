@@ -206,8 +206,10 @@ export default function AdminRestaurantDetail() {
     setLoading(true);
     try {
       const [restRes, locsRes, catsRes, itemsRes, pendingRes, approvedRes, customTagsRes] = await Promise.all([
-        (supabase as any).from('restaurants').select('*').eq('id', restaurantId).single(),
-        (supabase as any).from('locations').select('*').eq('restaurant_id', restaurantId).order('created_at'),
+        // Not `*`: menu_raw / location sourcing columns are REVOKE'd from
+        // authenticated (20260720010000). Keep in sync with the GRANT lists.
+        (supabase as any).from('restaurants').select('id, name, slug, description, price_range, created_at, updated_at, is_active, needs_reembed, cuisines, country, activities, vibes, city').eq('id', restaurantId).single(),
+        (supabase as any).from('locations').select('id, restaurant_id, title, address, latitude, longitude, category, phone, website, status, google_maps_link, thumbnail, timezone, review_count, review_rating, images, about, created_at, updated_at, is_active').eq('restaurant_id', restaurantId).order('created_at'),
         (supabase as any).from('menu_categories').select('*').eq('restaurant_id', restaurantId).order('name'),
         (supabase as any).from('menu_items').select('*').eq('restaurant_id', restaurantId).order('name'),
         (supabase as any).from('restaurant_photos').select('*').eq('restaurant_id', restaurantId).eq('status', 'pending').order('created_at', { ascending: false }),

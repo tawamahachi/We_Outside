@@ -38,7 +38,7 @@ import {
   getDistanceKm,
   type RestaurantListItem,
 } from "@/lib/restaurants";
-import { sans, serif, mono, RADIUS, SOFT_SHADOW, SOFT_SHADOW_SM, DEPTH, TRACK } from "@/lib/design";
+import { sans, serif, RADIUS, SOFT_SHADOW, SOFT_SHADOW_SM } from "@/lib/design";
 
 function blurActiveElementWeb() {
   if (Platform.OS !== "web") return;
@@ -558,7 +558,7 @@ export default function InteractiveMapScreen() {
         ) : null}
       </View>
 
-      {/* Preview popup — brutalist draggable card */}
+      {/* Preview popup — draggable card */}
       {previewSpot && !selectedRestaurant ? (
         <Animated.View
           style={{
@@ -571,28 +571,13 @@ export default function InteractiveMapScreen() {
           }}
           {...previewPanResponder.panHandlers}
         >
-          {/* Solid offset block shadow */}
-          <View
-            pointerEvents="none"
-            style={{
-              position: "absolute",
-              top: DEPTH.md,
-              left: DEPTH.md,
-              right: -DEPTH.md,
-              bottom: -DEPTH.md,
-              backgroundColor: colors.hardShadow,
-              borderRadius: RADIUS.card,
-            }}
-          />
-
           {/* Card surface */}
           <View
             style={{
-              borderWidth: 1.5,
-              borderColor: colors.textPrimary,
               backgroundColor: colors.surface,
-              borderRadius: RADIUS.card,
+              borderRadius: RADIUS.xl,
               overflow: "hidden",
+              ...SOFT_SHADOW,
             }}
           >
             {/* Drag handle bar */}
@@ -610,11 +595,9 @@ export default function InteractiveMapScreen() {
               <View style={{ width: 36, height: 3, backgroundColor: colors.border, borderRadius: 2 }} />
               <Text
                 style={{
-                  fontFamily: mono,
-                  fontSize: 7.5,
+                  fontFamily: sans,
+                  fontSize: 10,
                   color: colors.textSecondary,
-                  textTransform: "uppercase",
-                  letterSpacing: TRACK.label,
                 }}
               >
                 ↕ drag to move
@@ -628,11 +611,10 @@ export default function InteractiveMapScreen() {
                 <View style={{ flex: 1, marginRight: 10 }}>
                   <Text
                     style={{
-                      fontFamily: mono,
-                      fontSize: 9,
-                      letterSpacing: TRACK.label,
+                      fontFamily: sans,
+                      fontSize: 11,
+                      fontWeight: "600",
                       color: colors.textSecondary,
-                      textTransform: "uppercase",
                       marginBottom: 3,
                     }}
                     numberOfLines={1}
@@ -658,15 +640,13 @@ export default function InteractiveMapScreen() {
                   style={{
                     width: 28,
                     height: 28,
-                    borderWidth: 1.5,
-                    borderColor: colors.textPrimary,
-                    borderRadius: RADIUS.card,
+                    borderRadius: 14,
                     alignItems: "center",
                     justifyContent: "center",
                     backgroundColor: colors.background,
                   }}
                 >
-                  <X size={11} color={colors.textPrimary} />
+                  <X size={12} color={colors.textPrimary} />
                 </Pressable>
               </View>
 
@@ -674,20 +654,18 @@ export default function InteractiveMapScreen() {
               <View style={{ flexDirection: "row", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
                 <View
                   style={{
-                    borderWidth: 1,
-                    borderColor: occupancyColor(previewSpot.currentLevel),
-                    paddingHorizontal: 7,
+                    backgroundColor: `${occupancyColor(previewSpot.currentLevel)}1A`,
+                    paddingHorizontal: 9,
                     paddingVertical: 3,
-                    borderRadius: RADIUS.card,
+                    borderRadius: RADIUS.pill,
                   }}
                 >
                   <Text
                     style={{
-                      fontFamily: mono,
-                      fontSize: 8,
+                      fontFamily: sans,
+                      fontSize: 10,
+                      fontWeight: "700",
                       color: occupancyColor(previewSpot.currentLevel),
-                      textTransform: "uppercase",
-                      letterSpacing: 1,
                     }}
                   >
                     {previewSpot.currentLabel}
@@ -696,20 +674,18 @@ export default function InteractiveMapScreen() {
 
                 <View
                   style={{
-                    borderWidth: 1,
-                    borderColor: colors.border,
-                    paddingHorizontal: 7,
+                    backgroundColor: `${colors.accent}14`,
+                    paddingHorizontal: 9,
                     paddingVertical: 3,
-                    borderRadius: RADIUS.card,
+                    borderRadius: RADIUS.pill,
                   }}
                 >
                   <Text
                     style={{
-                      fontFamily: mono,
-                      fontSize: 8,
+                      fontFamily: sans,
+                      fontSize: 10,
+                      fontWeight: "700",
                       color: colors.accent,
-                      textTransform: "uppercase",
-                      letterSpacing: 1,
                     }}
                   >
                     ★ {previewSpot.rating.toFixed(1)}
@@ -720,18 +696,17 @@ export default function InteractiveMapScreen() {
                   style={{
                     borderWidth: 1,
                     borderColor: colors.border,
-                    paddingHorizontal: 7,
+                    paddingHorizontal: 9,
                     paddingVertical: 3,
-                    borderRadius: RADIUS.card,
+                    borderRadius: RADIUS.pill,
                   }}
                 >
                   <Text
                     style={{
-                      fontFamily: mono,
-                      fontSize: 8,
+                      fontFamily: sans,
+                      fontSize: 10,
+                      fontWeight: "600",
                       color: colors.textSecondary,
-                      textTransform: "uppercase",
-                      letterSpacing: 1,
                     }}
                   >
                     {previewSpot.priceLevel}
@@ -743,21 +718,20 @@ export default function InteractiveMapScreen() {
                     style={{
                       borderWidth: 1,
                       borderColor: colors.border,
-                      paddingHorizontal: 7,
+                      paddingHorizontal: 9,
                       paddingVertical: 3,
-                      borderRadius: RADIUS.card,
+                      borderRadius: RADIUS.pill,
                     }}
                   >
                     <Text
                       style={{
-                        fontFamily: mono,
-                        fontSize: 8,
+                        fontFamily: sans,
+                        fontSize: 10,
+                        fontWeight: "600",
                         color: colors.textSecondary,
-                        textTransform: "uppercase",
-                        letterSpacing: 1,
                       }}
                     >
-                      PEAK {previewSpot.bestTimeLabel}
+                      Peak {previewSpot.bestTimeLabel}
                     </Text>
                   </View>
                 ) : null}
@@ -772,25 +746,23 @@ export default function InteractiveMapScreen() {
                   onPress={() => router.push(`/restaurant/${previewSpot.slug}`)}
                   style={({ pressed }) => ({
                     flex: 1,
-                    borderWidth: 1.5,
-                    borderColor: colors.textPrimary,
+                    borderWidth: 1,
+                    borderColor: colors.border,
                     paddingVertical: 10,
                     alignItems: "center",
-                    borderRadius: RADIUS.card,
-                    backgroundColor: pressed ? colors.border : "transparent",
+                    borderRadius: RADIUS.soft,
+                    backgroundColor: pressed ? colors.background : "transparent",
                   })}
                 >
                   <Text
                     style={{
-                      fontFamily: mono,
-                      fontSize: 9.5,
-                      fontWeight: "700",
+                      fontFamily: sans,
+                      fontSize: 12,
+                      fontWeight: "600",
                       color: colors.textPrimary,
-                      textTransform: "uppercase",
-                      letterSpacing: 1.5,
                     }}
                   >
-                    VIEW PAGE
+                    View page
                   </Text>
                 </Pressable>
 
@@ -801,24 +773,22 @@ export default function InteractiveMapScreen() {
                     backgroundColor: colors.accent,
                     paddingVertical: 10,
                     alignItems: "center",
-                    borderRadius: RADIUS.card,
+                    borderRadius: RADIUS.soft,
                     flexDirection: "row",
                     justifyContent: "center",
                     gap: 5,
                   }}
                 >
-                  <Sparkles size={10} color="#FFFFFF" />
+                  <Sparkles size={11} color="#FFFFFF" />
                   <Text
                     style={{
-                      fontFamily: mono,
-                      fontSize: 9.5,
+                      fontFamily: sans,
+                      fontSize: 12,
                       fontWeight: "700",
                       color: "#FFFFFF",
-                      textTransform: "uppercase",
-                      letterSpacing: 1.5,
                     }}
                   >
-                    MEAL COMBOS
+                    Meal combos
                   </Text>
                 </Pressable>
               </View>

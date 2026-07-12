@@ -8,7 +8,7 @@ import {
   getExcludedRestaurantSlugs,
   setRestaurantExcluded,
 } from "@/lib/user-settings";
-import { sans, mono, serif, RADIUS, SOFT_SHADOW_SM } from "@/lib/design";
+import { sans, serif, RADIUS, SOFT_SHADOW_SM } from "@/lib/design";
 import { SoftCard } from "@/components/ui";
 import { tapHaptic } from "@/lib/haptics";
 
@@ -81,8 +81,8 @@ export default function RestaurantExclusionsScreen() {
         <Pressable
           onPress={() => { tapHaptic().catch(() => {}); router.back(); }}
           style={{
-            width: 40,
-            height: 40,
+            width: 36,
+            height: 36,
             borderRadius: RADIUS.soft,
             alignItems: "center",
             justifyContent: "center",
@@ -90,34 +90,11 @@ export default function RestaurantExclusionsScreen() {
             ...SOFT_SHADOW_SM,
           }}
         >
-          <ArrowLeft size={18} color={colors.textPrimary} />
+          <ArrowLeft size={16} color={colors.textPrimary} />
         </Pressable>
-        <View style={{ flex: 1 }}>
-          <Text
-            style={{
-              fontFamily: mono,
-              fontSize: 10,
-              color: colors.accent,
-              letterSpacing: 2,
-              textTransform: "uppercase",
-              marginBottom: 4,
-            }}
-          >
-            // curator guardrails
-          </Text>
-          <Text
-            style={{
-              fontFamily: mono,
-              fontSize: 22,
-              fontWeight: "900",
-              color: colors.textPrimary,
-              textTransform: "uppercase",
-              letterSpacing: 1,
-            }}
-          >
-            Exclusions
-          </Text>
-        </View>
+        <Text style={{ fontFamily: serif, fontSize: 26, fontWeight: "600", color: colors.textPrimary }}>
+          Excluded places
+        </Text>
       </View>
 
       {/* Info card */}
@@ -154,8 +131,8 @@ export default function RestaurantExclusionsScreen() {
                   paddingVertical: 4,
                 }}
               >
-                <Text style={{ fontFamily: mono, fontSize: 10, fontWeight: "700", color: colors.accent, letterSpacing: 1 }}>
-                  {excludedCount} EXCLUDED
+                <Text style={{ fontFamily: sans, fontSize: 11, fontWeight: "700", color: colors.accent }}>
+                  {excludedCount} excluded
                 </Text>
               </View>
             )}
@@ -232,15 +209,13 @@ export default function RestaurantExclusionsScreen() {
                   >
                     <Text
                       style={{
-                        fontFamily: mono,
-                        fontSize: 9,
-                        fontWeight: "900",
+                        fontFamily: sans,
+                        fontSize: 11,
+                        fontWeight: "700",
                         color: isExcluded ? "#D0534F" : colors.accent,
-                        letterSpacing: 1,
-                        textTransform: "uppercase",
                       }}
                     >
-                      {isExcluded ? "OFF" : "ON"}
+                      {isExcluded ? "Skipped" : "Included"}
                     </Text>
                   </View>
                 </View>

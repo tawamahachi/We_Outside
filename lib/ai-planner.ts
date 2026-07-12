@@ -16,6 +16,7 @@ import type {
 import {
   selectItineraryVenues,
   looksLikeDrinkName,
+  getVenueFeed,
   type ItineraryPlanSkeleton,
 } from "./restaurants";
 
@@ -379,13 +380,11 @@ async function buildVenueContext(location?: string): Promise<string> {
   // Keep the limit small (20) so the follow-up menu queries stay fast.
   // If a location is given we try an ilike match first; if that returns
   // nothing we re-use the same 20-row global result (no extra round-trip).
-  const { data: restaurantsData } = await supabase
-    .from("restaurant_list_view")
-    .select("id, name, location, category, rating, review_count")
-    .order("review_count", { ascending: false })
-    .limit(20);
+  const restaurantsData = [...(await getVenueFeed())]
+    .sort((a, b) => (b.review_count ?? 0) - (a.review_count ?? 0))
+    .slice(0, 20);
 
-  let restaurants = (restaurantsData ?? []) as VenueSummaryRow[];
+  let restaurants = restaurantsData as unknown as VenueSummaryRow[];
 
   // If a location hint is given, prefer venues that mention it in their address.
   // We do this client-side (no extra DB call) since we already have 20 rows.

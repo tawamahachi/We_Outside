@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft, Copy, Share2, Vote } from 'lucide-react-native';
 import { useTheme } from '@/context/ThemeContext';
-import { ExtrudedText } from '@/components/ui';
-import { DEPTH } from '@/lib/design';
+import { SoftCard, DesktopContainer } from '@/components/ui';
+import { serif, sans, RADIUS, SOFT_SHADOW_SM } from '@/lib/design';
+import { tapHaptic } from '@/lib/haptics';
 import * as Clipboard from 'expo-clipboard';
 import {
   buildShareUrl,
@@ -12,12 +13,12 @@ import {
   getPollVoterToken,
   getSharedPoll,
   listPollVotes,
-  openShareSheet,
   type PlanPollRecord,
   type PlanPollVote,
+  openShareSheet,
 } from '@/lib/plans';
 
-const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
+const DANGER = '#D0534F';
 
 export default function PollScreen() {
   const { colors } = useTheme();
@@ -99,9 +100,9 @@ export default function PollScreen() {
   if (loading) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' }}>
-        <ActivityIndicator size="large" color={colors.textPrimary} />
-        <Text style={{ fontFamily: mono, fontSize: 11, color: colors.textSecondary, marginTop: 12, letterSpacing: 2 }}>
-          LOADING GROUP POLL...
+        <ActivityIndicator size="large" color={colors.accent} />
+        <Text style={{ fontFamily: sans, fontSize: 12, color: colors.textSecondary, marginTop: 12 }}>
+          Loading group poll…
         </Text>
       </View>
     );
@@ -110,74 +111,126 @@ export default function PollScreen() {
   if (!poll) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-        <View style={{ borderWidth: 1, borderColor: colors.textPrimary, padding: 24, width: '100%' }}>
-          <Text style={{ fontFamily: mono, fontSize: 18, fontWeight: '900', color: colors.textPrimary, textTransform: 'uppercase' }}>
-            POLL NOT FOUND
+        <SoftCard contentStyle={{ padding: 24, width: '100%', maxWidth: 420 }}>
+          <Text style={{ fontFamily: serif, fontSize: 20, fontWeight: '600', color: colors.textPrimary }}>
+            Poll not found
           </Text>
-          <Text style={{ fontFamily: mono, fontSize: 11, color: colors.textSecondary, marginTop: 10 }}>
+          <Text style={{ fontFamily: sans, fontSize: 13, color: colors.textSecondary, marginTop: 8, lineHeight: 19 }}>
             {error || 'This poll is unavailable.'}
           </Text>
           <Pressable
-            onPress={() => router.back()}
-            style={{ marginTop: 16, borderWidth: 1, borderColor: colors.textPrimary, backgroundColor: colors.textPrimary, paddingVertical: 12, alignItems: 'center' }}
+            onPress={() => { tapHaptic().catch(() => {}); router.back(); }}
+            style={({ pressed }) => ({
+              marginTop: 18,
+              borderRadius: RADIUS.xl,
+              backgroundColor: colors.accent,
+              paddingVertical: 13,
+              alignItems: 'center',
+              opacity: pressed ? 0.85 : 1,
+            })}
           >
-            <Text style={{ fontFamily: mono, fontSize: 11, fontWeight: '900', color: colors.background, letterSpacing: 2 }}>
-              GO BACK
+            <Text style={{ fontFamily: sans, fontSize: 14, fontWeight: '700', color: '#FFFFFF' }}>
+              Go back
             </Text>
           </Pressable>
-        </View>
+        </SoftCard>
       </View>
     );
   }
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <ScrollView contentContainerStyle={{ paddingBottom: 120 }}>
-        <View style={{ paddingHorizontal: 16, paddingTop: 56, paddingBottom: 18 }}>
-          <ExtrudedText
-            fontSize={15}
-            depth={3}
-            letterSpacing={-1}
-            color={colors.textPrimary}
-            shadowColor={colors.accent}
-            style={{ marginBottom: 16 }}
+      <ScrollView contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
+        <DesktopContainer maxWidth={680}>
+        <View style={{ paddingHorizontal: 20, paddingTop: 56, paddingBottom: 18 }}>
+          <Text
+            style={{
+              fontFamily: sans,
+              fontSize: 11,
+              fontWeight: '700',
+              color: colors.accent,
+              letterSpacing: 1.5,
+              textTransform: 'uppercase',
+              marginBottom: 16,
+            }}
           >
-            WE OUTSIDE
-          </ExtrudedText>
+            We Outside · Group decision
+          </Text>
 
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Pressable onPress={() => router.back()} style={{ borderWidth: 1, borderColor: colors.textPrimary, padding: 8 }}>
-              <ArrowLeft size={18} color={colors.textPrimary} />
+            <Pressable
+              onPress={() => { tapHaptic().catch(() => {}); router.back(); }}
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: RADIUS.soft,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: colors.surface,
+                ...SOFT_SHADOW_SM,
+              }}
+            >
+              <ArrowLeft size={16} color={colors.textPrimary} />
             </Pressable>
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Pressable onPress={() => Clipboard.setStringAsync(shareUrl)} style={{ borderWidth: 1, borderColor: colors.textPrimary, padding: 8 }}>
-                <Copy size={16} color={colors.textPrimary} />
+              <Pressable
+                onPress={() => { tapHaptic().catch(() => {}); Clipboard.setStringAsync(shareUrl); }}
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: RADIUS.soft,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: colors.surface,
+                  ...SOFT_SHADOW_SM,
+                }}
+              >
+                <Copy size={15} color={colors.textPrimary} />
               </Pressable>
-              <Pressable onPress={() => openShareSheet(poll.title, shareUrl)} style={{ borderWidth: 1, borderColor: colors.textPrimary, padding: 8, backgroundColor: colors.textPrimary }}>
-                <Share2 size={16} color={colors.background} />
+              <Pressable
+                onPress={() => { tapHaptic().catch(() => {}); openShareSheet(poll.title, shareUrl); }}
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: RADIUS.soft,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: colors.accent,
+                  ...SOFT_SHADOW_SM,
+                  shadowColor: colors.accent,
+                  shadowOpacity: 0.35,
+                }}
+              >
+                <Share2 size={15} color="#FFFFFF" />
               </Pressable>
             </View>
           </View>
 
-          <Text style={{ fontFamily: mono, fontSize: 10, color: colors.accent, marginTop: 18, letterSpacing: 3 }}>
-            // GROUP DECISION
-          </Text>
-          <Text style={{ fontFamily: mono, fontSize: 24, fontWeight: '900', color: colors.textPrimary, marginTop: 8, textTransform: 'uppercase' }}>
+          <Text style={{ fontFamily: serif, fontSize: 26, fontWeight: '600', color: colors.textPrimary, marginTop: 18 }}>
             {poll.title}
           </Text>
-          <Text style={{ fontFamily: mono, fontSize: 11, color: colors.textSecondary, marginTop: 8, lineHeight: 18 }}>
+          <Text style={{ fontFamily: sans, fontSize: 13, color: colors.textSecondary, marginTop: 6, lineHeight: 19 }}>
             {poll.question}
           </Text>
 
-          <View style={{ borderWidth: 1, borderColor: colors.textPrimary, paddingHorizontal: 12, paddingVertical: 10, marginTop: 16 }}>
-            <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textPrimary }}>
-              {totalVotes} VOTE{totalVotes === 1 ? '' : 'S'} LOCKED
+          <View
+            style={{
+              alignSelf: 'flex-start',
+              borderRadius: RADIUS.pill,
+              backgroundColor: `${colors.accent}16`,
+              paddingHorizontal: 12,
+              paddingVertical: 5,
+              marginTop: 14,
+            }}
+          >
+            <Text style={{ fontFamily: sans, fontSize: 12, fontWeight: '700', color: colors.accent }}>
+              {totalVotes} vote{totalVotes === 1 ? '' : 's'} in
             </Text>
           </View>
 
           <View style={{ marginTop: 16 }}>
-            <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, marginBottom: 8, letterSpacing: 2 }}>
-              NAME FOR THE POLL (OPTIONAL)
+            <Text style={{ fontFamily: sans, fontSize: 13, fontWeight: '600', color: colors.textPrimary, marginBottom: 8 }}>
+              Your name (optional)
             </Text>
             <TextInput
               value={voterName}
@@ -186,78 +239,71 @@ export default function PollScreen() {
               placeholderTextColor={colors.textSecondary}
               style={{
                 borderWidth: 1,
-                borderColor: colors.textPrimary,
+                borderColor: colors.border,
+                borderRadius: RADIUS.soft,
+                backgroundColor: colors.surface,
                 color: colors.textPrimary,
-                paddingHorizontal: 12,
+                paddingHorizontal: 14,
                 paddingVertical: 12,
-                fontFamily: mono,
-                fontSize: 11,
+                fontFamily: sans,
+                fontSize: 14,
               }}
             />
           </View>
 
           {error ? (
-            <Text style={{ fontFamily: mono, fontSize: 10, color: '#f87171', marginTop: 12 }}>{error}</Text>
+            <Text style={{ fontFamily: sans, fontSize: 12, color: DANGER, marginTop: 12 }}>{error}</Text>
           ) : null}
         </View>
 
-        <View style={{ paddingHorizontal: 16, gap: 16 }}>
+        <View style={{ paddingHorizontal: 20, gap: 16 }}>
           {poll.options.map((option, index) => {
             const count = counts[index] ?? 0;
             const pct = totalVotes === 0 ? 0 : Math.round((count / totalVotes) * 100);
             const selected = myVote?.option_index === index;
 
             return (
-              <View
+              <SoftCard
                 key={`${option.plan_title}-${index}`}
-                style={{
-                  borderWidth: 1.5,
-                  borderColor: colors.textPrimary,
-                  borderRadius: 8,
-                  backgroundColor: colors.surface,
-                  overflow: "hidden",
-                  shadowColor: colors.hardShadow,
-                  shadowOffset: { width: DEPTH.md, height: DEPTH.md },
-                  shadowOpacity: 1,
-                  shadowRadius: 0,
-                  elevation: 6,
-                }}
+                contentStyle={{ overflow: 'hidden' }}
+                borderColor={selected ? colors.accent : undefined}
+                borderWidth={selected ? 1 : 0}
               >
-                <View style={{ padding: 16, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+                <View style={{ padding: 18, borderBottomWidth: 1, borderBottomColor: colors.border }}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 10 }}>
                     <View style={{ flex: 1 }}>
-                      <Text style={{ fontFamily: mono, fontSize: 11, color: colors.textSecondary, letterSpacing: 2 }}>
-                        OPTION {String.fromCharCode(65 + index)}
+                      <Text style={{ fontFamily: sans, fontSize: 11, fontWeight: '700', color: colors.accent }}>
+                        Option {String.fromCharCode(65 + index)}
                       </Text>
-                      <Text style={{ fontFamily: mono, fontSize: 16, fontWeight: '900', color: colors.textPrimary, marginTop: 6, textTransform: 'uppercase' }}>
+                      <Text style={{ fontFamily: serif, fontSize: 18, fontWeight: '600', color: colors.textPrimary, marginTop: 5 }}>
                         {option.plan_title}
                       </Text>
-                      <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, marginTop: 8 }}>
+                      <Text style={{ fontFamily: sans, fontSize: 12, color: colors.textSecondary, marginTop: 5, lineHeight: 17 }}>
                         {option.tagline}
                       </Text>
                     </View>
                     <View style={{ alignItems: 'flex-end' }}>
-                      <Text style={{ fontFamily: mono, fontSize: 18, fontWeight: '900', color: colors.textPrimary }}>
+                      <Text style={{ fontFamily: serif, fontSize: 20, fontWeight: '700', color: colors.textPrimary }}>
                         {count}
                       </Text>
-                      <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary }}>
+                      <Text style={{ fontFamily: sans, fontSize: 11, color: colors.textSecondary }}>
                         {pct}%
                       </Text>
                     </View>
                   </View>
 
-                  <View style={{ height: 8, borderWidth: 1, borderColor: colors.textPrimary, borderRadius: 4, marginTop: 12, overflow: "hidden" }}>
-                    <View style={{ width: `${pct}%`, height: '100%', backgroundColor: colors.accent }} />
+                  <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.background, marginTop: 12, overflow: 'hidden' }}>
+                    <View style={{ width: `${pct}%`, height: '100%', borderRadius: 3, backgroundColor: colors.accent }} />
                   </View>
                 </View>
 
-                <View style={{ padding: 16, gap: 8 }}>
+                <View style={{ padding: 18, gap: 8 }}>
                   {option.itinerary.map((stop, stopIndex) => (
                     <View key={`${stop.location}-${stopIndex}`} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-                      <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textSecondary, flex: 1 }}>
+                      <Text style={{ fontFamily: sans, fontSize: 12, color: colors.textSecondary, flex: 1 }}>
                         {stopIndex + 1}. {stop.location}
                       </Text>
-                      <Text style={{ fontFamily: mono, fontSize: 10, color: colors.textPrimary }}>
+                      <Text style={{ fontFamily: sans, fontSize: 12, fontWeight: '600', color: colors.textPrimary }}>
                         ${stop.estimated_cost_usd}
                       </Text>
                     </View>
@@ -265,27 +311,29 @@ export default function PollScreen() {
                 </View>
 
                 <Pressable
-                  onPress={() => handleVote(index)}
+                  onPress={() => { tapHaptic().catch(() => {}); handleVote(index); }}
                   disabled={submitting}
-                  style={{
+                  style={({ pressed }) => ({
                     borderTopWidth: 1,
                     borderTopColor: colors.border,
-                    backgroundColor: selected ? colors.textPrimary : colors.background,
+                    backgroundColor: selected ? colors.accent : 'transparent',
                     paddingVertical: 14,
                     alignItems: 'center',
-                  }}
+                    opacity: submitting ? 0.6 : pressed ? 0.8 : 1,
+                  })}
                 >
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <Vote size={14} color={selected ? colors.background : colors.textPrimary} />
-                    <Text style={{ fontFamily: mono, fontSize: 10, fontWeight: '900', color: selected ? colors.background : colors.textPrimary, letterSpacing: 2 }}>
-                      {selected ? 'UPDATE MY VOTE' : 'VOTE FOR THIS PLAN'}
+                    <Vote size={14} color={selected ? '#FFFFFF' : colors.accent} />
+                    <Text style={{ fontFamily: sans, fontSize: 13, fontWeight: '700', color: selected ? '#FFFFFF' : colors.accent }}>
+                      {selected ? 'Update my vote' : 'Vote for this plan'}
                     </Text>
                   </View>
                 </Pressable>
-              </View>
+              </SoftCard>
             );
           })}
         </View>
+        </DesktopContainer>
       </ScrollView>
     </View>
   );

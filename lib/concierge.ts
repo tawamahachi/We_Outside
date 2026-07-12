@@ -6,6 +6,7 @@ import {
   getAllRestaurants,
   getDistanceKm,
   getMapLocations,
+  getVenueFeed,
 } from "./restaurants";
 import { supabase } from "./supabase";
 import { searchAndFetchVenues } from "./venue-search";
@@ -239,19 +240,12 @@ function cleanArea(raw: unknown): string {
 }
 
 async function buildVenueSnapshot(limit = 30): Promise<VenueSnapshot> {
-  const { data, error } = await supabase
-    .from("restaurant_list_view")
-    .select(
-      "name, location, category, rating, review_count, cuisines, vibes, activities, cost_per_person, price_level, menu_item_count",
-    )
-    .order("review_count", { ascending: false })
-    .limit(limit);
-
-  if (error) {
-    console.warn("buildVenueSnapshot query failed:", error.message);
-    return { context: "", names: new Set(), suburbs: new Set() };
-  }
-  if (!data?.length) return { context: "", names: new Set(), suburbs: new Set() };
+  const feed = await getVenueFeed();
+  if (!feed.length) return { context: "", names: new Set(), suburbs: new Set() };
+  // Top-N by review_count (the old `.order().limit()`), now client-side.
+  const data = [...feed]
+    .sort((a, b) => (b.review_count ?? 0) - (a.review_count ?? 0))
+    .slice(0, limit);
 
   const names = new Set<string>();
   const suburbs = new Set<string>();

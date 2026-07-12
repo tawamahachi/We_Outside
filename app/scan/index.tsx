@@ -17,8 +17,9 @@ import {
 } from "lucide-react-native";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/context/ThemeContext";
-import { OffsetShadowCard, ScanlineOverlay } from "@/components/ui";
-import { mono, TRACK, DEPTH } from "@/lib/design";
+import { SoftCard } from "@/components/ui";
+import { serif, sans, RADIUS, SOFT_SHADOW_SM } from "@/lib/design";
+import { tapHaptic } from "@/lib/haptics";
 
 interface ScannedItem {
   name: string;
@@ -57,6 +58,7 @@ export default function ScanResultsScreen() {
 
   const totalDetected = items.reduce((s, i) => s + (i.price ?? 0), 0);
   const budgetFit = totalDetected <= 25;
+  const fitColor = budgetFit ? colors.primary : colors.accent;
 
   const handleSubmit = async () => {
     setSubmitting(true);
@@ -77,48 +79,57 @@ export default function ScanResultsScreen() {
     }
   };
 
-  const label = (t: string) => (
-    <Text style={{ fontFamily: mono, fontSize: 9, color: colors.accent, letterSpacing: TRACK.wide, textTransform: "uppercase", marginBottom: 12 }}>
-      {t}
-    </Text>
-  );
-
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ paddingBottom: 100 }}>
       {/* Header */}
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingTop: 56, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 20, paddingTop: 60, paddingBottom: 16 }}>
         <Pressable
-          onPress={() => router.back()}
-          style={{ borderWidth: 1.5, borderColor: colors.textPrimary, borderRadius: 4, width: 38, height: 38, alignItems: "center", justifyContent: "center" }}
+          onPress={() => { tapHaptic().catch(() => {}); router.back(); }}
+          style={{
+            width: 36,
+            height: 36,
+            borderRadius: RADIUS.soft,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: colors.surface,
+            ...SOFT_SHADOW_SM,
+          }}
         >
           <ArrowLeft size={16} color={colors.textPrimary} />
         </Pressable>
-        <View>
-          <Text style={{ fontFamily: mono, fontSize: 9, color: colors.accent, letterSpacing: TRACK.wide, textTransform: "uppercase", marginBottom: 3 }}>
-            // scan
-          </Text>
-          <Text style={{ fontFamily: mono, fontSize: 18, fontWeight: "900", color: colors.textPrimary, textTransform: "uppercase", letterSpacing: TRACK.tight }}>
-            SCAN RESULTS
-          </Text>
-        </View>
+        <Text style={{ fontFamily: serif, fontSize: 26, fontWeight: "600", color: colors.textPrimary }}>
+          Scan results
+        </Text>
       </View>
 
-      <View style={{ paddingHorizontal: 16, paddingTop: 20, gap: 18 }}>
+      <View style={{ paddingHorizontal: 20, paddingTop: 4, gap: 22 }}>
         {/* Summary Card */}
-        <OffsetShadowCard depth={DEPTH.sm} fill={colors.surface} contentStyle={{ padding: 16, overflow: "hidden" }}>
-          <ScanlineOverlay opacity={0.04} />
-          {label("[01] Restaurant")}
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 14 }}>
-            <Utensils size={14} color={colors.accent} />
-            <Text style={{ fontFamily: mono, fontSize: 12, fontWeight: "900", color: colors.textPrimary, textTransform: "uppercase", letterSpacing: 1, flex: 1 }} numberOfLines={1}>
+        <SoftCard contentStyle={{ padding: 18 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 14 }}>
+            <View
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 10,
+                backgroundColor: `${colors.accent}14`,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Utensils size={16} color={colors.accent} />
+            </View>
+            <Text
+              style={{ fontFamily: serif, fontSize: 18, fontWeight: "600", color: colors.textPrimary, flex: 1 }}
+              numberOfLines={1}
+            >
               {restaurantName}
             </Text>
           </View>
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-            <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textSecondary, letterSpacing: 2, textTransform: "uppercase" }}>
-              Total Detected
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginBottom: 14 }}>
+            <Text style={{ fontFamily: sans, fontSize: 12, color: colors.textSecondary }}>
+              Total detected
             </Text>
-            <Text style={{ fontFamily: mono, fontSize: 26, fontWeight: "900", color: colors.accent }}>
+            <Text style={{ fontFamily: serif, fontSize: 28, fontWeight: "700", color: colors.accent }}>
               ${totalDetected.toFixed(2)}
             </Text>
           </View>
@@ -127,75 +138,93 @@ export default function ScanResultsScreen() {
               flexDirection: "row",
               alignItems: "center",
               gap: 8,
-              padding: 10,
-              borderRadius: 4,
-              borderWidth: 1,
-              borderColor: budgetFit ? "#22c55e" : "#e0894a",
-              backgroundColor: budgetFit ? "#22c55e18" : "#e0894a18",
+              paddingVertical: 9,
+              paddingHorizontal: 12,
+              borderRadius: RADIUS.soft,
+              backgroundColor: `${fitColor}16`,
             }}
           >
-            {budgetFit ? <Check size={14} color="#22c55e" /> : <AlertTriangle size={14} color="#e0894a" />}
-            <Text style={{ fontFamily: mono, fontSize: 9, color: budgetFit ? "#22c55e" : "#e0894a", letterSpacing: 2, fontWeight: "700" }}>
-              {budgetFit ? "FITS YOUR $25 BUDGET" : "OVER BUDGET"}
+            {budgetFit ? <Check size={14} color={fitColor} /> : <AlertTriangle size={14} color={fitColor} />}
+            <Text style={{ fontFamily: sans, fontSize: 12, fontWeight: "700", color: fitColor }}>
+              {budgetFit ? "Fits your $25 budget" : "Over budget"}
             </Text>
           </View>
-        </OffsetShadowCard>
+        </SoftCard>
 
         {/* Items List */}
         <View>
-          {label(`[02] Menu Items Found (${items.length})`)}
-          <View style={{ gap: 8 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 12 }}>
+            <Text style={{ fontFamily: serif, fontSize: 18, fontWeight: "600", color: colors.textPrimary }}>
+              Menu items found ({items.length})
+            </Text>
+            <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
+          </View>
+          <SoftCard contentStyle={{ paddingHorizontal: 18, paddingVertical: 4 }}>
             {items.map((item, idx) => (
               <View
                 key={`scan-item-${idx}`}
                 style={{
-                  borderWidth: 1.5,
-                  borderColor: colors.textPrimary,
-                  borderRadius: 6,
-                  backgroundColor: colors.surface,
-                  padding: 12,
+                  paddingVertical: 12,
                   flexDirection: "row",
                   justifyContent: "space-between",
                   alignItems: "center",
+                  borderBottomWidth: idx === items.length - 1 ? 0 : 1,
+                  borderBottomColor: colors.border,
                 }}
               >
                 <View style={{ flex: 1, marginRight: 12 }}>
-                  <Text style={{ fontFamily: mono, fontSize: 11, fontWeight: "700", color: colors.textPrimary, textTransform: "uppercase", letterSpacing: 1 }}>
+                  <Text style={{ fontFamily: sans, fontSize: 14, fontWeight: "600", color: colors.textPrimary }}>
                     {item.name}
                   </Text>
-                  <Text style={{ fontFamily: mono, fontSize: 9, color: colors.textSecondary, letterSpacing: 1, marginTop: 3 }}>
-                    {item.category.toUpperCase()}
+                  <Text style={{ fontFamily: sans, fontSize: 11, color: colors.textSecondary, marginTop: 2 }}>
+                    {item.category}
                   </Text>
                 </View>
-                <Text style={{ fontFamily: mono, fontSize: 13, fontWeight: "900", color: colors.accent }}>
+                <Text style={{ fontFamily: sans, fontSize: 14, fontWeight: "700", color: colors.accent }}>
                   ${(item.price ?? 0).toFixed(2)}
                 </Text>
               </View>
             ))}
-          </View>
+          </SoftCard>
         </View>
 
         {/* Actions */}
-        <View style={{ gap: 12, marginTop: 8 }}>
-          <OffsetShadowCard
-            depth={DEPTH.md}
-            fill={colors.textPrimary}
-            shadowColor={colors.accent}
-            onPress={submitting ? () => {} : handleSubmit}
-            contentStyle={{ paddingVertical: 16, alignItems: "center", flexDirection: "row", justifyContent: "center", gap: 10, opacity: submitting ? 0.6 : 1 }}
+        <View style={{ gap: 12 }}>
+          <Pressable
+            onPress={submitting ? undefined : () => { tapHaptic().catch(() => {}); handleSubmit(); }}
+            style={({ pressed }) => ({
+              borderRadius: RADIUS.xl,
+              backgroundColor: colors.accent,
+              paddingVertical: 15,
+              alignItems: "center",
+              flexDirection: "row",
+              justifyContent: "center",
+              gap: 10,
+              opacity: submitting ? 0.6 : pressed ? 0.85 : 1,
+              ...SOFT_SHADOW_SM,
+              shadowColor: colors.accent,
+              shadowOpacity: 0.35,
+            })}
           >
-            {submitting ? <ActivityIndicator size="small" color={colors.background} /> : <Send size={16} color={colors.background} />}
-            <Text style={{ fontFamily: mono, fontSize: 12, fontWeight: "900", color: colors.background, textTransform: "uppercase", letterSpacing: TRACK.label }}>
-              Submit Menu Data
+            {submitting ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Send size={15} color="#FFFFFF" />}
+            <Text style={{ fontFamily: sans, fontSize: 14, fontWeight: "700", color: "#FFFFFF" }}>
+              Submit menu data
             </Text>
-          </OffsetShadowCard>
+          </Pressable>
 
           <Pressable
-            onPress={() => (router.canGoBack() ? router.back() : router.push("/"))}
-            style={{ borderWidth: 1.5, borderColor: colors.textPrimary, borderRadius: 6, padding: 16, alignItems: "center" }}
+            onPress={() => { tapHaptic().catch(() => {}); router.canGoBack() ? router.back() : router.push("/"); }}
+            style={({ pressed }) => ({
+              borderRadius: RADIUS.xl,
+              borderWidth: 1,
+              borderColor: colors.border,
+              paddingVertical: 14,
+              alignItems: "center",
+              opacity: pressed ? 0.6 : 1,
+            })}
           >
-            <Text style={{ fontFamily: mono, fontSize: 12, fontWeight: "700", color: colors.textPrimary, textTransform: "uppercase", letterSpacing: TRACK.label }}>
-              Go Back
+            <Text style={{ fontFamily: sans, fontSize: 13, fontWeight: "600", color: colors.textPrimary }}>
+              Go back
             </Text>
           </Pressable>
         </View>

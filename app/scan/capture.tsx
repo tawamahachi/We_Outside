@@ -13,8 +13,9 @@ import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/context/ThemeContext";
-import { OffsetShadowCard, ScanlineOverlay } from "@/components/ui";
-import { mono, TRACK, DEPTH } from "@/lib/design";
+import { SoftCard } from "@/components/ui";
+import { serif, sans, RADIUS, SOFT_SHADOW, SOFT_SHADOW_SM } from "@/lib/design";
+import { tapHaptic } from "@/lib/haptics";
 
 export interface ScannedItem {
   name: string;
@@ -88,37 +89,54 @@ export default function ScanCaptureScreen() {
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ paddingBottom: 100 }}>
       {/* Header */}
-      <View style={{ paddingHorizontal: 20, paddingTop: 56, paddingBottom: 8, flexDirection: "row", alignItems: "center", gap: 14 }}>
+      <View style={{ paddingHorizontal: 20, paddingTop: 60, paddingBottom: 8, flexDirection: "row", alignItems: "center", gap: 14 }}>
         <Pressable
-          onPress={() => router.back()}
-          style={{ width: 40, height: 40, borderWidth: 1.5, borderColor: colors.textPrimary, borderRadius: 4, alignItems: "center", justifyContent: "center" }}
+          onPress={() => { tapHaptic().catch(() => {}); router.back(); }}
+          style={{
+            width: 36,
+            height: 36,
+            borderRadius: RADIUS.soft,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: colors.surface,
+            ...SOFT_SHADOW_SM,
+          }}
         >
-          <ArrowLeft size={20} color={colors.textPrimary} />
+          <ArrowLeft size={16} color={colors.textPrimary} />
         </Pressable>
-        <View>
-          <Text style={{ fontFamily: mono, fontSize: 9, color: colors.accent, letterSpacing: TRACK.wide, textTransform: "uppercase", marginBottom: 3 }}>
-            // scan menu
-          </Text>
-          <Text style={{ fontFamily: mono, fontSize: 20, fontWeight: "900", color: colors.textPrimary, textTransform: "uppercase", letterSpacing: TRACK.tight }}>
-            SCAN MENU
-          </Text>
-        </View>
+        <Text style={{ fontFamily: serif, fontSize: 26, fontWeight: "600", color: colors.textPrimary }}>
+          Scan a menu
+        </Text>
       </View>
 
-      <View style={{ paddingHorizontal: 20, gap: 18, marginTop: 16 }}>
+      <View style={{ paddingHorizontal: 20, gap: 16, marginTop: 16 }}>
         {/* Preview */}
-        <View style={{ height: 320, borderRadius: 10, borderWidth: 1.5, borderColor: colors.textPrimary, backgroundColor: colors.surface, overflow: "hidden" }}>
+        <View
+          style={{
+            height: 320,
+            borderRadius: RADIUS.xl,
+            backgroundColor: colors.surface,
+            overflow: "hidden",
+            ...SOFT_SHADOW,
+          }}
+        >
           {image ? (
-            <>
-              <Image source={{ uri: image }} style={{ width: "100%", height: "100%" }} contentFit="contain" />
-              <ScanlineOverlay opacity={0.05} />
-            </>
+            <Image source={{ uri: image }} style={{ width: "100%", height: "100%" }} contentFit="contain" />
           ) : (
             <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 16, padding: 24 }}>
-              <View style={{ width: 76, height: 76, borderRadius: 38, borderWidth: 1.5, borderColor: colors.accent, alignItems: "center", justifyContent: "center" }}>
-                <Camera size={36} color={colors.accent} />
+              <View
+                style={{
+                  width: 72,
+                  height: 72,
+                  borderRadius: 36,
+                  backgroundColor: `${colors.accent}14`,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Camera size={30} color={colors.accent} />
               </View>
-              <Text style={{ fontFamily: mono, fontSize: 11, color: colors.textSecondary, textAlign: "center", lineHeight: 18 }}>
+              <Text style={{ fontFamily: sans, fontSize: 13, color: colors.textSecondary, textAlign: "center", lineHeight: 19 }}>
                 Take a photo of a menu or upload one from your gallery to extract items instantly.
               </Text>
             </View>
@@ -128,32 +146,52 @@ export default function ScanCaptureScreen() {
         {/* Action Buttons */}
         <View style={{ flexDirection: "row", gap: 12 }}>
           {[
-            { label: "CAMERA", icon: Camera, onPress: takePhoto },
-            { label: "GALLERY", icon: Upload, onPress: pickImage },
+            { label: "Camera", icon: Camera, onPress: takePhoto },
+            { label: "Gallery", icon: Upload, onPress: pickImage },
           ].map(({ label, icon: Icon, onPress }) => (
             <View key={label} style={{ flex: 1 }}>
-              <OffsetShadowCard depth={DEPTH.sm} fill={colors.surface} onPress={onPress} contentStyle={{ paddingVertical: 16, alignItems: "center", flexDirection: "row", justifyContent: "center", gap: 8 }}>
-                <Icon size={18} color={colors.accent} />
-                <Text style={{ fontFamily: mono, fontSize: 12, fontWeight: "900", color: colors.textPrimary, letterSpacing: 1 }}>{label}</Text>
-              </OffsetShadowCard>
+              <SoftCard
+                onPress={onPress}
+                contentStyle={{
+                  paddingVertical: 15,
+                  alignItems: "center",
+                  flexDirection: "row",
+                  justifyContent: "center",
+                  gap: 8,
+                }}
+              >
+                <Icon size={16} color={colors.accent} />
+                <Text style={{ fontFamily: sans, fontSize: 13, fontWeight: "700", color: colors.textPrimary }}>
+                  {label}
+                </Text>
+              </SoftCard>
             </View>
           ))}
         </View>
 
         {/* Analyze Button */}
         {image && (
-          <OffsetShadowCard
-            depth={DEPTH.md}
-            fill={colors.textPrimary}
-            shadowColor={colors.accent}
-            onPress={analyzing ? () => {} : analyzeMenu}
-            contentStyle={{ paddingVertical: 16, alignItems: "center", flexDirection: "row", justifyContent: "center", gap: 10, opacity: analyzing ? 0.6 : 1 }}
+          <Pressable
+            onPress={analyzing ? undefined : () => { tapHaptic().catch(() => {}); analyzeMenu(); }}
+            style={({ pressed }) => ({
+              borderRadius: RADIUS.xl,
+              backgroundColor: colors.accent,
+              paddingVertical: 15,
+              alignItems: "center",
+              flexDirection: "row",
+              justifyContent: "center",
+              gap: 10,
+              opacity: analyzing ? 0.6 : pressed ? 0.85 : 1,
+              ...SOFT_SHADOW_SM,
+              shadowColor: colors.accent,
+              shadowOpacity: 0.35,
+            })}
           >
-            {analyzing ? <ActivityIndicator color={colors.background} /> : <Zap size={20} color={colors.background} />}
-            <Text style={{ fontFamily: mono, fontSize: 13, fontWeight: "900", color: colors.background, textTransform: "uppercase", letterSpacing: TRACK.label }}>
-              {analyzing ? "Analyzing..." : "Analyze Menu"}
+            {analyzing ? <ActivityIndicator color="#FFFFFF" /> : <Zap size={18} color="#FFFFFF" />}
+            <Text style={{ fontFamily: sans, fontSize: 14, fontWeight: "700", color: "#FFFFFF" }}>
+              {analyzing ? "Analyzing…" : "Analyze menu"}
             </Text>
-          </OffsetShadowCard>
+          </Pressable>
         )}
       </View>
     </ScrollView>

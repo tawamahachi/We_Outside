@@ -19,7 +19,7 @@ import {
 } from "lucide-react-native";
 import { useState, useEffect, useCallback } from "react";
 import { Image } from "expo-image";
-import { venueImageSource } from "@/lib/restaurants";
+import { venueImageSource, getVenueFeed } from "@/lib/restaurants";
 import Svg, { Polygon, Circle, Line, G, Text as SvgText } from "react-native-svg";
 import { useAuth } from "@/context/AuthContext";
 import { getSaved } from "@/lib/favourites";
@@ -216,17 +216,11 @@ export default function ProfileScreen() {
     // thumbnail); the base `restaurants` table has no image column.
     (async () => {
       try {
-        const { data } = await supabase
-          .from("restaurant_list_view")
-          .select("slug, image")
-          .in(
-            "slug",
-            saved.map((e) => e.slug),
-          );
-        if (!data) return;
+        const wanted = new Set(saved.map((e) => e.slug));
+        const feed = await getVenueFeed();
         const map: Record<string, string> = {};
-        for (const r of data) {
-          if (r.slug && r.image) map[r.slug] = r.image;
+        for (const r of feed) {
+          if (r.slug && wanted.has(r.slug) && r.image) map[r.slug] = r.image;
         }
         setSavedImages(map);
       } catch {

@@ -1,5 +1,6 @@
 import type { Database } from "./database.types";
 import { supabase } from "./supabase";
+import { getVenueFeed, getMapFeed } from "./restaurants";
 
 type RowLike = {
   hour: number;
@@ -399,18 +400,9 @@ export async function getMapPopularitySnapshot(): Promise<PopularityMapSpot[]> {
   const dayOfWeek = getCurrentDayOfWeek();
   const hour = getCurrentHour();
 
-  const [
-    { data: restaurants },
-    { data: locations },
-    { data: openHours },
-    { data: popularTimes },
-  ] = await Promise.all([
-    supabase
-      .from("restaurant_list_view")
-      .select(
-        "id, name, slug, category, rating, review_count, cost_per_person, created_at, about",
-      ),
-    supabase.from("map_locations_view").select("*"),
+  const [restaurants, locations, hoursRes, popularRes] = await Promise.all([
+    getVenueFeed(),
+    getMapFeed(),
     supabase
       .from("open_hours")
       .select("location_id, time_ranges")
@@ -420,6 +412,8 @@ export async function getMapPopularitySnapshot(): Promise<PopularityMapSpot[]> {
       .select("location_id, hour, busyness_pct")
       .eq("day_of_week", dayOfWeek),
   ]);
+  const openHours = hoursRes.data;
+  const popularTimes = popularRes.data;
 
   const restaurantMeta = new Map<string, MapRestaurantMetaRow>();
   for (const row of restaurants ?? []) {

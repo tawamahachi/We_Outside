@@ -1,4 +1,4 @@
-import { Platform, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useEffect } from "react";
 import Animated, {
   useAnimatedStyle,
@@ -7,12 +7,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { useTheme } from "@/context/ThemeContext";
-
-const mono = Platform.select({
-  ios: "Menlo",
-  android: "monospace",
-  default: "monospace",
-});
+import { sans, RADIUS, SOFT_SHADOW_SM } from "@/lib/design";
 
 export function BrandedRefreshBanner({ active }: { active: boolean }) {
   const { colors } = useTheme();
@@ -54,14 +49,14 @@ export function BrandedRefreshBanner({ active }: { active: boolean }) {
     >
       <View
         style={{
-          borderWidth: 1,
-          borderColor: colors.textPrimary,
+          borderRadius: RADIUS.xl,
           backgroundColor: colors.surface,
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "center",
-          gap: 12,
+          gap: 10,
           paddingVertical: 14,
+          ...SOFT_SHADOW_SM,
         }}
       >
         <Animated.View
@@ -69,21 +64,20 @@ export function BrandedRefreshBanner({ active }: { active: boolean }) {
             {
               width: 14,
               height: 14,
+              borderRadius: 7,
               borderWidth: 2,
-              borderColor: colors.textPrimary,
-              backgroundColor: colors.accent,
+              borderColor: colors.border,
+              borderTopColor: colors.accent,
             },
             glyphStyle,
           ]}
         />
         <Text
           style={{
-            fontFamily: mono,
-            fontSize: 10,
-            fontWeight: "900",
+            fontFamily: sans,
+            fontSize: 12,
+            fontWeight: "600",
             color: colors.textPrimary,
-            letterSpacing: 2,
-            textTransform: "uppercase",
           }}
         >
           Syncing city pulse

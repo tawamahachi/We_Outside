@@ -4,7 +4,6 @@ import {
   Text,
   ScrollView,
   Pressable,
-  Platform,
   ActivityIndicator,
 } from "react-native";
 import { Image } from "expo-image";
@@ -13,21 +12,14 @@ import { ArrowLeft, Star, CheckCircle2, AlertCircle } from "lucide-react-native"
 import Animated, { FadeInDown } from "react-native-reanimated";
 import {
   getRestaurantsByFoodCategory,
-  FOOD_CATEGORY_KEYWORDS,
   venueImageSource,
   type FoodCategoryResult,
 } from "@/lib/restaurants";
 import { useTheme } from "@/context/ThemeContext";
 import { trackEvent } from "@/lib/analytics";
 import { brandMedia } from "@/lib/brand-assets";
-import { OffsetShadowCard, ScanlineOverlay } from "@/components/ui";
-import { DEPTH } from "@/lib/design";
-
-const mono = Platform.select({
-  ios: "Menlo",
-  android: "monospace",
-  default: "monospace",
-});
+import { serif, sans, RADIUS, SOFT_SHADOW_SM } from "@/lib/design";
+import { tapHaptic } from "@/lib/haptics";
 
 /** Maps category key → display label + emoji */
 const CATEGORY_META: Record<string, { label: string; emoji: string }> = {
@@ -93,95 +85,71 @@ export default function FoodCategoryScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       {/* ── Header ── */}
-      <View
-        style={{
-          paddingTop: 56,
-          paddingBottom: 16,
-          paddingHorizontal: 16,
-          borderBottomWidth: 1,
-          borderBottomColor: colors.textPrimary,
-        }}
-      >
+      <View style={{ paddingTop: 56, paddingBottom: 16, paddingHorizontal: 20 }}>
         <Pressable
-          onPress={() => router.back()}
-          style={{ marginBottom: 16 }}
+          onPress={() => { tapHaptic().catch(() => {}); router.back(); }}
+          style={{
+            width: 36,
+            height: 36,
+            borderRadius: RADIUS.soft,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: colors.surface,
+            marginBottom: 16,
+            ...SOFT_SHADOW_SM,
+          }}
           hitSlop={12}
         >
-          <ArrowLeft size={20} color={colors.textPrimary} />
+          <ArrowLeft size={16} color={colors.textPrimary} />
         </Pressable>
 
         <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
           {brandMedia.food[category ?? ""] ? (
-            <OffsetShadowCard depth={DEPTH.sm} radius={8} fill={colors.surface} contentStyle={{ overflow: "hidden" }}>
+            <View
+              style={{
+                borderRadius: RADIUS.soft,
+                overflow: "hidden",
+                backgroundColor: colors.surface,
+                ...SOFT_SHADOW_SM,
+              }}
+            >
               <Image
                 source={brandMedia.food[category ?? ""]}
                 style={{ width: 64, height: 64 }}
                 contentFit="cover"
               />
-            </OffsetShadowCard>
+            </View>
           ) : (
             <Text style={{ fontSize: 36 }}>{meta.emoji}</Text>
           )}
           <View style={{ flex: 1 }}>
-            <Text
-              style={{
-                fontFamily: mono,
-                fontSize: 22,
-                fontWeight: "900",
-                color: colors.textPrimary,
-                textTransform: "uppercase",
-                letterSpacing: -0.5,
-              }}
-            >
+            <Text style={{ fontFamily: serif, fontSize: 24, fontWeight: "600", color: colors.textPrimary }}>
               {meta.label}
             </Text>
-            <Text
-              style={{
-                fontFamily: mono,
-                fontSize: 10,
-                color: colors.textSecondary,
-                letterSpacing: 2,
-                marginTop: 2,
-              }}
-            >
-              BUDGET · ${budget} PER PERSON
+            <Text style={{ fontFamily: sans, fontSize: 12, color: colors.textSecondary, marginTop: 2 }}>
+              Budget · ${budget} per person
             </Text>
           </View>
         </View>
 
         {/* Budget summary badges */}
         {!loading && results.length > 0 && (
-          <View
-            style={{
-              flexDirection: "row",
-              gap: 8,
-              marginTop: 14,
-              flexWrap: "wrap",
-            }}
-          >
+          <View style={{ flexDirection: "row", gap: 8, marginTop: 14, flexWrap: "wrap" }}>
             {fitCount > 0 && (
               <View
                 style={{
                   flexDirection: "row",
                   alignItems: "center",
                   gap: 5,
-                  borderWidth: 1,
-                  borderColor: "#22c55e",
+                  borderRadius: RADIUS.pill,
+                  backgroundColor: `${colors.primary}1A`,
                   paddingHorizontal: 10,
                   paddingVertical: 4,
-                  backgroundColor: "#022c221a",
                 }}
               >
-                <CheckCircle2 size={11} color="#22c55e" />
-                <Text
-                  style={{
-                    fontFamily: mono,
-                    fontSize: 10,
-                    color: "#22c55e",
-                    fontWeight: "700",
-                  }}
-                >
-                  {fitCount} WITHIN BUDGET
+                <CheckCircle2 size={11} color={colors.primary} />
+                <Text style={{ fontFamily: sans, fontSize: 11, color: colors.primary, fontWeight: "700" }}>
+                  {fitCount} within budget
                 </Text>
               </View>
             )}
@@ -191,21 +159,16 @@ export default function FoodCategoryScreen() {
                   flexDirection: "row",
                   alignItems: "center",
                   gap: 5,
+                  borderRadius: RADIUS.pill,
                   borderWidth: 1,
-                  borderColor: colors.textSecondary,
+                  borderColor: colors.border,
                   paddingHorizontal: 10,
                   paddingVertical: 4,
                 }}
               >
                 <AlertCircle size={11} color={colors.textSecondary} />
-                <Text
-                  style={{
-                    fontFamily: mono,
-                    fontSize: 10,
-                    color: colors.textSecondary,
-                  }}
-                >
-                  {overCount} OVER BUDGET
+                <Text style={{ fontFamily: sans, fontSize: 11, color: colors.textSecondary }}>
+                  {overCount} over budget
                 </Text>
               </View>
             )}
@@ -215,29 +178,18 @@ export default function FoodCategoryScreen() {
 
       {/* ── Body ── */}
       {loading ? (
-        <View
-          style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 12 }}
-        >
-          <ActivityIndicator color={colors.textPrimary} size="large" />
-          <Text
-            style={{
-              fontFamily: mono,
-              fontSize: 11,
-              color: colors.textSecondary,
-              letterSpacing: 2,
-            }}
-          >
-            SCANNING MENUS...
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 12 }}>
+          <ActivityIndicator color={colors.accent} size="large" />
+          <Text style={{ fontFamily: sans, fontSize: 12, color: colors.textSecondary }}>
+            Scanning menus…
           </Text>
         </View>
       ) : error ? (
-        <View
-          style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 32 }}
-        >
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 32 }}>
           <Text
             style={{
-              fontFamily: mono,
-              fontSize: 12,
+              fontFamily: sans,
+              fontSize: 13,
               color: colors.textSecondary,
               textAlign: "center",
               lineHeight: 20,
@@ -249,44 +201,40 @@ export default function FoodCategoryScreen() {
             onPress={load}
             style={{
               marginTop: 16,
+              borderRadius: RADIUS.xl,
               borderWidth: 1,
-              borderColor: colors.textPrimary,
-              paddingHorizontal: 20,
-              paddingVertical: 8,
+              borderColor: colors.border,
+              paddingHorizontal: 22,
+              paddingVertical: 9,
             }}
           >
-            <Text
-              style={{ fontFamily: mono, fontSize: 11, color: colors.textPrimary }}
-            >
-              RETRY
+            <Text style={{ fontFamily: sans, fontSize: 13, fontWeight: "600", color: colors.textPrimary }}>
+              Retry
             </Text>
           </Pressable>
         </View>
       ) : results.length === 0 ? (
-        <View
-          style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 32 }}
-        >
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 32 }}>
           <Text style={{ fontSize: 48, marginBottom: 16 }}>{meta.emoji}</Text>
           <Text
             style={{
-              fontFamily: mono,
-              fontSize: 14,
-              fontWeight: "700",
+              fontFamily: serif,
+              fontSize: 18,
+              fontWeight: "600",
               color: colors.textPrimary,
-              textTransform: "uppercase",
               textAlign: "center",
               marginBottom: 8,
             }}
           >
-            No {meta.label} Found
+            No {meta.label.toLowerCase()} found
           </Text>
           <Text
             style={{
-              fontFamily: mono,
-              fontSize: 11,
+              fontFamily: sans,
+              fontSize: 13,
               color: colors.textSecondary,
               textAlign: "center",
-              lineHeight: 18,
+              lineHeight: 19,
             }}
           >
             No restaurants currently have {meta.label.toLowerCase()} on their
@@ -295,7 +243,7 @@ export default function FoodCategoryScreen() {
         </View>
       ) : (
         <ScrollView
-          contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 100 }}
+          contentContainerStyle={{ padding: 20, paddingTop: 4, gap: 14, paddingBottom: 100 }}
           showsVerticalScrollIndicator={false}
         >
           {results.map((r, i) => (
@@ -305,6 +253,7 @@ export default function FoodCategoryScreen() {
             >
               <Pressable
                 onPress={() => {
+                  tapHaptic().catch(() => {});
                   trackEvent("food_category_restaurant_tapped", {
                     category,
                     restaurant: r.restaurantName,
@@ -313,33 +262,25 @@ export default function FoodCategoryScreen() {
                   router.push(`/restaurant/${r.slug}`);
                 }}
                 style={({ pressed }) => ({
-                  borderWidth: 1.5,
-                  borderColor: colors.textPrimary,
-                  borderRadius: 8,
+                  borderRadius: RADIUS.xl,
                   backgroundColor: colors.surface,
-                  shadowColor: colors.hardShadow,
-                  shadowOffset: { width: pressed ? 0 : DEPTH.sm, height: pressed ? 0 : DEPTH.sm },
-                  shadowOpacity: pressed ? 0 : 1,
-                  shadowRadius: 0,
-                  elevation: pressed ? 0 : 4,
                   flexDirection: "row",
                   overflow: "hidden",
+                  transform: [{ scale: pressed ? 0.98 : 1 }],
+                  ...SOFT_SHADOW_SM,
                 })}
               >
                 {/* Thumbnail */}
-                <View style={{ width: 92, height: 92 }}>
-                  <Image
-                    source={venueImageSource(r.image)}
-                    style={{ width: 92, height: 92 }}
-                    contentFit="cover"
-                    cachePolicy="memory-disk"
-                    transition={200}
-                  />
-                  <ScanlineOverlay opacity={0.05} />
-                </View>
+                <Image
+                  source={venueImageSource(r.image)}
+                  style={{ width: 92, height: "100%", minHeight: 92 }}
+                  contentFit="cover"
+                  cachePolicy="memory-disk"
+                  transition={200}
+                />
 
                 {/* Info */}
-                <View style={{ flex: 1, padding: 12 }}>
+                <View style={{ flex: 1, padding: 14 }}>
                   {/* Name + budget badge */}
                   <View
                     style={{
@@ -351,48 +292,41 @@ export default function FoodCategoryScreen() {
                   >
                     <Text
                       style={{
-                        fontFamily: mono,
-                        fontSize: 13,
-                        fontWeight: "900",
+                        fontFamily: serif,
+                        fontSize: 16,
+                        fontWeight: "600",
                         color: colors.textPrimary,
-                        textTransform: "uppercase",
                         flex: 1,
                       }}
                       numberOfLines={1}
                     >
                       {r.restaurantName}
                     </Text>
-                    {/* Budget fit badge */}
                     <View
                       style={{
-                        borderWidth: 1,
-                        borderColor: r.fitsBudget ? "#22c55e" : colors.textSecondary,
-                        paddingHorizontal: 6,
-                        paddingVertical: 2,
+                        borderRadius: RADIUS.pill,
+                        backgroundColor: r.fitsBudget ? `${colors.primary}1A` : colors.background,
+                        paddingHorizontal: 8,
+                        paddingVertical: 3,
                         flexShrink: 0,
                       }}
                     >
                       <Text
                         style={{
-                          fontFamily: mono,
-                          fontSize: 9,
-                          color: r.fitsBudget ? "#22c55e" : colors.textSecondary,
+                          fontFamily: sans,
+                          fontSize: 10,
+                          color: r.fitsBudget ? colors.primary : colors.textSecondary,
                           fontWeight: "700",
                         }}
                       >
-                        {r.fitsBudget ? "✓ FITS" : "OVER"}
+                        {r.fitsBudget ? "Fits" : "Over"}
                       </Text>
                     </View>
                   </View>
 
                   {/* Location */}
                   <Text
-                    style={{
-                      fontFamily: mono,
-                      fontSize: 10,
-                      color: colors.textSecondary,
-                      marginTop: 3,
-                    }}
+                    style={{ fontFamily: sans, fontSize: 12, color: colors.textSecondary, marginTop: 3 }}
                     numberOfLines={1}
                   >
                     {r.location}
@@ -407,26 +341,17 @@ export default function FoodCategoryScreen() {
                       marginTop: 8,
                     }}
                   >
-                    <View
-                      style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
-                    >
-                      <Star size={11} color={colors.textPrimary} fill={colors.textPrimary} />
-                      <Text
-                        style={{
-                          fontFamily: mono,
-                          fontSize: 11,
-                          fontWeight: "700",
-                          color: colors.textPrimary,
-                        }}
-                      >
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                      <Star size={11} color={colors.accent} fill={colors.accent} />
+                      <Text style={{ fontFamily: sans, fontSize: 12, fontWeight: "700", color: colors.textPrimary }}>
                         {r.rating.toFixed(1)}
                       </Text>
                     </View>
                     <Text
                       style={{
-                        fontFamily: mono,
-                        fontSize: 12,
-                        fontWeight: "900",
+                        fontFamily: sans,
+                        fontSize: 13,
+                        fontWeight: "700",
                         color: r.fitsBudget ? colors.accent : colors.textSecondary,
                       }}
                     >
@@ -438,8 +363,8 @@ export default function FoodCategoryScreen() {
                   {r.matchingItems.length > 0 && (
                     <Text
                       style={{
-                        fontFamily: mono,
-                        fontSize: 9,
+                        fontFamily: sans,
+                        fontSize: 11,
                         color: colors.textSecondary,
                         marginTop: 6,
                         fontStyle: "italic",

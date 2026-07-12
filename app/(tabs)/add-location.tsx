@@ -16,8 +16,8 @@ import { supabase } from "@/lib/supabase";
 import { getStorageImageUrl } from "@/lib/image";
 import { decode } from "base64-arraybuffer";
 import { useTheme } from "@/context/ThemeContext";
-import { OffsetShadowCard, ExtrudedText, ScanlineOverlay } from "@/components/ui";
-import { mono, TRACK, DEPTH } from "@/lib/design";
+import { serif, sans, RADIUS, SOFT_SHADOW_SM } from "@/lib/design";
+import { tapHaptic } from "@/lib/haptics";
 
 export default function AddLocationScreen() {
   const { colors } = useTheme();
@@ -94,25 +94,24 @@ export default function AddLocationScreen() {
   };
 
   const fieldStyle = {
-    borderWidth: 1.5,
-    borderColor: colors.textPrimary,
-    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: RADIUS.soft,
     backgroundColor: colors.surface,
     color: colors.textPrimary,
     paddingHorizontal: 14,
     paddingVertical: 13,
-    fontFamily: mono,
-    fontSize: 12,
+    fontFamily: sans,
+    fontSize: 14,
   } as const;
 
   const Label = ({ children }: { children: string }) => (
     <Text
       style={{
-        fontFamily: mono,
-        fontSize: 10,
-        color: colors.accent,
-        letterSpacing: TRACK.label,
-        textTransform: "uppercase",
+        fontFamily: sans,
+        fontSize: 13,
+        fontWeight: "600",
+        color: colors.textPrimary,
         marginBottom: 8,
       }}
     >
@@ -123,60 +122,70 @@ export default function AddLocationScreen() {
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={{ paddingBottom: 120 }}
+      contentContainerStyle={{ paddingBottom: 130 }}
+      showsVerticalScrollIndicator={false}
     >
       {/* Header */}
       <View style={{ paddingHorizontal: 20, paddingTop: 60, paddingBottom: 8, flexDirection: "row", alignItems: "center", gap: 14 }}>
         <Pressable
-          onPress={() => router.back()}
+          onPress={() => { tapHaptic().catch(() => {}); router.back(); }}
           style={{
-            width: 42,
-            height: 42,
-            borderWidth: 1.5,
-            borderColor: colors.textPrimary,
-            borderRadius: 4,
+            width: 36,
+            height: 36,
+            borderRadius: RADIUS.soft,
             alignItems: "center",
             justifyContent: "center",
+            backgroundColor: colors.surface,
+            ...SOFT_SHADOW_SM,
           }}
         >
-          <ArrowLeft size={20} color={colors.textPrimary} />
+          <ArrowLeft size={16} color={colors.textPrimary} />
         </Pressable>
-        <View>
-          <Text style={{ fontFamily: mono, fontSize: 10, color: colors.accent, letterSpacing: TRACK.wide, marginBottom: 4 }}>
-            // submit a venue
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontFamily: serif, fontSize: 26, fontWeight: "600", color: colors.textPrimary }}>
+            Add a spot
           </Text>
-          <ExtrudedText color={colors.textPrimary} shadowColor={colors.accent} fontSize={24} depth={3} step={1.5}>
-            ADD A SPOT
-          </ExtrudedText>
+          <Text style={{ fontFamily: sans, fontSize: 12, color: colors.textSecondary, marginTop: 2 }}>
+            Know a place we're missing? Submit it for review.
+          </Text>
         </View>
       </View>
 
       <View style={{ paddingHorizontal: 20, gap: 20, marginTop: 18 }}>
         {/* Image upload */}
-        <Pressable onPress={pickImage}>
+        <Pressable onPress={() => { tapHaptic().catch(() => {}); pickImage(); }}>
           <View
             style={{
               height: 188,
-              borderWidth: 1.5,
-              borderColor: colors.textPrimary,
+              borderWidth: image ? 0 : 1.5,
+              borderColor: colors.border,
               borderStyle: image ? "solid" : "dashed",
-              borderRadius: 8,
+              borderRadius: RADIUS.xl,
               backgroundColor: colors.surface,
               alignItems: "center",
               justifyContent: "center",
               overflow: "hidden",
+              ...(image ? SOFT_SHADOW_SM : {}),
             }}
           >
             {image ? (
-              <>
-                <Image source={{ uri: image }} style={{ width: "100%", height: "100%" }} contentFit="cover" />
-                <ScanlineOverlay opacity={0.06} />
-              </>
+              <Image source={{ uri: image }} style={{ width: "100%", height: "100%" }} contentFit="cover" />
             ) : (
               <View style={{ alignItems: "center", gap: 10 }}>
-                <Camera size={32} color={colors.accent} />
-                <Text style={{ fontFamily: mono, fontSize: 11, color: colors.textSecondary, letterSpacing: 1 }}>
-                  TAP TO ADD A PHOTO
+                <View
+                  style={{
+                    width: 52,
+                    height: 52,
+                    borderRadius: 26,
+                    backgroundColor: `${colors.accent}14`,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Camera size={24} color={colors.accent} />
+                </View>
+                <Text style={{ fontFamily: sans, fontSize: 13, color: colors.textSecondary }}>
+                  Tap to add a photo
                 </Text>
               </View>
             )}
@@ -184,7 +193,7 @@ export default function AddLocationScreen() {
         </Pressable>
 
         <View>
-          <Label>Restaurant Name</Label>
+          <Label>Restaurant name</Label>
           <TextInput
             style={fieldStyle}
             placeholder="e.g. News Cafe"
@@ -199,8 +208,8 @@ export default function AddLocationScreen() {
           <View style={[fieldStyle, { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 0 }]}>
             <MapPin size={16} color={colors.accent} />
             <TextInput
-              style={{ flex: 1, color: colors.textPrimary, fontFamily: mono, fontSize: 12, paddingVertical: 13 }}
-              placeholder="Enter address..."
+              style={{ flex: 1, color: colors.textPrimary, fontFamily: sans, fontSize: 14, paddingVertical: 13 }}
+              placeholder="Enter address…"
               placeholderTextColor={colors.textSecondary}
               value={address}
               onChangeText={setAddress}
@@ -220,24 +229,32 @@ export default function AddLocationScreen() {
         </View>
 
         {/* Submit */}
-        <View style={{ marginTop: 8 }}>
-          <OffsetShadowCard
-            depth={DEPTH.md}
-            fill={colors.textPrimary}
-            shadowColor={colors.accent}
-            onPress={submitting ? () => {} : handleSubmit}
-            contentStyle={{ paddingVertical: 16, alignItems: "center", flexDirection: "row", justifyContent: "center", gap: 10, opacity: submitting ? 0.6 : 1 }}
-          >
-            {submitting ? (
-              <ActivityIndicator size="small" color={colors.background} />
-            ) : (
-              <Plus size={18} color={colors.background} />
-            )}
-            <Text style={{ fontFamily: mono, fontSize: 13, fontWeight: "900", color: colors.background, letterSpacing: TRACK.label, textTransform: "uppercase" }}>
-              {submitting ? "Submitting..." : "Submit Spot"}
-            </Text>
-          </OffsetShadowCard>
-        </View>
+        <Pressable
+          onPress={submitting ? undefined : () => { tapHaptic().catch(() => {}); handleSubmit(); }}
+          style={({ pressed }) => ({
+            marginTop: 8,
+            borderRadius: RADIUS.xl,
+            backgroundColor: colors.accent,
+            paddingVertical: 15,
+            alignItems: "center",
+            flexDirection: "row",
+            justifyContent: "center",
+            gap: 10,
+            opacity: submitting ? 0.6 : pressed ? 0.85 : 1,
+            ...SOFT_SHADOW_SM,
+            shadowColor: colors.accent,
+            shadowOpacity: 0.35,
+          })}
+        >
+          {submitting ? (
+            <ActivityIndicator size="small" color="#FFFFFF" />
+          ) : (
+            <Plus size={16} color="#FFFFFF" />
+          )}
+          <Text style={{ fontFamily: sans, fontSize: 14, fontWeight: "700", color: "#FFFFFF" }}>
+            {submitting ? "Submitting…" : "Submit spot"}
+          </Text>
+        </Pressable>
       </View>
     </ScrollView>
   );

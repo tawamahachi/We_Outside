@@ -4,12 +4,11 @@ import {
   Text,
   ScrollView,
   Pressable,
-  Platform,
   ActivityIndicator,
 } from "react-native";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { ArrowLeft, Star, CheckCircle2, AlertCircle } from "lucide-react-native";
+import { ArrowLeft, Star, CheckCircle2 } from "lucide-react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import {
   getAllRestaurants,
@@ -19,14 +18,8 @@ import {
 import { searchVenuesByIntent } from "@/lib/venue-search";
 import { useTheme } from "@/context/ThemeContext";
 import { trackEvent } from "@/lib/analytics";
-import { ScanlineOverlay } from "@/components/ui";
-import { DEPTH } from "@/lib/design";
-
-const mono = Platform.select({
-  ios: "Menlo",
-  android: "monospace",
-  default: "monospace",
-});
+import { serif, sans, RADIUS, SOFT_SHADOW_SM } from "@/lib/design";
+import { tapHaptic } from "@/lib/haptics";
 
 const MEAL_META: Record<string, { label: string; emoji: string }> = {
   breakfast: { label: "Breakfast spots", emoji: "🥞" },
@@ -58,7 +51,7 @@ export default function MealFinderScreen() {
     setError("");
     try {
       const data = await getAllRestaurants();
-      
+
       // ── RAG-powered meal search ────────────────────────────────────────
       let ragFiltered: RestaurantListItem[] = [];
       try {
@@ -88,18 +81,18 @@ export default function MealFinderScreen() {
       } else {
         // Legacy fallback: filter by cost and crude vibe matching
         const validVenues = data.filter((r) => r.costPerPerson <= budget);
-        
+
         let filtered = validVenues;
         if (mealType === "breakfast") {
           filtered = validVenues.filter(r => r.vibes.includes("cozy") || r.name.toLowerCase().includes("cafe") || r.vibes.includes("casual"));
         } else if (mealType === "drinks") {
           filtered = validVenues.filter(r => r.vibes.includes("lively") || r.name.toLowerCase().includes("bar"));
         }
-        
+
         if (filtered.length === 0) {
           filtered = validVenues;
         }
-        
+
         filtered.sort((a, b) => b.rating - a.rating);
         finalResults = filtered.slice(0, 30);
       }
@@ -128,84 +121,53 @@ export default function MealFinderScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       {/* ── Header ── */}
-      <View
-        style={{
-          paddingTop: 56,
-          paddingBottom: 16,
-          paddingHorizontal: 16,
-          borderBottomWidth: 1,
-          borderBottomColor: colors.textPrimary,
-        }}
-      >
+      <View style={{ paddingTop: 56, paddingBottom: 16, paddingHorizontal: 20 }}>
         <Pressable
-          onPress={() => router.back()}
-          style={{ marginBottom: 16 }}
+          onPress={() => { tapHaptic().catch(() => {}); router.back(); }}
+          style={{
+            width: 36,
+            height: 36,
+            borderRadius: RADIUS.soft,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: colors.surface,
+            marginBottom: 16,
+            ...SOFT_SHADOW_SM,
+          }}
           hitSlop={12}
         >
-          <ArrowLeft size={20} color={colors.textPrimary} />
+          <ArrowLeft size={16} color={colors.textPrimary} />
         </Pressable>
 
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
           <Text style={{ fontSize: 36 }}>{meta.emoji}</Text>
           <View style={{ flex: 1 }}>
-            <Text
-              style={{
-                fontFamily: mono,
-                fontSize: 22,
-                fontWeight: "900",
-                color: colors.textPrimary,
-                textTransform: "uppercase",
-                letterSpacing: -0.5,
-              }}
-            >
+            <Text style={{ fontFamily: serif, fontSize: 24, fontWeight: "600", color: colors.textPrimary }}>
               {meta.label}
             </Text>
-            <Text
-              style={{
-                fontFamily: mono,
-                fontSize: 10,
-                color: colors.textSecondary,
-                letterSpacing: 2,
-                marginTop: 2,
-              }}
-            >
-              UNDER ${budget} PER PERSON · {people} {people === 1 ? "PERSON" : "PEOPLE"}
+            <Text style={{ fontFamily: sans, fontSize: 12, color: colors.textSecondary, marginTop: 2 }}>
+              Under ${budget} per person · {people} {people === 1 ? "person" : "people"}
             </Text>
           </View>
         </View>
 
-        {/* Budget summary badges */}
+        {/* Budget summary badge */}
         {!loading && results.length > 0 && (
-          <View
-            style={{
-              flexDirection: "row",
-              gap: 8,
-              marginTop: 14,
-              flexWrap: "wrap",
-            }}
-          >
+          <View style={{ flexDirection: "row", gap: 8, marginTop: 14, flexWrap: "wrap" }}>
             <View
               style={{
                 flexDirection: "row",
                 alignItems: "center",
                 gap: 5,
-                borderWidth: 1,
-                borderColor: "#22c55e",
+                borderRadius: RADIUS.pill,
+                backgroundColor: `${colors.primary}1A`,
                 paddingHorizontal: 10,
                 paddingVertical: 4,
-                backgroundColor: "#022c221a",
               }}
             >
-              <CheckCircle2 size={11} color="#22c55e" />
-              <Text
-                style={{
-                  fontFamily: mono,
-                  fontSize: 10,
-                  color: "#22c55e",
-                  fontWeight: "700",
-                }}
-              >
-                {fitCount} WITHIN BUDGET
+              <CheckCircle2 size={11} color={colors.primary} />
+              <Text style={{ fontFamily: sans, fontSize: 11, color: colors.primary, fontWeight: "700" }}>
+                {fitCount} within budget
               </Text>
             </View>
           </View>
@@ -214,29 +176,18 @@ export default function MealFinderScreen() {
 
       {/* ── Body ── */}
       {loading ? (
-        <View
-          style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 12 }}
-        >
-          <ActivityIndicator color={colors.textPrimary} size="large" />
-          <Text
-            style={{
-              fontFamily: mono,
-              fontSize: 11,
-              color: colors.textSecondary,
-              letterSpacing: 2,
-            }}
-          >
-            FINDING TABLES...
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 12 }}>
+          <ActivityIndicator color={colors.accent} size="large" />
+          <Text style={{ fontFamily: sans, fontSize: 12, color: colors.textSecondary }}>
+            Finding tables…
           </Text>
         </View>
       ) : error ? (
-        <View
-          style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 32 }}
-        >
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 32 }}>
           <Text
             style={{
-              fontFamily: mono,
-              fontSize: 12,
+              fontFamily: sans,
+              fontSize: 13,
               color: colors.textSecondary,
               textAlign: "center",
               lineHeight: 20,
@@ -248,31 +199,27 @@ export default function MealFinderScreen() {
             onPress={load}
             style={{
               marginTop: 16,
+              borderRadius: RADIUS.xl,
               borderWidth: 1,
-              borderColor: colors.textPrimary,
-              paddingHorizontal: 20,
-              paddingVertical: 8,
+              borderColor: colors.border,
+              paddingHorizontal: 22,
+              paddingVertical: 9,
             }}
           >
-            <Text
-              style={{ fontFamily: mono, fontSize: 11, color: colors.textPrimary }}
-            >
-              RETRY
+            <Text style={{ fontFamily: sans, fontSize: 13, fontWeight: "600", color: colors.textPrimary }}>
+              Retry
             </Text>
           </Pressable>
         </View>
       ) : results.length === 0 ? (
-        <View
-          style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 32 }}
-        >
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 32 }}>
           <Text style={{ fontSize: 48, marginBottom: 16 }}>💸</Text>
           <Text
             style={{
-              fontFamily: mono,
-              fontSize: 14,
-              fontWeight: "700",
+              fontFamily: serif,
+              fontSize: 18,
+              fontWeight: "600",
               color: colors.textPrimary,
-              textTransform: "uppercase",
               textAlign: "center",
               marginBottom: 8,
             }}
@@ -281,11 +228,11 @@ export default function MealFinderScreen() {
           </Text>
           <Text
             style={{
-              fontFamily: mono,
-              fontSize: 11,
+              fontFamily: sans,
+              fontSize: 13,
               color: colors.textSecondary,
               textAlign: "center",
-              lineHeight: 18,
+              lineHeight: 19,
             }}
           >
             We couldn't find any spots for {mealType} under ${budget} per person. Try increasing your budget.
@@ -293,7 +240,7 @@ export default function MealFinderScreen() {
         </View>
       ) : (
         <ScrollView
-          contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 100 }}
+          contentContainerStyle={{ padding: 20, paddingTop: 4, gap: 14, paddingBottom: 100 }}
           showsVerticalScrollIndicator={false}
         >
           {results.map((r, i) => (
@@ -303,6 +250,7 @@ export default function MealFinderScreen() {
             >
               <Pressable
                 onPress={() => {
+                  tapHaptic().catch(() => {});
                   trackEvent("meal_finder_restaurant_tapped", {
                     mealType,
                     restaurant: r.name,
@@ -310,65 +258,41 @@ export default function MealFinderScreen() {
                   router.push(`/restaurant/${r.slug}`);
                 }}
                 style={({ pressed }) => ({
-                  borderWidth: 1.5,
-                  borderColor: colors.textPrimary,
-                  borderRadius: 8,
+                  borderRadius: RADIUS.xl,
                   backgroundColor: colors.surface,
-                  shadowColor: colors.hardShadow,
-                  shadowOffset: { width: pressed ? 0 : DEPTH.sm, height: pressed ? 0 : DEPTH.sm },
-                  shadowOpacity: pressed ? 0 : 1,
-                  shadowRadius: 0,
-                  elevation: pressed ? 0 : 4,
                   flexDirection: "row",
                   overflow: "hidden",
+                  transform: [{ scale: pressed ? 0.98 : 1 }],
+                  ...SOFT_SHADOW_SM,
                 })}
               >
                 {/* Thumbnail */}
-                <View style={{ width: 92, height: 92 }}>
-                  <Image
-                    source={venueImageSource(r.image)}
-                    style={{ width: 92, height: 92 }}
-                    contentFit="cover"
-                    cachePolicy="memory-disk"
-                    transition={200}
-                  />
-                  <ScanlineOverlay opacity={0.05} />
-                </View>
+                <Image
+                  source={venueImageSource(r.image)}
+                  style={{ width: 92, height: "100%", minHeight: 92 }}
+                  contentFit="cover"
+                  cachePolicy="memory-disk"
+                  transition={200}
+                />
 
                 {/* Info */}
-                <View style={{ flex: 1, padding: 12 }}>
+                <View style={{ flex: 1, padding: 14 }}>
                   {/* Name */}
-                  <View
+                  <Text
                     style={{
-                      flexDirection: "row",
-                      alignItems: "flex-start",
-                      justifyContent: "space-between",
-                      gap: 8,
+                      fontFamily: serif,
+                      fontSize: 16,
+                      fontWeight: "600",
+                      color: colors.textPrimary,
                     }}
+                    numberOfLines={1}
                   >
-                    <Text
-                      style={{
-                        fontFamily: mono,
-                        fontSize: 13,
-                        fontWeight: "900",
-                        color: colors.textPrimary,
-                        textTransform: "uppercase",
-                        flex: 1,
-                      }}
-                      numberOfLines={1}
-                    >
-                      {r.name}
-                    </Text>
-                  </View>
+                    {r.name}
+                  </Text>
 
                   {/* Location */}
                   <Text
-                    style={{
-                      fontFamily: mono,
-                      fontSize: 10,
-                      color: colors.textSecondary,
-                      marginTop: 3,
-                    }}
+                    style={{ fontFamily: sans, fontSize: 12, color: colors.textSecondary, marginTop: 3 }}
                     numberOfLines={1}
                   >
                     {r.location}
@@ -383,29 +307,13 @@ export default function MealFinderScreen() {
                       marginTop: 8,
                     }}
                   >
-                    <View
-                      style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
-                    >
-                      <Star size={11} color={colors.textPrimary} fill={colors.textPrimary} />
-                      <Text
-                        style={{
-                          fontFamily: mono,
-                          fontSize: 11,
-                          fontWeight: "700",
-                          color: colors.textPrimary,
-                        }}
-                      >
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                      <Star size={11} color={colors.accent} fill={colors.accent} />
+                      <Text style={{ fontFamily: sans, fontSize: 12, fontWeight: "700", color: colors.textPrimary }}>
                         {r.rating.toFixed(1)}
                       </Text>
                     </View>
-                    <Text
-                      style={{
-                        fontFamily: mono,
-                        fontSize: 12,
-                        fontWeight: "900",
-                        color: colors.accent,
-                      }}
-                    >
+                    <Text style={{ fontFamily: sans, fontSize: 13, fontWeight: "700", color: colors.accent }}>
                       ~${r.costPerPerson} pp
                     </Text>
                   </View>
@@ -414,8 +322,8 @@ export default function MealFinderScreen() {
                   {r.vibes && r.vibes.length > 0 && (
                     <Text
                       style={{
-                        fontFamily: mono,
-                        fontSize: 9,
+                        fontFamily: sans,
+                        fontSize: 11,
                         color: colors.textSecondary,
                         marginTop: 6,
                         fontStyle: "italic",
