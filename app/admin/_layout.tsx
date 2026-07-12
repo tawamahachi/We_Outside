@@ -478,7 +478,7 @@ export default function AdminLayout() {
         options={{
           href: null,
           tabBarStyle: { display: "none" },
-          headerTitle: "Restaurant",
+          headerShown: false,
         }}
       />
     </Tabs>

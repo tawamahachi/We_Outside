@@ -15,6 +15,10 @@ const OUT_DIR = path.join(ROOT, "landing", "restaurants");
 const SITE = "https://weoutside.co.zw";
 const APP_URL = "https://app.weoutside.co.zw/onboarding";
 const MIN_MENU_ITEMS = 5;
+// Menu SAMPLE only — the full menu (esp. as JSON-LD) is the exact dataset a
+// competitor would lift, so the public page shows a taste and the app has the
+// rest. Round-robin across sections so the sample spans starters/mains/drinks.
+const MENU_SAMPLE_SIZE = 10;
 // ponytail: junk gate is a small denylist; revisit if the ETL keeps importing non-venues
 const EXCLUDED_CATEGORIES = new Set(["Beauty salon", "Picnic ground"]);
 
@@ -27,9 +31,12 @@ const env = Object.fromEntries(
     .map((l) => [l.slice(0, l.indexOf("=")).trim(), l.slice(l.indexOf("=") + 1).trim()])
 );
 const SUPABASE_URL = env.EXPO_PUBLIC_SUPABASE_URL;
-const SUPABASE_KEY = env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+// Service role, NOT anon: since 20260720000000 the venue tables/views are not
+// readable by anon — the anon key would "succeed" with empty arrays and this
+// script would generate zero pages. Same key convention as generate-embeddings.
+const SUPABASE_KEY = env.SUPABASE_SERVICE_ROLE_KEY;
 if (!SUPABASE_URL || !SUPABASE_KEY) {
-  console.error("Missing EXPO_PUBLIC_SUPABASE_URL / EXPO_PUBLIC_SUPABASE_ANON_KEY in .env");
+  console.error("Missing EXPO_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY in .env");
   process.exit(1);
 }
 
@@ -39,7 +46,11 @@ async function fetchAll(pathAndQuery) {
   const page = 1000;
   for (let from = 0; ; from += page) {
     const res = await fetch(`${SUPABASE_URL}/rest/v1/${pathAndQuery}`, {
-      headers: { apikey: SUPABASE_KEY, Range: `${from}-${from + page - 1}` },
+      headers: {
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`,
+        Range: `${from}-${from + page - 1}`,
+      },
     });
     if (!res.ok) throw new Error(`${pathAndQuery} → HTTP ${res.status}`);
     const batch = await res.json();
@@ -109,7 +120,7 @@ function intro(v, topItems) {
 
 function metaDescription(v) {
   const cost = money(v.cost_per_person);
-  let d = `${v.name} in Harare — ${categoryLabel(v.category)}. Full menu with prices${
+  let d = `${v.name} in Harare — ${categoryLabel(v.category)}. Menu highlights with prices${
     cost ? `, around ${cost} per person` : ""
   }. Plan your night out with We Outside.`;
   if (d.length > 158) d = d.slice(0, 155).replace(/\s+\S*$/, "") + "…";
@@ -215,8 +226,27 @@ const breadcrumbLd = (items) => ({
 function venuePage(v, sections, related) {
   const canonical = `${SITE}/restaurants/${v.slug}`;
   const cost = money(v.cost_per_person);
-  const topItems = sections.flatMap((s) => s.items).filter((i) => i.name);
   const cuisine = CUISINE_FROM_CATEGORY[v.category];
+
+  // Round-robin sample: one item per section per pass until MENU_SAMPLE_SIZE,
+  // so the taste spans the whole menu, not just the first section. Everything
+  // below (HTML *and* JSON-LD) renders the sample only.
+  const totalItems = sections.reduce((n, s) => n + s.items.length, 0);
+  const sampled = sections.map((s) => ({ name: s.name, items: [] }));
+  let picked = 0;
+  for (let round = 0; picked < MENU_SAMPLE_SIZE; round++) {
+    const before = picked;
+    for (let si = 0; si < sections.length && picked < MENU_SAMPLE_SIZE; si++) {
+      const item = sections[si].items[round];
+      if (item) {
+        sampled[si].items.push(item);
+        picked++;
+      }
+    }
+    if (picked === before) break; // all sections exhausted
+  }
+  sections = sampled.filter((s) => s.items.length > 0);
+  const topItems = sections.flatMap((s) => s.items).filter((i) => i.name);
 
   const restaurantLd = {
     "@type": "Restaurant",
@@ -295,6 +325,11 @@ ${s.items
   </header>
   ${v.image ? `<img class="photo" src="${esc(v.image)}" alt="${esc(v.name)}, ${esc(categoryLabel(v.category).toLowerCase())} in Harare" loading="lazy" />` : ""}
   ${menuHtml}
+  ${
+    totalItems > picked
+      ? `<p class="intro" style="margin-top:18px">Menu highlights — ${picked} of ${totalItems} items. <a href="${APP_URL}" style="text-decoration:underline;text-underline-offset:3px;color:var(--terra-deep)">See the full menu in the app →</a></p>`
+      : ""
+  }
   <div class="cta">
     <h2 class="serif" style="border:none;margin-top:0">Planning a night out?</h2>
     <p>Set your budget and vibe — We Outside matches you to Harare's best spots and plans the whole evening. Free every day.</p>
@@ -434,7 +469,8 @@ const [venueRows, catRows, itemRows] = await Promise.all([
     "restaurant_list_view?select=id,name,slug,description,category,image,latitude,longitude,cost_per_person,price_level,vibes,rating,review_count,menu_item_count,updated_at&order=name"
   ),
   fetchAll("menu_categories?select=id,restaurant_id,name,sort_order&order=sort_order"),
-  fetchAll("menu_items?select=restaurant_id,category_id,name,price,description"),
+  // order=name: deterministic sample picks, so re-runs don't churn every file
+  fetchAll("menu_items?select=restaurant_id,category_id,name,price,description&order=name"),
 ]);
 
 const catById = new Map(catRows.map((c) => [c.id, c]));
@@ -451,6 +487,13 @@ const venues = venueRows.filter(
     (v.menu_item_count ?? 0) >= MIN_MENU_ITEMS &&
     !EXCLUDED_CATEGORIES.has(v.category)
 );
+
+// Abort before touching landing/restaurants/ — an empty result (bad key, RLS
+// change, DB hiccup) must never delete the deployed pages.
+if (venues.length === 0) {
+  console.error("Fetched 0 publishable venues — aborting without touching landing/restaurants/.");
+  process.exit(1);
+}
 
 fs.rmSync(OUT_DIR, { recursive: true, force: true });
 fs.mkdirSync(OUT_DIR, { recursive: true });
