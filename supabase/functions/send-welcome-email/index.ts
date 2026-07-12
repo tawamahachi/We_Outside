@@ -43,11 +43,28 @@ function escapeHtml(value: string): string {
   );
 }
 
+function renderWelcomeText(name: string): string {
+  const greeting = name ? `Hi ${name},` : "Hi there,";
+  return `${greeting}
+
+Welcome to We Outside — your guide to the best of Harare. Plan a night out with AI, find spots that are buzzing right now, and save the places that match your vibe.
+
+Open We Outside: ${APP_WEB_URL}
+
+See you out there,
+The We Outside team
+
+Harare, Zimbabwe · weoutside.co.zw`;
+}
+
 function renderWelcomeHtml(name: string): string {
   const greeting = name ? `Hi ${escapeHtml(name)},` : "Hi there,";
   return `<!doctype html>
 <html>
   <body style="margin:0;padding:0;background:#F4F1EA;">
+    <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">
+      Your guide to the best of Harare — plan a night out with AI and find what's buzzing.
+    </div>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F4F1EA;padding:32px 0;">
       <tr><td align="center">
         <table role="presentation" width="100%" style="max-width:520px;background:#FBFAF5;border-radius:18px;overflow:hidden;border:1px solid #E4DAC8;">
@@ -117,8 +134,10 @@ Deno.serve(async (req) => {
       body: JSON.stringify({
         from: WELCOME_EMAIL_FROM,
         to: email,
+        reply_to: "hello@weoutside.co.zw",
         subject: "Welcome to We Outside 🎉",
         html: renderWelcomeHtml(name),
+        text: renderWelcomeText(name),
       }),
     });
 

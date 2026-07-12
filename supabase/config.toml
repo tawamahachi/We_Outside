@@ -92,6 +92,21 @@ enable_confirmations = false
 otp_length = 6
 otp_expiry = 600
 
+# Branded OTP email. signInWithOtp sends the magic_link template for existing
+# users and the confirmation template for brand-new ones — both must render
+# {{ .Token }}, so both point at the same file. The code leads the subject so it
+# can be copied straight from the inbox notification.
+# HOSTED: paste ./templates/otp-code.html into Dashboard → Auth → Email Templates
+# (Magic Link AND Confirm signup) with the same subject — config.toml only
+# governs local dev.
+[auth.email.template.magic_link]
+subject = "{{ .Token }} is your We Outside sign-in code"
+content_path = "./supabase/templates/otp-code.html"
+
+[auth.email.template.confirmation]
+subject = "{{ .Token }} is your We Outside sign-in code"
+content_path = "./supabase/templates/otp-code.html"
+
 # Resend SMTP. The password is read from the RESEND_API_KEY secret — never commit
 # it. On hosted Supabase set SMTP under Dashboard → Auth → SMTP instead.
 [auth.email.smtp]
