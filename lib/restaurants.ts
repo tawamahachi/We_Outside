@@ -25,6 +25,7 @@ import {
 } from "./venue-tags";
 import type { MealItem, MealOption } from "./plan-types";
 import { matchVenueRows, searchVenuesByIntent } from "./venue-search";
+import { normalizeVibe } from "./vibes";
 
 type RestaurantRow = Database["public"]["Tables"]["restaurants"]["Row"];
 type LocationRow = Database["public"]["Tables"]["locations"]["Row"];
@@ -1213,6 +1214,11 @@ function rankFoodCandidates(
   },
 ): ScoredVenue[] {
   const { vibe, cuisines, stopBudget, variant, chosen, mealType } = opts;
+  // vibe may arrive as "COZY", "cozy,quick grab", or "cozy | free text" — fold to
+  // canonical lowercase keys once so the +40 boost survives casing + multi-select.
+  const wantVibes = vibe
+    ? vibe.split(/[,|]/).map(normalizeVibe).filter((v): v is string => v !== null)
+    : [];
   const score = (r: RestaurantListItem): number => {
     let s = 0;
     // Wrong meal time (e.g. a coffee shop for dinner) — a penalty far outside
@@ -1220,7 +1226,7 @@ function rankFoodCandidates(
     // serves this meal exists in the pool.
     if (mealType && r.mealTypes.length && !r.mealTypes.includes(mealType)) s -= 500;
     if (cuisines.length && r.cuisines.some((c) => cuisines.includes(c))) s += 100;
-    if (vibe && r.vibes.includes(vibe)) s += 40;
+    if (wantVibes.length && r.vibes.some((rv) => wantVibes.includes(rv))) s += 40;
     const fits = r.costPerPerson <= stopBudget;
     if (variant === "budget") s += (fits ? 50 : -20) + Math.max(0, 30 - r.costPerPerson);
     else if (variant === "experience") s += r.rating * 8 + (fits ? 10 : 0);

@@ -134,6 +134,29 @@ describe("assignItineraryVenues · meal-time fit", () => {
   });
 });
 
+describe("assignItineraryVenues · vibe match survives casing + multi-select", () => {
+  // 12 "cozy" venues rated LOWER than 12 "lively" ones: only the +40 vibe boost
+  // can flip the pick to cozy, so these fail if the boost silently misses (the
+  // old `r.vibes.includes(vibe)` never matched UPPERCASE or comma-joined input).
+  const cozyVsLively = (): RestaurantListItem[] => [
+    ...Array.from({ length: 12 }, () => venue({ vibes: ["cozy"], rating: 4 })),
+    ...Array.from({ length: 12 }, () => venue({ vibes: ["lively"], rating: 5 })),
+  ];
+  const pickedVibes = (vibe: string): string[][] =>
+    assignItineraryVenues(cozyVsLively(), { budget: 120, stops: 3, vibe }, () => 0)
+      .flatMap((p) =>
+        p.stops.filter((s) => !s.isActivity).map((s) => s.restaurant.vibes),
+      );
+
+  it("boosts the venue when the vibe arrives UPPERCASE (concierge-drill path)", () => {
+    for (const v of pickedVibes("COZY")) expect(v).toContain("cozy");
+  });
+
+  it("boosts on a comma-joined multi-select vibe string (manual-plan path)", () => {
+    for (const v of pickedVibes("chaotic, cozy")) expect(v).toContain("cozy");
+  });
+});
+
 describe("assignItineraryVenues · relevance is preserved", () => {
   it("keeps honouring the cuisine filter while randomising within it", () => {
     // Plenty of italian venues (more than the 9 slots needed) plus some sushi.
