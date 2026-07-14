@@ -129,7 +129,7 @@ export default function VerifyScreen() {
           }}
           keyboardShouldPersistTaps="handled"
         >
-          <BrandMark size={44} style={{ marginBottom: 20 }} />
+          <BrandMark size={44} style={{ marginBottom: 20, alignSelf: "center" }} />
           <Text
             style={{
               fontFamily: serif,

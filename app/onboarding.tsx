@@ -1,11 +1,12 @@
 import { useState, useRef } from "react";
-import { View, Text, Pressable, Dimensions, Animated } from "react-native";
+import { View, Text, Pressable, Dimensions, Animated, ScrollView } from "react-native";
 import { useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useTheme } from "@/context/ThemeContext";
 import { WebSafeSlider } from "@/components/WebSafeSlider";
-import { SoftCard, PressableScale } from "@/components/ui";
+import { SoftCard, PressableScale, BrandMark } from "@/components/ui";
 import { serif, sans, RADIUS, SOFT_SHADOW_SM } from "@/lib/design";
+import { VIBE_DEFS } from "@/lib/vibes";
 
 const { width: SCREEN_W } = Dimensions.get("window");
 
@@ -18,10 +19,7 @@ export interface UserPrefs {
   people: number;
 }
 
-const VIBES = [
-  "Cozy", "Lively", "Romantic", "Outdoor", "Family",
-  "Upscale", "Quick grab", "Fine dining", "Hidden gem", "Chaotic",
-];
+const VIBES = VIBE_DEFS.map((v) => v.key.replace(/^./, (c) => c.toUpperCase()));
 
 const STEP_META = [
   { tag: "Step 1 of 3", title: "What's your\nvibe?", blurb: "Select all that apply — we'll personalise your picks." },
@@ -71,6 +69,7 @@ export default function OnboardingScreen() {
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       {/* Brand header */}
       <View style={{ paddingTop: 70, paddingHorizontal: 28, alignItems: "center" }}>
+        <BrandMark size={40} style={{ marginBottom: 12 }} />
         <Text style={{ fontFamily: serif, fontSize: 32, fontWeight: "600", color: colors.textPrimary, letterSpacing: -0.8 }}>
           We Outside
         </Text>
@@ -107,7 +106,11 @@ export default function OnboardingScreen() {
 
         {/* STEP 0 — vibes */}
         {step === 0 && (
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          <ScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingBottom: 12 }}
+            showsVerticalScrollIndicator={false}
+          >
             {VIBES.map((v) => {
               const active = vibes.includes(v);
               return (
@@ -128,7 +131,7 @@ export default function OnboardingScreen() {
                 </PressableScale>
               );
             })}
-          </View>
+          </ScrollView>
         )}
 
         {/* STEP 1 — budget */}
@@ -149,8 +152,8 @@ export default function OnboardingScreen() {
               style={{ width: "100%", height: 30 }}
             />
             <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 8 }}>
-              <Text style={{ fontFamily: sans, fontSize: 11, color: colors.textSecondary }}>Broke</Text>
-              <Text style={{ fontFamily: sans, fontSize: 11, color: colors.textSecondary }}>Ballin'</Text>
+              <Text style={{ fontFamily: sans, fontSize: 11, color: colors.textSecondary }}>Easy does it</Text>
+              <Text style={{ fontFamily: sans, fontSize: 11, color: colors.textSecondary }}>Treat yourself</Text>
             </View>
           </SoftCard>
         )}
