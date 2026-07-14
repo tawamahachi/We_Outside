@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;1,9..144,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1080px; height: 1350px; overflow: hidden; }
+  body {
+    background: #F4F1EA;
+    font-family: 'Inter', sans-serif;
+    color: #2E2A24;
+    position: relative;
+  }
+  .glow {
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(900px 600px at 85% -5%, rgba(201,110,63,.16), transparent 70%),
+      radial-gradient(700px 500px at -10% 100%, rgba(125,155,132,.14), transparent 70%);
+  }
+  .frame { position: absolute; inset: 28px; border: 1.5px solid rgba(46,42,36,.14); }
+  .page { position: absolute; inset: 0; padding: 76px 84px; display: flex; flex-direction: column; }
+
+  .eyebrow { display: flex; justify-content: space-between; align-items: baseline; }
+  .wordmark { font-family: 'Fraunces', serif; font-weight: 700; font-size: 30px; letter-spacing: .04em; }
+  .wordmark .dot { color: #C96E3F; }
+  .tag { font-size: 15px; letter-spacing: .28em; color: #8A7E6F; font-weight: 600; }
+
+  h1 {
+    font-family: 'Fraunces', serif; font-weight: 600;
+    font-size: 88px; line-height: 1.04; letter-spacing: -0.015em;
+    margin-top: 54px; max-width: 920px;
+  }
+  h1 em { font-style: italic; color: #C96E3F; font-weight: 500; }
+  .sub { margin-top: 26px; font-size: 25px; line-height: 1.5; color: #6E6354; max-width: 720px; }
+
+  .stage { position: relative; flex: 1; margin-top: 20px; }
+
+  .menu-card {
+    position: absolute; left: 50%; top: 54%; transform: translate(-50%,-50%) rotate(2deg);
+    width: 660px; background: #FBFAF5; border-radius: 26px;
+    box-shadow: 0 30px 60px rgba(46,42,36,.16), 0 6px 16px rgba(46,42,36,.08);
+    padding: 44px 48px 38px;
+  }
+  .menu-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 24px; border-bottom: 2px dashed rgba(46,42,36,.15); }
+  .menu-head .t { font-family: 'Fraunces', serif; font-size: 27px; font-weight: 600; }
+  .chip { font-size: 14px; font-weight: 700; letter-spacing: .12em; color: #FBFAF5; background: #7D9B84; padding: 8px 16px; border-radius: 999px; }
+  .dish { display: flex; align-items: baseline; gap: 14px; padding-top: 26px; }
+  .dish .name { font-size: 24px; font-weight: 600; white-space: nowrap; }
+  .dish .leader { flex: 1; border-bottom: 2px dotted rgba(46,42,36,.25); transform: translateY(-6px); }
+  .dish .price { font-size: 24px; font-weight: 700; color: #C96E3F; }
+  .dish .desc { display: block; }
+  .dish-wrap .where { font-size: 18px; color: #8A7E6F; margin-top: 6px; }
+  .menu-foot { margin-top: 30px; padding-top: 20px; border-top: 2px dashed rgba(46,42,36,.15); display: flex; justify-content: space-between; font-size: 16px; color: #8A7E6F; font-weight: 600; letter-spacing: .06em; }
+  .menu-foot .ok { color: #7D9B84; }
+
+  .food {
+    position: absolute; object-fit: cover; object-position: 50% 18%;
+    border: 8px solid #FBFAF5; border-radius: 18px;
+    box-shadow: 0 20px 32px rgba(46,42,36,.28);
+  }
+  .food.pizza { width: 200px; height: 150px; object-position: 50% 30%; right: 6px; top: -18px; transform: rotate(-7deg); }
+  .food.burger { width: 200px; height: 150px; object-position: 50% 35%; left: -20px; bottom: 16px; transform: rotate(8deg); }
+  .food.salads { width: 185px; height: 150px; object-position: 50% 30%; right: -16px; bottom: -8px; transform: rotate(-5deg); }
+
+  .foot { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; }
+  .cta { background: #C96E3F; color: #FBFAF5; font-size: 23px; font-weight: 700; padding: 24px 44px; border-radius: 999px; box-shadow: 0 14px 28px rgba(201,110,63,.35); }
+  .foot .note { font-size: 18px; color: #8A7E6F; font-weight: 500; }
+</style>
+</head>
+<body>
+  <div class="glow"></div>
+  <div class="frame"></div>
+  <div class="page">
+    <div class="eyebrow">
+      <div class="wordmark">WE OUTSIDE<span class="dot">.</span></div>
+      <div class="tag">HARARE &nbsp;·&nbsp; LIVE MENUS</div>
+    </div>
+
+    <h1>Know the menu <em>before</em> you go.</h1>
+    <p class="sub">Real dishes, real prices, for spots all over Harare — so the only surprise tonight is dessert.</p>
+
+    <div class="stage">
+      <div class="menu-card">
+        <div class="menu-head">
+          <div class="t">Tonight’s menu</div>
+          <div class="chip">LIVE</div>
+        </div>
+        <div class="dish">
+          <span class="name">Wood-fired margherita</span>
+          <span class="leader"></span>
+          <span class="price">$8.50</span>
+        </div>
+        <div class="dish">
+          <span class="name">Peri-peri half chicken &amp; chips</span>
+          <span class="leader"></span>
+          <span class="price">$9.50</span>
+        </div>
+        <div class="dish">
+          <span class="name">Smash burger, double</span>
+          <span class="leader"></span>
+          <span class="price">$7.00</span>
+        </div>
+        <div class="dish">
+          <span class="name">Malva pudding &amp; cream</span>
+          <span class="leader"></span>
+          <span class="price">$4.00</span>
+        </div>
+        <div class="menu-foot">
+          <span>ONE SPOT OF MANY &nbsp;·&nbsp; AVONDALE</span>
+          <span class="ok">PRICES UP TO DATE ✓</span>
+        </div>
+      </div>
+      <img class="food pizza" src="../../landing/media/food/food-pizza.webp">
+      <img class="food burger" src="../../landing/media/food/food-burger.webp">
+      <img class="food salads" src="../../landing/media/food/food-salads.webp">
+    </div>
+
+    <div class="foot">
+      <div class="cta">Browse menus →</div>
+      <div class="note">Free · We Outside</div>
+    </div>
+  </div>
+</body>
+</html>
