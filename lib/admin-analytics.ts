@@ -108,6 +108,12 @@ export interface DashboardMetrics {
   /** v2 — venues ranked by saves + reviews. */
   top_venues?: TopVenue[];
   revenue_daily: RevenueDailyPoint[];
+  /** AI itineraries + concierge starts per day, last 14 days, zero-filled (Harare-local). */
+  ai_generations_daily?: SignupDailyPoint[];
+  /** Distinct AI users per day, last 14 days, zero-filled (Harare-local). */
+  active_users_daily?: SignupDailyPoint[];
+  /** Saved itineraries created per day, last 14 days, zero-filled. */
+  saved_plans_daily?: SignupDailyPoint[];
   recent_payments: RecentPayment[];
 }
 

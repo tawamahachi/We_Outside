@@ -1,9 +1,9 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, type ReactNode } from 'react';
 import { View, Text, ScrollView } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { sans, mono } from '@/lib/design';
 import {
-  getAdminDashboardMetrics, type DashboardMetrics,
+  getAdminDashboardMetrics, type DashboardMetrics, type SignupDailyPoint,
 } from '@/lib/admin-analytics';
 import {
   AdminCard, AdminColumn, AreaChart, BarMeter, Btn, DonutChart, ErrorState,
@@ -44,6 +44,33 @@ function momDelta(current: number, previous: number | undefined): { text: string
   if (previous === undefined || previous <= 0) return null;
   const pct = Math.round(((current - previous) / previous) * 100);
   return { text: `${pct >= 0 ? '+' : '−'}${Math.abs(pct)}% MoM`, positive: pct >= 0 };
+}
+
+/** A titled 14-day sparkbar card — shared by the growth/AI-activity series. */
+function DailyBars({ title, icon, points, colors }: {
+  title: string;
+  icon: ReactNode;
+  points: SignupDailyPoint[];
+  colors: ReturnType<typeof useAdminTheme>['colors'];
+}) {
+  const total = points.reduce((s, d) => s + d.count, 0);
+  return (
+    <>
+      <SectionHeading
+        icon={icon}
+        right={<Text style={{ fontFamily: mono, color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>{total} in 14 days</Text>}
+      >
+        {title}
+      </SectionHeading>
+      <AdminCard>
+        <Sparkbars data={points.map((d) => d.count)} height={72} emptyLabel={`No ${title.toLowerCase()} in the last 14 days.`} />
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
+          <Text style={{ fontFamily: mono, color: colors.textSemi, fontSize: 10 }}>{points[0]?.day.slice(5)}</Text>
+          <Text style={{ fontFamily: mono, color: colors.textSemi, fontSize: 10 }}>{points[points.length - 1]?.day.slice(5)}</Text>
+        </View>
+      </AdminCard>
+    </>
+  );
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -98,6 +125,10 @@ export default function AdminDashboard() {
 
   const signups = subscribers.signups_daily ?? [];
   const signups14d = signups.reduce((s, d) => s + d.count, 0);
+
+  const aiGen = metrics.ai_generations_daily ?? [];
+  const activeUsers = metrics.active_users_daily ?? [];
+  const savedPlansDaily = metrics.saved_plans_daily ?? [];
 
   const tierEntries = Object.entries(subscribers.by_tier ?? {})
     .sort((a, b) => Number(b[1]) - Number(a[1]));
@@ -293,6 +324,23 @@ export default function AdminDashboard() {
                   <Text style={{ fontFamily: mono, color: colors.textSemi, fontSize: 10 }}>{signups[signups.length - 1]?.day.slice(5)}</Text>
                 </View>
               </AdminCard>
+            </Reveal>
+          )}
+
+          {/* ── AI activity ── */}
+          {aiGen.length > 0 && (
+            <Reveal index={4}>
+              <DailyBars title="AI generations" icon={<Sparkles size={15} color={admin.green} />} points={aiGen} colors={colors} />
+            </Reveal>
+          )}
+          {activeUsers.length > 0 && (
+            <Reveal index={4}>
+              <DailyBars title="Active users" icon={<Activity size={15} color={admin.info} />} points={activeUsers} colors={colors} />
+            </Reveal>
+          )}
+          {savedPlansDaily.length > 0 && (
+            <Reveal index={4}>
+              <DailyBars title="Saved itineraries" icon={<Users size={15} color={admin.gold} />} points={savedPlansDaily} colors={colors} />
             </Reveal>
           )}
 

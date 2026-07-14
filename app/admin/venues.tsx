@@ -6,6 +6,7 @@ import { Plus, Pencil, Trash2, ChevronLeft } from 'lucide-react-native';
 import { useAdminTheme } from '@/components/admin/ui';
 import { CUISINE_COUNTRY, ACTIVITY_REGEXES } from '@/lib/venue-tags';
 import { VIBE_CATEGORIES, VIBES_BY_CATEGORY, vibeLabel } from '@/lib/vibes';
+import { CITIES, DEFAULT_CITY } from '@/lib/location-config';
 
 type Venue = {
   id: string;
@@ -25,12 +26,6 @@ type ThemeColors = ReturnType<typeof useAdminTheme>['colors'];
 // home filter, so admin-tagged values match exactly what the planner queries.
 const CUISINE_KEYS = Object.keys(CUISINE_COUNTRY);
 const ACTIVITY_KEYS = Object.keys(ACTIVITY_REGEXES);
-
-// Cities we operate in — single source for the venue city picker + list filter.
-// ponytail: fixed list (matches the DB default of 'Harare'); add a city here
-// when we expand. Free-text would fragment the filter.
-const CITIES = ['Harare', 'Bulawayo', 'Gweru', 'Mutare', 'Victoria Falls'];
-const DEFAULT_CITY = 'Harare';
 
 const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
 

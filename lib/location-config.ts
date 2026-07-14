@@ -1,6 +1,11 @@
 export const DEFAULT_CITY_NAME =
   process.env.EXPO_PUBLIC_DEFAULT_CITY_NAME?.trim() || "Harare";
 
+// Cities we operate in — single source for admin city pickers + list filters.
+// ponytail: fixed list (matches restaurants.city DB default 'Harare'); add one when we expand.
+export const CITIES = ["Harare", "Bulawayo", "Gweru", "Mutare", "Victoria Falls"];
+export const DEFAULT_CITY = "Harare"; // matches the restaurants.city DB column default
+
 const hasConfiguredDefaultCoordinates = Boolean(
   process.env.EXPO_PUBLIC_DEFAULT_CITY_LAT &&
   process.env.EXPO_PUBLIC_DEFAULT_CITY_LNG,

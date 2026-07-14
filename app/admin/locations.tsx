@@ -3,9 +3,10 @@ import { useRouter } from 'expo-router';
 import { View, Text, ScrollView, TextInput, TouchableOpacity, Alert, ActivityIndicator, Platform } from 'react-native';
 import { supabase } from '@/lib/supabase';
 import { Plus, Pencil, Trash2, ChevronLeft } from 'lucide-react-native';
-import { useAdminTheme } from '@/components/admin/ui';
+import { useAdminTheme, Chip } from '@/components/admin/ui';
+import { CITIES, DEFAULT_CITY } from '@/lib/location-config';
 
-type Restaurant = { id: string; name: string; };
+type Restaurant = { id: string; name: string; city?: string | null; };
 type Location = {
   id: string;
   restaurant_id: string;
@@ -129,6 +130,7 @@ export default function AdminLocations() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formData, setFormData] = useState({ ...emptyForm });
+  const [cityFilter, setCityFilter] = useState('All');
 
   useEffect(() => { fetchData(); }, []);
 
@@ -136,7 +138,7 @@ export default function AdminLocations() {
     try {
       setLoading(true);
       const [locationsRes, restaurantsRes] = await Promise.all([
-        (supabase as any).from('locations').select('id, restaurant_id, title, address, latitude, longitude, status, category, phone, website, restaurants(id, name)').order('title', { ascending: true, nullsFirst: false }),
+        (supabase as any).from('locations').select('id, restaurant_id, title, address, latitude, longitude, status, category, phone, website, restaurants(id, name, city)').order('title', { ascending: true, nullsFirst: false }),
         (supabase as any).from('restaurants').select('id, name').order('name'),
       ]);
       if (locationsRes.error) throw locationsRes.error;
@@ -311,6 +313,10 @@ export default function AdminLocations() {
     );
   }
 
+  const shownLocations = cityFilter === 'All'
+    ? locations
+    : locations.filter((l) => (l.restaurants?.city || DEFAULT_CITY) === cityFilter);
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <View className="px-4 py-6 flex-row justify-between items-center">
@@ -326,11 +332,25 @@ export default function AdminLocations() {
         </TouchableOpacity>
       </View>
 
-      {loading ? <ActivityIndicator size="large" color={colors.accent} className="mt-10" /> : locations.length === 0 ? (
-        <Text style={{ color: colors.textSecondary, textAlign: 'center', marginTop: 40 }}>No locations found.</Text>
+      {/* City filter — 'All' + each city. flexGrow:0 stops the row stretching on web. */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={{ flexGrow: 0, marginBottom: 8 }}
+        contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}
+      >
+        {['All', ...CITIES].map((c) => (
+          <Chip key={c} label={c} active={cityFilter === c} onPress={() => setCityFilter(c)} />
+        ))}
+      </ScrollView>
+
+      {loading ? <ActivityIndicator size="large" color={colors.accent} className="mt-10" /> : shownLocations.length === 0 ? (
+        <Text style={{ color: colors.textSecondary, textAlign: 'center', marginTop: 40 }}>
+          {cityFilter === 'All' ? 'No locations found.' : `No locations in ${cityFilter}.`}
+        </Text>
       ) : (
         <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 30 }}>
-          {locations.map((loc) => {
+          {shownLocations.map((loc) => {
             const categoryDef = ALL_CATEGORIES.find((c) => c.key === loc.category);
             return (
               <View key={loc.id} style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }} className="p-5 rounded-2xl mb-4 shadow-sm">
