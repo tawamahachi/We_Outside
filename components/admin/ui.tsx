@@ -543,10 +543,11 @@ export function Badge({ label, tone = 'neutral' }: { label: string; tone?: Badge
 
 // ─── Data viz (react-native-svg + reanimated) ───────────────────────────────
 
-/** Minimal bar chart — bars pop in with a quick stagger. */
+/** Minimal bar chart — bars pop in with a quick stagger. `showValues` prints
+ *  each non-zero count above its bar. */
 export function Sparkbars({
-  data, height = 96, color, emptyLabel = 'No data yet.',
-}: { data: number[]; height?: number; color?: string; emptyLabel?: string }) {
+  data, height = 96, color, emptyLabel = 'No data yet.', showValues = false,
+}: { data: number[]; height?: number; color?: string; emptyLabel?: string; showValues?: boolean }) {
   const max = data.reduce((m, v) => Math.max(m, v), 0);
   if (data.length === 0 || max === 0) {
     return (
@@ -555,15 +556,21 @@ export function Sparkbars({
       </Text>
     );
   }
+  const labelSpace = showValues ? 14 : 8; // reserve headroom so the tallest bar's label doesn't clip
   return (
     <View style={{ flexDirection: 'row', alignItems: 'flex-end', height, gap: 3 }}>
       {data.map((v, i) => (
         <View key={i} style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end' }}>
+          {showValues && v > 0 && (
+            <Text style={{ fontFamily: mono, fontSize: 9, fontWeight: '700', color: PORTAL.textSecondary, marginBottom: 2 }}>
+              {v}
+            </Text>
+          )}
           <Animated.View
             entering={FadeInUp.duration(240).delay(Math.min(i * 12, 360)).reduceMotion(ReduceMotion.System)}
             style={{
               width: '72%',
-              height: Math.max(3, (v / max) * (height - 8)),
+              height: Math.max(3, (v / max) * (height - labelSpace)),
               backgroundColor: v > 0 ? (color ?? ACCENTS.green) : PORTAL.border,
               borderRadius: 3,
             }}

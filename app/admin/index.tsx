@@ -63,7 +63,7 @@ function DailyBars({ title, icon, points, colors }: {
         {title}
       </SectionHeading>
       <AdminCard>
-        <Sparkbars data={points.map((d) => d.count)} height={72} emptyLabel={`No ${title.toLowerCase()} in the last 14 days.`} />
+        <Sparkbars data={points.map((d) => d.count)} height={84} showValues emptyLabel={`No ${title.toLowerCase()} in the last 14 days.`} />
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
           <Text style={{ fontFamily: mono, color: colors.textSemi, fontSize: 10 }}>{points[0]?.day.slice(5)}</Text>
           <Text style={{ fontFamily: mono, color: colors.textSemi, fontSize: 10 }}>{points[points.length - 1]?.day.slice(5)}</Text>
@@ -318,7 +318,7 @@ export default function AdminDashboard() {
                 New signups
               </SectionHeading>
               <AdminCard>
-                <Sparkbars data={signups.map((d) => d.count)} height={72} emptyLabel="No signups in the last 14 days." />
+                <Sparkbars data={signups.map((d) => d.count)} height={84} showValues emptyLabel="No signups in the last 14 days." />
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
                   <Text style={{ fontFamily: mono, color: colors.textSemi, fontSize: 10 }}>{signups[0]?.day.slice(5)}</Text>
                   <Text style={{ fontFamily: mono, color: colors.textSemi, fontSize: 10 }}>{signups[signups.length - 1]?.day.slice(5)}</Text>
