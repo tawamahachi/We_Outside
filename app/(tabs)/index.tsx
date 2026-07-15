@@ -484,8 +484,6 @@ export default function HomeScreen() {
       <SignInPrompt
         visible={showSignInPrompt}
         onDismiss={() => setShowSignInPrompt(false)}
-        title="Meal combos are for members"
-        message="Sign in to see AI meal combos and the full menu for this spot. Free, takes a few seconds."
       />
     </View>
   );

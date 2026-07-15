@@ -910,8 +910,6 @@ export default function ConciergeScreen() {
       <SignInPrompt
         visible={showSignInPrompt}
         onDismiss={() => setShowSignInPrompt(false)}
-        title="Chat with Tari — members only"
-        message="Sign in to message Tari, your outing concierge. Free, takes a few seconds."
       />
       </DesktopContainer>
     </KeyboardAvoidingView>

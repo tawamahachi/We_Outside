@@ -1017,8 +1017,6 @@ export default function InteractiveMapScreen() {
       <SignInPrompt
         visible={showSignInPrompt}
         onDismiss={() => setShowSignInPrompt(false)}
-        title="Menus & combos are for members"
-        message="Sign in to open full venue pages and generate AI meal combos. Free, takes a few seconds."
       />
     </View>
   );

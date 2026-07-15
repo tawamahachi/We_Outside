@@ -21,21 +21,14 @@ import { X } from "lucide-react-native";
 import { useTheme } from "@/context/ThemeContext";
 import { BrandMark, PressableScale } from "@/components/ui";
 import { AuthForm } from "@/components/AuthForm";
-import { serif, sans, RADIUS, SOFT_SHADOW } from "@/lib/design";
+import { serif, RADIUS, SOFT_SHADOW } from "@/lib/design";
 
 interface SignInPromptProps {
   visible: boolean;
   onDismiss: () => void;
-  title?: string;
-  message?: string;
 }
 
-export function SignInPrompt({
-  visible,
-  onDismiss,
-  title = "Sign in to continue",
-  message = "Create a free account — or sign in — to unlock this. Takes a few seconds, no card needed.",
-}: SignInPromptProps) {
+export function SignInPrompt({ visible, onDismiss }: SignInPromptProps) {
   const { colors, isDark } = useTheme();
 
   // ponytail: unmount rather than lean on Modal's exit animation. On
@@ -127,26 +120,13 @@ export function SignInPrompt({
                   <Text
                     style={{
                       fontFamily: serif,
-                      fontSize: 24,
+                      fontSize: 32,
                       fontWeight: "600",
                       color: colors.textPrimary,
-                      letterSpacing: -0.6,
-                      textAlign: "center",
+                      letterSpacing: -0.8,
                     }}
                   >
-                    {title}
-                  </Text>
-                  <Text
-                    style={{
-                      fontFamily: sans,
-                      fontSize: 14,
-                      color: colors.textSecondary,
-                      lineHeight: 20,
-                      textAlign: "center",
-                      marginTop: 8,
-                    }}
-                  >
-                    {message}
+                    We Outside
                   </Text>
                 </View>
               }

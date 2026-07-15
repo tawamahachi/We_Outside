@@ -269,8 +269,6 @@ export default function AddLocationScreen() {
       <SignInPrompt
         visible={showSignInPrompt}
         onDismiss={() => setShowSignInPrompt(false)}
-        title="Sign in to submit a spot"
-        message="Sign in to submit new places for review. Free, takes a few seconds."
       />
     </ScrollView>
   );

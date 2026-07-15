@@ -545,8 +545,6 @@ export default function PlanScreen() {
     <SignInPrompt
       visible={showSignInPrompt}
       onDismiss={() => setShowSignInPrompt(false)}
-      title="AI plans are for members"
-      message="Sign in to generate date plans, browse food listings, and save your evenings. Free, takes a few seconds."
     />
   );
 
