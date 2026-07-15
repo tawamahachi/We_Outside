@@ -72,10 +72,17 @@ entrypoint = "./functions/verify-proof/index.ts"
 # settings. Keep the two in sync.
 [auth]
 site_url = "https://app.weoutside.co.zw"
+# Entries are matched against the WHOLE redirect_to URL (glob; `.` and `/` are
+# separators, so `*` stops at them and `**` doesn't). A bare origin therefore
+# does NOT cover paths under it — portal needs the `/**` entry or GoTrue rejects
+# e.g. /set-admin-password and silently falls back to site_url (= the app
+# domain). app.weoutside.co.zw needs no `/**`: site_url's hostname is allowed
+# on every path automatically.
 additional_redirect_urls = [
   "harare-vibe://auth/callback",
   "https://app.weoutside.co.zw",
   "https://portal.weoutside.co.zw",
+  "https://portal.weoutside.co.zw/**",
   "http://localhost:8081",
 ]
 jwt_expiry = 3600
