@@ -35,26 +35,45 @@ function RootNavigator() {
     if (isAdminPortal) router.replace('/admin' as any);
   }, [isAdminPortal, router]);
 
-  // ── Mandatory auth gate ──────────────────────────────────────────────────
+  // ── Route gate ───────────────────────────────────────────────────────────
   // Wait until both auth and the onboarding flag have resolved, then route:
-  //   no session  → /(auth)/sign-in (unless already there or on a public route)
-  //   session     → leave the auth group for onboarding (first run) or the app
+  //   guest on a protected route (restaurant/*, food-category, settings…)
+  //               → /(auth)/sign-in; tabs + onboarding are public (guest
+  //                 browsing — screens gate their own premium actions)
+  //   session in the auth group → onboarding (first run) or the app
+  //   first run at the tabs/root → /onboarding (guests and signed-in alike)
   useEffect(() => {
     if (isAdminPortal) return;
     if (authLoading || onboardingDone === null) return;
 
     const inAuthGroup = segments[0] === '(auth)';
+    const onTabsOrRoot =
+      (segments as string[]).length === 0 || segments[0] === '(tabs)';
+
+    // Re-read storage at decision time: onboarding.finish() writes the flag
+    // then replaces to "/" before this component's one-shot copy updates —
+    // trusting the stale copy would bounce the user straight back.
+    const sendFirstRunToOnboarding = () => {
+      AsyncStorage.getItem(ONBOARDING_KEY).then((done) => {
+        if (done) setOnboardingDone(true);
+        else router.replace('/onboarding' as any);
+      });
+    };
 
     if (!session) {
       if (!inAuthGroup && !isPublicRoute(segments as string[])) {
         router.replace('/(auth)/sign-in' as any);
+        return;
       }
+      if (!onboardingDone && onTabsOrRoot) sendFirstRunToOnboarding();
       return;
     }
 
     if (inAuthGroup) {
       router.replace((onboardingDone ? '/(tabs)' : '/onboarding') as any);
+      return;
     }
+    if (!onboardingDone && onTabsOrRoot) sendFirstRunToOnboarding();
   }, [isAdminPortal, authLoading, onboardingDone, session, segments, router]);
 
   // Keep the Stack mounted at all times so router.replace always has a

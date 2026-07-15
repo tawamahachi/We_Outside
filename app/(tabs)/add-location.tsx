@@ -15,13 +15,17 @@ import { Image } from "expo-image";
 import { supabase } from "@/lib/supabase";
 import { getStorageImageUrl } from "@/lib/image";
 import { decode } from "base64-arraybuffer";
+import { SignInPrompt } from "@/components/SignInPrompt";
+import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { serif, sans, RADIUS, SOFT_SHADOW_SM } from "@/lib/design";
 import { tapHaptic } from "@/lib/haptics";
 
 export default function AddLocationScreen() {
   const { colors } = useTheme();
+  const { session } = useAuth();
   const router = useRouter();
+  const [showSignInPrompt, setShowSignInPrompt] = useState(false);
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
   const [category, setCategory] = useState("");
@@ -45,6 +49,11 @@ export default function AddLocationScreen() {
   };
 
   const handleSubmit = async () => {
+    // submissions INSERT is authed-only (RLS) — prompt instead of a raw error.
+    if (!session) {
+      setShowSignInPrompt(true);
+      return;
+    }
     if (!name.trim()) {
       Alert.alert("Missing Info", "Please enter a restaurant name");
       return;
@@ -256,6 +265,13 @@ export default function AddLocationScreen() {
           </Text>
         </Pressable>
       </View>
+
+      <SignInPrompt
+        visible={showSignInPrompt}
+        onDismiss={() => setShowSignInPrompt(false)}
+        title="Sign in to submit a spot"
+        message="Sign in to submit new places for review. Free, takes a few seconds."
+      />
     </ScrollView>
   );
 }

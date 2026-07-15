@@ -48,6 +48,7 @@ import { HOME_VIBE_LABELS } from "@/lib/vibes";
 import { Image } from "expo-image";
 import { brandMedia } from "@/lib/brand-assets";
 import { CreditsModal } from "@/components/CreditsModal";
+import { SignInPrompt } from "@/components/SignInPrompt";
 
 const VIBE_QUESTIONS = [
   {
@@ -224,6 +225,7 @@ export default function PlanScreen() {
   const [planMode, setPlanMode] = useState<"meal" | "plan">("meal");
   const [setupMealType, setSetupMealType] = useState("dinner");
   const [showCreditsModal, setShowCreditsModal] = useState(false);
+  const [showSignInPrompt, setShowSignInPrompt] = useState(false);
 
   useEffect(() => {
     const hasParams = Boolean(params.budget || params.vibe || params.location);
@@ -305,6 +307,14 @@ export default function PlanScreen() {
   }, [budget, people, screenState, selectedIndex, selectedPlan, stops]);
 
   async function generate(extraPrefs?: string, callParams?: GenParams) {
+    // Guests browse the setup/questionnaire freely; generating is members-only.
+    // Guarded here (not per-handler) so the deep-link params path is covered too.
+    if (!user) {
+      setShowSetup(true);
+      setShowQuestionnaire(false);
+      setShowSignInPrompt(true);
+      return;
+    }
     if (callParams) lastGenParamsRef.current = callParams;
     const p = lastGenParamsRef.current;
 
@@ -412,10 +422,9 @@ export default function PlanScreen() {
     }
   }
 
-  async function requireSignedIn(message: string): Promise<boolean> {
+  async function requireSignedIn(_message: string): Promise<boolean> {
     if (user) return true;
-    showNotice("Sign in required", message);
-    router.push("/settings");
+    setShowSignInPrompt(true);
     return false;
   }
 
@@ -530,6 +539,16 @@ export default function PlanScreen() {
     justifyContent: "center" as const,
     ...SOFT_SHADOW_SM,
   };
+
+  // Rendered in every branch a guest gate can fire from (setup, questionnaire, main).
+  const signInPromptEl = (
+    <SignInPrompt
+      visible={showSignInPrompt}
+      onDismiss={() => setShowSignInPrompt(false)}
+      title="AI plans are for members"
+      message="Sign in to generate date plans, browse food listings, and save your evenings. Free, takes a few seconds."
+    />
+  );
 
   if (showSetup) {
     const Chip = ({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) => (
@@ -794,7 +813,13 @@ export default function PlanScreen() {
                   return (
                     <PressableScale
                       key={chip.key}
-                      onPress={() => router.push(`/food-category?category=${chip.key}&budget=${setupBudget}`)}
+                      onPress={() => {
+                        if (!user) {
+                          setShowSignInPrompt(true);
+                          return;
+                        }
+                        router.push(`/food-category?category=${chip.key}&budget=${setupBudget}`);
+                      }}
                       style={{
                         width: 100,
                         borderRadius: RADIUS.soft,
@@ -880,6 +905,7 @@ export default function PlanScreen() {
             </Text>
           </Pressable>
         </View>
+        {signInPromptEl}
       </View>
     );
   }
@@ -1011,6 +1037,7 @@ export default function PlanScreen() {
             </Text>
           </Pressable>
         </View>
+        {signInPromptEl}
       </View>
     );
   }
@@ -1269,6 +1296,7 @@ export default function PlanScreen() {
         visible={showCreditsModal}
         onDismiss={() => setShowCreditsModal(false)}
       />
+      {signInPromptEl}
     </View>
   );
 }

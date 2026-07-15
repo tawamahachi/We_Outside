@@ -35,8 +35,10 @@ import { successHaptic, tapHaptic } from "@/lib/haptics";
 import { ShimmerSkeleton } from "@/components/ShimmerSkeleton";
 import { SoftCard, DesktopContainer } from "@/components/ui";
 import { serif, sans, RADIUS, SOFT_SHADOW, SOFT_SHADOW_SM, DESKTOP_BREAKPOINT } from "@/lib/design";
+import { useAuth } from "@/context/AuthContext";
 import { useCredits } from "@/context/CreditsContext";
 import { CreditsModal } from "@/components/CreditsModal";
+import { SignInPrompt } from "@/components/SignInPrompt";
 import { CONCIERGE_MAX_MESSAGES } from "@/lib/credits";
 import { supabase } from "@/lib/supabase";
 import { useLocalSearchParams } from "expo-router";
@@ -111,6 +113,8 @@ export default function ConciergeScreen() {
   // credit has already been spent.
   const [conversationPaid, setConversationPaid] = useState(false);
   const [showCreditsModal, setShowCreditsModal] = useState(false);
+  const { session } = useAuth();
+  const [showSignInPrompt, setShowSignInPrompt] = useState(false);
 
   const busy = pending !== null;
   const canSend = input.trim().length > 0 && !busy;
@@ -183,6 +187,13 @@ export default function ConciergeScreen() {
   ) {
     const prompt = (nextPrompt ?? input).trim();
     if (!prompt || busy) return;
+
+    // Guests can read the chat UI; talking to Tari is members-only. Runs
+    // before the credits gate and also catches ?seed= auto-sends and chips.
+    if (!session) {
+      setShowSignInPrompt(true);
+      return;
+    }
 
     // One credit funds one conversation; once spent, the chat keeps going
     // (up to the message cap) even if the balance later hits zero.
@@ -312,6 +323,10 @@ export default function ConciergeScreen() {
 
   async function handleDrillOption(option: ConciergeOption) {
     if (busy) return;
+    if (!session) {
+      setShowSignInPrompt(true);
+      return;
+    }
 
     tapHaptic().catch(() => {});
     trackEvent("concierge_option_selected", {
@@ -891,6 +906,12 @@ export default function ConciergeScreen() {
       <CreditsModal
         visible={showCreditsModal}
         onDismiss={() => setShowCreditsModal(false)}
+      />
+      <SignInPrompt
+        visible={showSignInPrompt}
+        onDismiss={() => setShowSignInPrompt(false)}
+        title="Chat with Tari — members only"
+        message="Sign in to message Tari, your outing concierge. Free, takes a few seconds."
       />
       </DesktopContainer>
     </KeyboardAvoidingView>

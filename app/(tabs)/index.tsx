@@ -16,6 +16,7 @@ import { generateRestaurantCombos, type MealOption } from "@/lib/ai-planner";
 import { getMapPopularitySnapshot, type PopularityMapSpot } from "@/lib/occupancy";
 import { searchVenuesByIntent } from "@/lib/venue-search";
 import { ShimmerSkeleton } from "@/components/ShimmerSkeleton";
+import { SignInPrompt } from "@/components/SignInPrompt";
 import { SoftCard, PressableScale, DesktopContainer } from "@/components/ui";
 import { serif, sans, RADIUS, SOFT_SHADOW, SOFT_SHADOW_SM, DESKTOP_BREAKPOINT, DESKTOP_MAX_WIDTH } from "@/lib/design";
 import { trackEvent } from "@/lib/analytics";
@@ -82,6 +83,7 @@ export default function HomeScreen() {
   const [selectedRestaurant, setSelectedRestaurant] = useState<RestaurantListItem | null>(null);
   const [loadingCombos, setLoadingCombos] = useState(false);
   const [combos, setCombos] = useState<MealOption[]>([]);
+  const [showSignInPrompt, setShowSignInPrompt] = useState(false);
 
   const { width: screenWidth } = useWindowDimensions();
   const isDesktop = Platform.OS === 'web' && screenWidth >= DESKTOP_BREAKPOINT;
@@ -196,6 +198,10 @@ export default function HomeScreen() {
   const displayList = filtered.length > 0 ? filtered : restaurants;
 
   const handleRestaurantPress = async (r: RestaurantListItem) => {
+    if (!session) {
+      setShowSignInPrompt(true);
+      return;
+    }
     blurActiveElementWeb();
     trackEvent("home_suggestion_opened", { restaurant_id: r.id, slug: r.slug, name: r.name }).catch(() => {});
     setSelectedRestaurant(r);
@@ -474,6 +480,13 @@ export default function HomeScreen() {
           </View>
         </View>
       </Modal>
+
+      <SignInPrompt
+        visible={showSignInPrompt}
+        onDismiss={() => setShowSignInPrompt(false)}
+        title="Meal combos are for members"
+        message="Sign in to see AI meal combos and the full menu for this spot. Free, takes a few seconds."
+      />
     </View>
   );
 }

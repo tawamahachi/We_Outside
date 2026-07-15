@@ -162,10 +162,17 @@ describe("isPublicRoute", () => {
     expect(isPublicRoute(["legal", "privacy"])).toBe(true);
     expect(isPublicRoute(["set-admin-password"])).toBe(true);
   });
-  it("treats protected areas and the root as not public", () => {
-    expect(isPublicRoute(["(tabs)"])).toBe(false);
+  it("treats guest-browsable surfaces as public", () => {
+    expect(isPublicRoute(["(tabs)"])).toBe(true);
+    expect(isPublicRoute(["(tabs)", "map"])).toBe(true);
+    expect(isPublicRoute(["onboarding"])).toBe(true);
+    expect(isPublicRoute([])).toBe(true); // app root "/" renders the tabs home
+  });
+  it("treats protected areas as not public", () => {
     expect(isPublicRoute(["admin"])).toBe(false);
     expect(isPublicRoute(["settings"])).toBe(false);
-    expect(isPublicRoute([])).toBe(false);
+    // Backstop for guests: full menus and food listings require sign-in.
+    expect(isPublicRoute(["restaurant", "some-slug"])).toBe(false);
+    expect(isPublicRoute(["food-category"])).toBe(false);
   });
 });

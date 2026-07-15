@@ -24,6 +24,8 @@ import {
 } from "lucide-react-native";
 import { Circle, MapView, Marker } from "@/components/MapView";
 import { WebSafeSlider } from "@/components/WebSafeSlider";
+import { SignInPrompt } from "@/components/SignInPrompt";
+import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import * as Clipboard from "expo-clipboard";
 import { DEFAULT_MAP_REGION } from "@/lib/location-config";
@@ -61,8 +63,10 @@ function buildSplitCopyText(
 
 export default function InteractiveMapScreen() {
   const { colors } = useTheme();
+  const { session } = useAuth();
   const router = useRouter();
   const [spots, setSpots] = useState<PopularityMapSpot[]>([]);
+  const [showSignInPrompt, setShowSignInPrompt] = useState(false);
   const [allRestaurants, setAllRestaurants] = useState<RestaurantListItem[]>([]);
   const [search, setSearch] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -228,6 +232,10 @@ export default function InteractiveMapScreen() {
   }
 
   function openComboSheet(spot: PopularityMapSpot) {
+    if (!session) {
+      setShowSignInPrompt(true);
+      return;
+    }
     const restaurant = allRestaurants.find((e) => e.slug === spot.slug || e.name === spot.restaurantName);
     if (!restaurant) return;
     blurActiveElementWeb();
@@ -743,7 +751,13 @@ export default function InteractiveMapScreen() {
               {/* Action buttons */}
               <View style={{ flexDirection: "row", gap: 8 }}>
                 <Pressable
-                  onPress={() => router.push(`/restaurant/${previewSpot.slug}`)}
+                  onPress={() => {
+                    if (!session) {
+                      setShowSignInPrompt(true);
+                      return;
+                    }
+                    router.push(`/restaurant/${previewSpot.slug}`);
+                  }}
                   style={({ pressed }) => ({
                     flex: 1,
                     borderWidth: 1,
@@ -999,6 +1013,13 @@ export default function InteractiveMapScreen() {
           </ScrollView>
         </View>
       ) : null}
+
+      <SignInPrompt
+        visible={showSignInPrompt}
+        onDismiss={() => setShowSignInPrompt(false)}
+        title="Menus & combos are for members"
+        message="Sign in to open full venue pages and generate AI meal combos. Free, takes a few seconds."
+      />
     </View>
   );
 }

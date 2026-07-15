@@ -158,6 +158,13 @@ export function mapAuthError(error: unknown): AuthResult {
  *  - `legal`       — privacy / terms, linked from the sign-in footer
  *  - `set-admin-password` — invited-admin password setup, reached via an
  *    emailed link before any normal session/onboarding state is resolved
+ *  - `(tabs)`      — guest browsing: tab screens gate their own premium
+ *    actions (AI combos/plans, full menus, concierge send) via SignInPrompt
+ *  - `onboarding`  — first-run flow runs before any session exists (the
+ *    marketing site links straight to /onboarding)
+ *
+ * `restaurant`, `food-category`, `settings`, `admin` stay non-public — the
+ * root gate is the backstop that keeps guests out of full menus/listings.
  */
 const PUBLIC_ROOT_SEGMENTS = new Set([
   "(auth)",
@@ -165,14 +172,16 @@ const PUBLIC_ROOT_SEGMENTS = new Set([
   "poll",
   "legal",
   "set-admin-password",
+  "(tabs)",
+  "onboarding",
 ]);
 
 /**
  * True when the current expo-router segments point at a route that does not
- * require a session. An empty segment array (app root) is treated as NOT public
- * so the gate redirects it to sign-in.
+ * require a session. An empty segment array (the app root "/") is public — it
+ * renders the tabs home, which guests may browse.
  */
 export function isPublicRoute(segments: string[]): boolean {
-  if (!segments || segments.length === 0) return false;
+  if (!segments || segments.length === 0) return true;
   return PUBLIC_ROOT_SEGMENTS.has(segments[0]);
 }
