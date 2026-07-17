@@ -510,7 +510,9 @@ export default function AdminRestaurantDetail() {
         }
         const categoryId = categoryCache[catKey];
 
-        const price = row.item_price ? parseFloat(row.item_price) : null;
+        // Prices arrive as "$12", "$12 (AS MAIN $20)", "$4/$15" — take the first number
+        const priceMatch = row.item_price.match(/\d+(?:\.\d+)?/);
+        const price = priceMatch ? parseFloat(priceMatch[0]) : null;
         const { error: itemErr } = await (supabase as any).from('menu_items').insert([{
           restaurant_id: restaurantId,
           category_id: categoryId,

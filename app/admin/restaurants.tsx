@@ -105,13 +105,20 @@ export default function AdminRestaurantList() {
         return all;
       }
 
-      const [rData, lData, miData] = await Promise.all([
+      const [rData, lData, miData, coverData] = await Promise.all([
         (supabase as any).from('restaurants').select('id, name, slug, description, price_range, vibes, is_active').order('name').range(0, 9999),
         fetchAll('locations', 'id, restaurant_id, latitude, longitude, thumbnail'),
         fetchAll('menu_items', 'id, restaurant_id'),
+        (supabase as any).from('restaurant_photos').select('restaurant_id, image_url').eq('kind', 'hero').eq('status', 'approved').order('created_at', { ascending: false }).range(0, 9999),
       ]);
 
       const rRows = rData.data || [];
+
+      // Latest approved hero per restaurant — same precedence as restaurant_list_view's cover.
+      const coverByRestaurant: Record<string, string> = {};
+      for (const p of coverData.data || []) {
+        if (!coverByRestaurant[p.restaurant_id]) coverByRestaurant[p.restaurant_id] = p.image_url;
+      }
 
       const locsByRestaurant: Record<string, { count: number; has_coords: boolean; thumbnail: string | null }> = {};
       for (const l of lData) {
@@ -139,7 +146,7 @@ export default function AdminRestaurantList() {
           description: r.description,
           price_range: r.price_range,
           vibes: Array.isArray(r.vibes) ? r.vibes : [],
-          thumbnail: locInfo?.thumbnail ?? null,
+          thumbnail: coverByRestaurant[r.id] ?? locInfo?.thumbnail ?? null,
           location_count: locInfo?.count ?? 0,
           menu_item_count: menuCountByRestaurant[r.id] ?? 0,
           has_coords: locInfo?.has_coords ?? false,
