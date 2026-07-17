@@ -13,11 +13,12 @@ export function getStorageImageUrl(
   storagePath: string,
   transform?: StorageTransformOptions,
 ): string {
-  const normalized = normalizeTransformOptions(transform);
-  const { data } = supabase.storage.from(bucket).getPublicUrl(storagePath, normalized ? {
-    transform: normalized,
-  } as any : undefined);
-
+  // ponytail: transform is ignored — Supabase image transformations are not
+  // enabled on this project's plan, and /render/image/... URLs 403
+  // ("FeatureNotEnabled") = blank covers. Serve the plain public object URL;
+  // re-plumb `transform` through getPublicUrl if the feature is ever enabled.
+  void transform;
+  const { data } = supabase.storage.from(bucket).getPublicUrl(storagePath);
   return data.publicUrl;
 }
 

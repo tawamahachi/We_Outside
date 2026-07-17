@@ -8,6 +8,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { supabase } from '@/lib/supabase';
+import { parsePrice } from '@/lib/parse-price';
 import { Plus, Pencil, Trash2, X, ChevronLeft, Upload, Download, CheckCircle, AlertCircle } from 'lucide-react-native';
 import { useAdminTheme } from '@/components/admin/ui';
 
@@ -345,13 +346,12 @@ export default function AdminMenus() {
         const categoryId = categoryCache[catKey];
 
         // ── 4. Insert menu item ────────────────────────────────────────────
-        const price = row.item_price ? parseFloat(row.item_price) : null;
         const { error: itemErr } = await (supabase as any).from('menu_items').insert([{
           restaurant_id: restaurantId,
           category_id: categoryId,
           name: row.item_name,
           description: row.item_description || null,
-          price: isNaN(price as number) ? null : price,
+          price: parsePrice(row.item_price),
           item_type: 'main',
         }] as any);
         if (itemErr) throw new Error(itemErr.message);
@@ -435,15 +435,23 @@ export default function AdminMenus() {
             <Text style={{ color: colors.textPrimary, fontWeight: '700', fontSize: 17, marginBottom: 12 }}>
               Preview ({Math.min(csvRows.length, 5)} of {csvRows.length})
             </Text>
-            {csvRows.slice(0, 5).map((r, idx) => (
-              <View key={idx} style={{ paddingVertical: 8, borderBottomWidth: idx < 4 ? 1 : 0, borderBottomColor: colors.border }}>
-                <Text style={{ color: colors.textPrimary, fontWeight: '600', fontSize: 14 }}>{r.item_name}</Text>
-                <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
-                  {r.restaurant_name} → {r.menu_section}
-                  {r.item_price ? `  ·  $${r.item_price}` : ''}
-                </Text>
-              </View>
-            ))}
+            {csvRows.slice(0, 5).map((r, idx) => {
+              const parsed = parsePrice(r.item_price);
+              return (
+                <View key={idx} style={{ paddingVertical: 8, borderBottomWidth: idx < 4 ? 1 : 0, borderBottomColor: colors.border }}>
+                  <Text style={{ color: colors.textPrimary, fontWeight: '600', fontSize: 14 }}>{r.item_name}</Text>
+                  <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
+                    {r.restaurant_name} → {r.menu_section}
+                    {parsed !== null ? `  ·  $${parsed.toFixed(2)}` : ''}
+                  </Text>
+                  {r.item_price !== '' && parsed === null && (
+                    <Text style={{ color: '#F27D66', fontSize: 12, marginTop: 2 }}>
+                      ⚠ price "{r.item_price}" can't be read — will upload without a price
+                    </Text>
+                  )}
+                </View>
+              );
+            })}
             {csvRows.length > 5 && (
               <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 8, fontStyle: 'italic' }}>
                 ...and {csvRows.length - 5} more rows

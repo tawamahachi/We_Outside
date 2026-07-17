@@ -30,10 +30,19 @@ function RootNavigator() {
     );
   }, []);
 
-  // Admin portal (web): route straight to the self-gated admin panel.
+  // Admin portal (web): route straight to the self-gated admin panel — except
+  // for /set-admin-password. The invite link lands there carrying the recovery
+  // token in the URL hash; replacing the route drops the hash before
+  // supabase-js can read it, so the session never establishes and the invitee
+  // is stranded on the sign-in screen with no password to sign in with.
+  // (admin/_layout also routes back here when must_set_password is set, so an
+  // unconditional replace ping-pongs.)
   useEffect(() => {
-    if (isAdminPortal) router.replace('/admin' as any);
-  }, [isAdminPortal, router]);
+    if (!isAdminPortal) return;
+    const first = (segments as string[])[0];
+    if (first === 'admin' || first === 'set-admin-password') return;
+    router.replace('/admin' as any);
+  }, [isAdminPortal, segments, router]);
 
   // ── Route gate ───────────────────────────────────────────────────────────
   // Wait until both auth and the onboarding flag have resolved, then route:
