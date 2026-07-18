@@ -279,6 +279,13 @@ function auditStopCombos(combos, opts) {
       rubric.partyPortions++;
       console.log(`${C.red}    ✗ combo "${combo.combo_name}" has ${drinkCount} drink portion(s) for ${people} people${C.reset}`);
     }
+    // Real food must cover the party too — "one burger for a table of three"
+    // shipped to a real user before this check existed. Platters excepted.
+    const platterCombo = items.some((it) => /platter|board|sharer|sharing/i.test(String(it.dish)));
+    if (foodCount < people && !platterCombo) {
+      rubric.partyPortions++;
+      console.log(`${C.red}    ✗ combo "${combo.combo_name}" has ${foodCount} food portion(s) for ${people} people${C.reset}`);
+    }
     // combo_total must be the Σ of unit price × qty.
     const expected = items.reduce((s, it) => s + (Number(it.price) || 0) * qtyOf(it), 0);
     if (Math.abs((Number(combo.combo_total) || 0) - expected) > 1) {
@@ -349,15 +356,13 @@ async function testCompose() {
     dietary: "vegetarian",
     notes: "she loves candlelit spots",
     mealType: "dinner",
-    plans: [shuffledPlan(SKELETON)],
   };
-  let data = await callEdge(body);
-  if (!Array.isArray(data?.options) || !data.options.length) {
-    // DeepSeek's json-mode blank quirk occasionally survives the edge-side
-    // perturbed retries; in the app this degrades per-plan. One eval retry so
-    // a known upstream flake doesn't mask prompt-quality signals.
-    console.log(`${C.yellow}  … empty compose response (blank quirk), one retry${C.reset}`);
-    data = await callEdge(body);
+  // The blank quirk is sticky per byte-identical input, so every attempt gets
+  // its OWN menu shuffle — resending the same payload just replays the blank.
+  let data = await callEdge({ ...body, plans: [shuffledPlan(SKELETON)] });
+  for (let retry = 1; retry <= 2 && (!Array.isArray(data?.options) || !data.options.length); retry++) {
+    console.log(`${C.yellow}  … empty compose response (blank quirk), reshuffled retry ${retry}${C.reset}`);
+    data = await callEdge({ ...body, plans: [shuffledPlan(SKELETON)] });
   }
 
   const options = data?.options;
@@ -491,21 +496,19 @@ async function testDrinksNight() {
     drinks: "beers & ciders",
     notes: "saturday catch-up session",
     mealType: "dinner",
-    plans: [
-      {
-        variant: "balanced",
-        title: "Provisional Title",
-        tagline: "Provisional tagline",
-        stops: [
-          { index: 0, role: "Drinks", isActivity: false, venue: "Corner Bar (EVAL)", location: "Harare CBD", stopBudget: STOP_BUDGET, items: shuffled(BAR_ITEMS) },
-        ],
-      },
-    ],
   };
-  let data = await callEdge(body);
-  if (!Array.isArray(data?.options) || !data.options.length) {
-    console.log(`${C.yellow}  … empty compose response (blank quirk), one retry${C.reset}`);
-    data = await callEdge(body);
+  const barPlan = () => ({
+    variant: "balanced",
+    title: "Provisional Title",
+    tagline: "Provisional tagline",
+    stops: [
+      { index: 0, role: "Drinks", isActivity: false, venue: "Corner Bar (EVAL)", location: "Harare CBD", stopBudget: STOP_BUDGET, items: shuffled(BAR_ITEMS) },
+    ],
+  });
+  let data = await callEdge({ ...body, plans: [barPlan()] });
+  for (let retry = 1; retry <= 2 && (!Array.isArray(data?.options) || !data.options.length); retry++) {
+    console.log(`${C.yellow}  … empty compose response (blank quirk), reshuffled retry ${retry}${C.reset}`);
+    data = await callEdge({ ...body, plans: [barPlan()] });
   }
   const combos = data?.options?.[0]?.stops?.[0]?.meal_options ?? [];
   if (!combos.length) {

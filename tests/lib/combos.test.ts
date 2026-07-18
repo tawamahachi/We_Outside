@@ -13,6 +13,7 @@ import {
   canMenuFeedParty,
   looksLikeDrinkName,
   toMealOption,
+  venueNamesMatch,
   type PlanMenuItem,
 } from "../../lib/restaurants";
 import { comboTotal, foldDuplicateItems, portionCount } from "../../lib/plan-types";
@@ -124,6 +125,42 @@ describe("buildStopCombos · complete party meals", () => {
   });
 });
 
+describe("anchor guards & evening rounds", () => {
+  it("never anchors a bare staple or veg side (the Rice + Mixed Veg 'meal')", () => {
+    const menu: PlanMenuItem[] = [
+      { name: "Rice", price: 3, type: "main" }, // staple mistyped as main
+      { name: "Mixed Vegetables", price: 5, type: "main" }, // side mistyped as main
+      { name: "Beef Stew", price: 8, type: "main" },
+      { name: "Coke", price: 2, type: "drink" },
+    ];
+    const sets = buildStopCombos(menu, 30, new Set(), () => 0, 2);
+    expect(sets.length).toBeGreaterThanOrEqual(1);
+    for (const s of sets) {
+      expect(s.items.some((i) => i.dish === "Beef Stew")).toBe(true); // the only real anchor
+      expect(s.items[0].dish).not.toBe("Rice");
+      expect(s.items[0].dish).not.toBe("Mixed Vegetables");
+    }
+  });
+
+  it("keeps coffee/tea out of an evening round when cold drinks exist", () => {
+    const menu: PlanMenuItem[] = [
+      { name: "Beef Burger", price: 8, type: "main" },
+      { name: "Chicken Wrap", price: 7, type: "main" },
+      { name: "Coffee", price: 2, type: "drink" },
+      { name: "Rooibos Tea", price: 2, type: "drink" },
+      { name: "Coke", price: 3, type: "drink" },
+      { name: "Castle Lager", price: 4, type: "drink" },
+    ];
+    const sets = buildStopCombos(menu, 40, new Set(), () => 0, 2, true);
+    expect(sets.length).toBeGreaterThanOrEqual(1);
+    for (const s of sets) {
+      for (const it of s.items) {
+        expect(/coffee|tea/i.test(it.dish)).toBe(false);
+      }
+    }
+  });
+});
+
 describe("qty grouping (foldDuplicateItems / toMealOption)", () => {
   it("collapses duplicate lines into one qty line", () => {
     const folded = foldDuplicateItems([
@@ -160,5 +197,24 @@ describe("canMenuFeedParty (venue feedability gate)", () => {
 
   it("accepts a menu with several affordable anchors", () => {
     expect(canMenuFeedParty(partyMenu, 20, 2)).toBe(true);
+  });
+});
+
+describe("venueNamesMatch (pinned-venue resolution)", () => {
+  it("matches exact and case/spacing variants", () => {
+    expect(venueNamesMatch("Style Bar", "Style Bar")).toBe(true);
+    expect(venueNamesMatch("style  bar", "Style Bar")).toBe(true);
+    expect(venueNamesMatch("The Style-Bar!", "The Style Bar")).toBe(true);
+  });
+
+  it("matches when the model appends a suburb (the drill-down bug)", () => {
+    expect(venueNamesMatch("Style Bar Borrowdale", "Style Bar")).toBe(true);
+    expect(venueNamesMatch("Hometown", "Hometown Shopping Centre")).toBe(true);
+  });
+
+  it("does not match different venues or trivially-short overlaps", () => {
+    expect(venueNamesMatch("Style Bar", "Hometown")).toBe(false);
+    expect(venueNamesMatch("Bar", "Style Bar")).toBe(false); // too short to be a real pin
+    expect(venueNamesMatch("", "Style Bar")).toBe(false);
   });
 });

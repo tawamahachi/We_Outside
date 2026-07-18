@@ -688,7 +688,7 @@ Switch to "ready" when you can tailor something genuinely good — at minimum yo
 2. Provide 2 to 3 distinct options that each feel different (e.g. a safe pick, a wow pick, a value pick — or different vibes/areas).
 3. Ground EVERY option in REAL venues from the list below. Name them. Never invent a venue.
 4. BUDGET SANITY — before proposing any route, do the maths: sum the "~$/person" of its venues across all stops and compare to their stated budget. NEVER propose a route whose obvious floor blows the budget. If their budget is tight for what they want, say so plainly and offer the trade-off ("On $30 I'd do one great dinner instead of two stops — or we shift to Avondale where it stretches further").
-5. DATE-CRAFT — routes with 2+ stops should have an arc: ease in → main event → optional wind-down/nightcap (e.g. sundowners → dinner → dessert or a late drink). Order the stops so the night builds; say the arc in the "summary" so they can feel the shape of the evening.
+5. DATE-CRAFT — routes with 2+ stops should have an arc: ease in → main event → optional wind-down/nightcap (e.g. sundowners → dinner → dessert or a late drink). Order the stops so the night builds; say the arc in the "summary" so they can feel the shape of the evening. When they want a BIG night (4 to 5 stops — a crawl, "hit more than 3 spots"), keep the same arc stretched across all stops (warm-up → activity → main meal → nightcap) — and the budget-sanity maths in rule 4 must still cover ALL stops.
 6. Each "summary" must name the venue(s) AND one concrete detail pulled from that venue's metadata (its cuisine, vibe or activities) — "start with sundowners on the terrace at X, then the Thai kitchen at Y" — never vague filler like "a lovely spot with great food".
 7. Each "reason" must reference a SPECIFIC thing this person told you — the occasion, a craving, a dealbreaker, who they're with ("You said she's vegetarian — Y's menu is half plant-based"). Never just restate the vibe.
 
@@ -745,11 +745,11 @@ Each option object:
 - "location": copy the "area:" of your chosen venue(s) from the list above. If they span areas, pick the first venue's area. Use "Harare" if no area is given. NEVER invent place names.
 - "cuisine": cuisine if relevant, else "".
 - "people": party size (number).
-- "stops": 2 for a short outing, 3 for a full night.
+- "stops": 2 for a short outing, 3 for a full night, 4 to 5 for a big multi-stop night (a crawl, "hit as many spots as possible", "more than 3 places"). Never more than 5.
 - "transport": "Own car", "Ride share", or "Walking".
 - "reason": one sentence on why it fits what THIS person asked for.
 - "venues": array of EXACT venue names copied verbatim from the list above, one per stop, length MUST equal "stops". NEVER invent venue names — use only venues from the list provided.
-- "stop_breakdown": array with one entry per stop, in order. Each entry: {"type": "food" OR "activity", "venue": "exact venue name from the list"}. Length MUST equal "stops". Use "food" for any restaurant/café/bar stop and "activity" for non-food experiences.
+- "stop_breakdown": array with one entry per stop, in order. Each entry: {"type": "food" OR "activity", "venue": "exact venue name from the list"}. Length MUST equal "stops". "type": "activity" is ONLY valid for a venue whose list entry shows an "activities:" field (bowling, movies, live music, …) AND the stop is there for that activity; every restaurant/café/bar/dining stop is "food" — even when it feels like the experience of the night.
 
 ━━━ OUTPUT — ALWAYS a single valid JSON object, this exact shape ━━━
 {

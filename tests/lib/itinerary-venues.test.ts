@@ -183,3 +183,105 @@ describe("assignItineraryVenues · relevance is preserved", () => {
     }
   });
 });
+
+describe("assignItineraryVenues · pinned activity venues (concierge drill-down)", () => {
+  it("keeps a pinned menuless activity venue as an activity stop", () => {
+    // A Tari route like "dinner → drinks → bowling": the bowling venue has no
+    // menu, so before the pin-derived activities fix it was silently dropped.
+    const bowling = venue({ name: "Strike Zone", menuItemCount: 0, activities: ["bowling"] });
+    const food = [venue(), venue()];
+    const pool = [bowling, ...food];
+
+    const plans = assignItineraryVenues(
+      pool,
+      { budget: 90, stops: 3, pinnedVenueNames: pool.map((r) => r.name) },
+      () => 0,
+    );
+
+    // A pinned pool exhausts after one variant — a single plan with all pins.
+    expect(plans).toHaveLength(1);
+    const stops = plans[0].stops;
+    expect(stops).toHaveLength(3);
+    const activityStops = stops.filter((s) => s.isActivity);
+    expect(activityStops).toHaveLength(1);
+    expect(activityStops[0].restaurant.id).toBe(bowling.id);
+    expect(stops.filter((s) => !s.isActivity)).toHaveLength(2);
+  });
+
+  it("still drops menuless venues when nothing is pinned (unchanged default)", () => {
+    const bowling = venue({ menuItemCount: 0, activities: ["bowling"] });
+    const pool = [bowling, venue(), venue()];
+    const plans = assignItineraryVenues(pool, { budget: 90, stops: 3 }, () => 0);
+    for (const p of plans) {
+      for (const s of p.stops) expect(s.restaurant.id).not.toBe(bowling.id);
+    }
+  });
+
+  it("keeps a DESIGNATED activity venue as the activity stop even though it has a menu", () => {
+    // Real Harare data: every activity venue (Roller's, The Smokehouse, …)
+    // carries a menu, so without the designation the food loop would consume
+    // it as a dinner stop and the skating would vanish.
+    const rollers = venue({ name: "Roller's", menuItemCount: 82, activities: ["roller skating"] });
+    const food = [venue(), venue()];
+    const pool = [rollers, ...food];
+
+    const plans = assignItineraryVenues(
+      pool,
+      {
+        budget: 90,
+        stops: 3,
+        pinnedVenueNames: pool.map((r) => r.name),
+        pinnedActivityVenueNames: [rollers.name],
+      },
+      () => 0,
+    );
+
+    expect(plans).toHaveLength(1);
+    const stops = plans[0].stops;
+    expect(stops).toHaveLength(3);
+    const activityStops = stops.filter((s) => s.isActivity);
+    expect(activityStops).toHaveLength(1);
+    expect(activityStops[0].restaurant.id).toBe(rollers.id);
+    // Never doubles as a food stop.
+    for (const s of stops.filter((x) => !x.isActivity)) {
+      expect(s.restaurant.id).not.toBe(rollers.id);
+    }
+  });
+
+  it("matches a designated name variant fuzzily", () => {
+    const rollers = venue({ name: "Roller's", menuItemCount: 82, activities: ["roller skating"] });
+    const pool = [rollers, venue(), venue()];
+    const plans = assignItineraryVenues(
+      pool,
+      {
+        budget: 90,
+        stops: 3,
+        pinnedVenueNames: pool.map((r) => r.name),
+        pinnedActivityVenueNames: ["Roller's Skating Harare"],
+      },
+      () => 0,
+    );
+    expect(plans[0]?.stops.filter((s) => s.isActivity).map((s) => s.restaurant.id)).toEqual([
+      rollers.id,
+    ]);
+  });
+
+  it("ignores a designation pointing at a tagless restaurant (model mislabel guard)", () => {
+    const mislabeled = venue({ name: "Vanilla Moon", menuItemCount: 40, activities: [] });
+    const pool = [mislabeled, venue(), venue()];
+    const plans = assignItineraryVenues(
+      pool,
+      {
+        budget: 90,
+        stops: 3,
+        pinnedVenueNames: pool.map((r) => r.name),
+        pinnedActivityVenueNames: [mislabeled.name],
+      },
+      () => 0,
+    );
+    expect(plans).toHaveLength(1);
+    // No activity stop conjured; the venue plans as a normal food stop.
+    expect(plans[0].stops.some((s) => s.isActivity)).toBe(false);
+    expect(plans[0].stops.map((s) => s.restaurant.id)).toContain(mislabeled.id);
+  });
+});

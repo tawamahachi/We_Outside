@@ -65,7 +65,7 @@ function createWelcomeMessage(): ChatMessage {
     id: "welcome",
     role: "assistant",
     text: "Hey, I'm Tari — your We Outside concierge. I'll help you put together the perfect outing, but first I want to get it right. So… what's the occasion, and who's it for?",
-    quickReplies: ["Date night", "Friends hangout", "Surprise someone", "Just exploring"],
+    quickReplies: ["Date night", "Friends hangout", "Plan a big night out", "Surprise someone", "Just exploring"],
   };
 }
 
@@ -384,7 +384,9 @@ export default function ConciergeScreen() {
         option.people,
         option.stops,
         option.cuisine,
-        undefined,
+        // Activity tags + designated venues from Tari's (DB-corrected)
+        // stop_breakdown, so "dinner → bowling" keeps its bowling stop.
+        option.activityTags?.join(","),
         undefined,
         option.venues,
         {
@@ -393,6 +395,7 @@ export default function ConciergeScreen() {
           notes: understanding?.notes ?? null,
           drinks: understanding?.drinks ?? null,
           mealType,
+          activityVenueNames: option.activityVenues,
         },
       );
       const topPlan = generated.slice(0, 1);

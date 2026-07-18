@@ -7,6 +7,7 @@ import {
   getDistanceKm,
   getMapLocations,
   getVenueFeed,
+  venueNamesMatch,
 } from "./restaurants";
 import { supabase } from "./supabase";
 import { searchAndFetchVenues } from "./venue-search";
@@ -32,6 +33,11 @@ export interface ConciergeOption {
   venues?: string[];
   /** Per-stop breakdown with type (food/activity) and venue name. */
   stop_breakdown?: ConciergeStopItem[];
+  /** Canonical names of stop_breakdown venues confirmed (against DB metadata)
+   *  as activity stops — the drill-down pins these as THE activity stop. */
+  activityVenues?: string[];
+  /** Union of those venues' activity tags (e.g. "bowling", "live music"). */
+  activityTags?: string[];
 }
 
 /** Conversation phase: the concierge gathers requirements before it plans. */
@@ -223,6 +229,10 @@ interface VenueSnapshot {
   context: string;
   names: Set<string>;
   suburbs: Set<string>;
+  /** Lowercased venue name → activity tags. Ground truth for stop_breakdown
+   *  type correction — Harare activity venues all carry menus, so tags (not
+   *  menu count) are the only reliable "is this an activity spot" signal. */
+  venueActivities: Map<string, string[]>;
 }
 
 /**
@@ -243,7 +253,7 @@ function cleanArea(raw: unknown): string {
 
 async function buildVenueSnapshot(limit = 30): Promise<VenueSnapshot> {
   const feed = await getVenueFeed();
-  if (!feed.length) return { context: "", names: new Set(), suburbs: new Set() };
+  if (!feed.length) return { context: "", names: new Set(), suburbs: new Set(), venueActivities: new Map() };
   // Top-N by review_count (the old `.order().limit()`), now client-side.
   const data = [...feed]
     .sort((a, b) => (b.review_count ?? 0) - (a.review_count ?? 0))
@@ -251,10 +261,17 @@ async function buildVenueSnapshot(limit = 30): Promise<VenueSnapshot> {
 
   const names = new Set<string>();
   const suburbs = new Set<string>();
+  const venueActivities = new Map<string, string[]>();
 
   const context = data
     .map((venue: any, i: number) => {
-      if (venue.name) names.add(String(venue.name));
+      if (venue.name) {
+        names.add(String(venue.name));
+        venueActivities.set(
+          String(venue.name).toLowerCase(),
+          Array.isArray(venue.activities) ? venue.activities.map(String) : [],
+        );
+      }
       const area = cleanArea(venue.location);
       if (area && area !== "Harare") suburbs.add(area);
 
@@ -287,7 +304,7 @@ async function buildVenueSnapshot(limit = 30): Promise<VenueSnapshot> {
     })
     .join("\n");
 
-  return { context, names, suburbs };
+  return { context, names, suburbs, venueActivities };
 }
 
 /**
@@ -334,13 +351,20 @@ async function buildVenueSnapshotRAG(
 
     const names = new Set<string>();
     const suburbs = new Set<string>();
+    const venueActivities = new Map<string, string[]>();
 
     const context = results
       .map((result, i) => {
         const venue = venueData.get(result.restaurantId) as any;
         if (!venue) return null;
 
-        if (venue.name) names.add(String(venue.name));
+        if (venue.name) {
+          names.add(String(venue.name));
+          venueActivities.set(
+            String(venue.name).toLowerCase(),
+            Array.isArray(venue.activities) ? venue.activities.map(String) : [],
+          );
+        }
         const rawArea = cleanArea(venue.location);
         if (rawArea && rawArea !== "Harare") suburbs.add(rawArea);
 
@@ -374,7 +398,7 @@ async function buildVenueSnapshotRAG(
       .filter(Boolean)
       .join("\n");
 
-    return { context, names, suburbs };
+    return { context, names, suburbs, venueActivities };
   } catch (err) {
     console.warn("[concierge] RAG snapshot failed, falling back to legacy:", err);
     return buildVenueSnapshot();
@@ -587,19 +611,23 @@ function normalizeUnderstanding(raw: any): ConciergeUnderstanding {
   };
 }
 
-function isKnownVenue(name: string, knownVenues: Set<string>): boolean {
-  if (knownVenues.size === 0) return true; // can't validate — pass through
-  // Exact match first
-  if (knownVenues.has(name)) return true;
-  // Case-insensitive fallback
-  const lower = name.toLowerCase();
+/** Resolve a model-written venue name to the exact DB name (or null). Fuzzy —
+ *  "Style Bar Borrowdale" resolves to "Style Bar" instead of being dropped,
+ *  and downstream (the drill-down pin) then works with the canonical name. */
+function matchKnownVenue(name: string, knownVenues: Set<string>): string | null {
+  if (knownVenues.size === 0) return name; // can't validate — pass through
+  if (knownVenues.has(name)) return name;
   for (const known of knownVenues) {
-    if (known.toLowerCase() === lower) return true;
+    if (venueNamesMatch(name, known)) return known;
   }
-  return false;
+  return null;
 }
 
-function normalizeResponse(raw: any, knownVenues = new Set<string>()): ConciergeResponse | null {
+function normalizeResponse(
+  raw: any,
+  knownVenues = new Set<string>(),
+  venueActivities = new Map<string, string[]>(),
+): ConciergeResponse | null {
   // Valid as long as there's a reply OR some options — a gathering-phase turn
   // legitimately has zero options, so we no longer reject on that.
   if (!raw || typeof raw !== "object") return null;
@@ -613,20 +641,38 @@ function normalizeResponse(raw: any, knownVenues = new Set<string>()): Concierge
     .map((option: any, index: number) => {
       const stopBreakdown: ConciergeStopItem[] | undefined = Array.isArray(option.stop_breakdown)
         ? option.stop_breakdown
-            .map((s: any) => ({
-              type: (s?.type === "activity" ? "activity" : "food") as "food" | "activity",
-              venue: String(s?.venue ?? "").trim(),
-            }))
-            .filter((s: ConciergeStopItem) =>
-              s.venue.length > 0 && isKnownVenue(s.venue, knownVenues)
-            )
+            .map((s: any) => {
+              const raw = String(s?.venue ?? "").trim();
+              const canonical = raw ? matchKnownVenue(raw, knownVenues) : null;
+              // DB truth beats the model: a venue with no activity tags can't
+              // be an activity stop, whatever Tari labeled it (the model
+              // sometimes tags plain restaurants "activity"). An empty map
+              // means we can't validate — pass the label through.
+              const tags = canonical ? venueActivities.get(canonical.toLowerCase()) ?? [] : [];
+              const isActivity =
+                s?.type === "activity" && (venueActivities.size === 0 || tags.length > 0);
+              return {
+                type: (isActivity ? "activity" : "food") as "food" | "activity",
+                venue: canonical ?? "",
+              };
+            })
+            .filter((s: ConciergeStopItem) => s.venue.length > 0)
+        : undefined;
+
+      const activityVenues = stopBreakdown
+        ?.filter((s) => s.type === "activity")
+        .map((s) => s.venue);
+      const activityTags = activityVenues?.length
+        ? [...new Set(activityVenues.flatMap((v) => venueActivities.get(v.toLowerCase()) ?? []))]
         : undefined;
 
       const rawVenues = Array.isArray(option.venues)
         ? option.venues.map((v: unknown) => String(v)).filter(Boolean)
         : stopBreakdown?.map((s) => s.venue) ?? [];
 
-      const venues = rawVenues.filter((v: string) => isKnownVenue(v, knownVenues));
+      const venues = rawVenues
+        .map((v: string) => matchKnownVenue(v, knownVenues))
+        .filter((v: string | null): v is string => !!v);
 
       return {
         title: String(option.title ?? `Option ${index + 1}`),
@@ -636,11 +682,14 @@ function normalizeResponse(raw: any, knownVenues = new Set<string>()): Concierge
         location: String(option.location ?? "Harare"),
         cuisine: String(option.cuisine ?? ""),
         people: Math.max(1, Number(option.people ?? 2)),
-        stops: Math.max(1, Number(option.stops ?? 2)),
+        // Cap at 5 — matches STOP_DEFS.length in lib/restaurants.ts.
+        stops: Math.max(1, Math.min(5, Number(option.stops ?? 2))),
         transport: String(option.transport ?? "Own car"),
         reason: String(option.reason ?? ""),
         venues: venues.length > 0 ? venues : undefined,
         stop_breakdown: stopBreakdown && stopBreakdown.length > 0 ? stopBreakdown : undefined,
+        activityVenues: activityVenues?.length ? activityVenues : undefined,
+        activityTags: activityTags?.length ? activityTags : undefined,
       };
     });
 
@@ -688,7 +737,12 @@ export async function runConciergeChat(
     currentUnderstanding,
     prefs,
     area,
-  ).catch(() => ({ context: "", names: new Set<string>(), suburbs: new Set<string>() }));
+  ).catch(() => ({
+    context: "",
+    names: new Set<string>(),
+    suburbs: new Set<string>(),
+    venueActivities: new Map<string, string[]>(),
+  }));
 
   // Only pass location hint if it's actually a suburb we have in the DB —
   // prevents GPS mismatches or stale data from feeding the AI a wrong city.
@@ -711,23 +765,6 @@ export async function runConciergeChat(
     return fallbackConciergeResponse(turns, prefs, area, currentUnderstanding);
   }
 
-  const normalized = normalizeResponse(data?.data, snapshot.names);
+  const normalized = normalizeResponse(data?.data, snapshot.names, snapshot.venueActivities);
   return normalized ?? fallbackConciergeResponse(turns, prefs, area, currentUnderstanding);
-}
-
-export async function buildSurprisePlanParams() {
-  const prefs = await loadStoredPrefs();
-  const timeLabel = getTimeLabel();
-  const area = await inferCurrentArea().catch(() => "");
-  const vibe = chooseVibe(prefs.vibes, timeLabel);
-
-  return {
-    budget: String(prefs.budget ?? 50),
-    vibe: vibe.toLowerCase(),
-    location: area,
-    transport: timeLabel === "late night" ? "Ride share" : "Own car",
-    people: String(prefs.people ?? 2),
-    stops: String(timeLabel === "morning" ? 2 : 3),
-    cuisine: "",
-  };
 }

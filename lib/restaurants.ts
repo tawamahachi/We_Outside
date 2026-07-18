@@ -954,17 +954,54 @@ export function looksLikeDrinkName(name: string): boolean {
   return DRINK_NAME_RE.test(n);
 }
 
+// ─── Venue-name matching ─────────────────────────────────────────────────────
+// The concierge model copies venue names from its prompt, but small variants
+// slip through ("Style Bar Borrowdale" for "Style Bar"). An exact-match pin
+// lookup then silently fails and the drill-down plans a DIFFERENT venue than
+// the one Tari committed to. Normalize + tolerate containment both ways.
+
+function normalizeVenueKey(name: string): string {
+  return String(name ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+/** True when two venue names refer to the same venue (normalized equality, or
+ *  one contains the other — shorter side must be substantial to avoid "Bar"
+ *  matching everything). */
+export function venueNamesMatch(a: string, b: string): boolean {
+  const ka = normalizeVenueKey(a);
+  const kb = normalizeVenueKey(b);
+  if (!ka || !kb) return false;
+  if (ka === kb) return true;
+  const [short, long] = ka.length <= kb.length ? [ka, kb] : [kb, ka];
+  return short.length >= 5 && long.includes(short);
+}
+
 const SIDE_NAME_RE =
-  /\b(onion rings|coleslaw|slaw|garlic bread|bread rolls?|side salad|garden salad|extras?|add[- ]?ons?)\b|^\s*(hand[- ]cut\s+)?(chips|fries)\s*$/i;
+  /\b(onion rings|coleslaw|slaw|garlic bread|bread rolls?|side salad|garden salad|extras?|add[- ]?ons?)\b|^\s*((hand[- ]cut\s+)?(chips|fries)|(mixed|steamed|seasonal|garden)?\s*veg(etables|gies)?)\s*$/i;
+
+/** BARE staples ("Rice", "Sadza", "Pap") — never a meal on their own, so they
+ *  can't anchor a combo. "Oxtail & Sadza" is not bare and anchors normally. */
+const STAPLE_NAME_RE =
+  /^\s*(plain\s+|steamed\s+|white\s+|brown\s+)?(rice|sadza|pap|ugali|mash(ed)?(\s+potatoes?)?|roti|naan|chapati|bread)\s*$/i;
+
+/** Hot drinks — never part of an evening round (a dinner combo pairing beer
+ *  with a coffee reads absurd; dessert/café stops still pour them). */
+const HOT_DRINK_RE =
+  /\b(coffee|espresso|cappuccino|latte|americano|mocha|macchiato|hot chocolate|cocoa|teas?|rooibos)\b/i;
 
 function isDrinkItem(it: PlanMenuItem): boolean {
   return it.type === "drink" || looksLikeDrinkName(it.name);
 }
 
-/** Can this item anchor a meal? Not a drink, not a typed/named side-dish. */
+/** Can this item anchor a meal? Not a drink, not a typed/named side-dish, and
+ *  never a bare staple (rice/sadza alone is the "Sadza + Coke" bug). */
 function isAnchorItem(it: PlanMenuItem): boolean {
   if (isDrinkItem(it)) return false;
   if (it.type === "side" || it.type === "starter" || it.type === "dessert") return false;
+  if (STAPLE_NAME_RE.test(it.name)) return false;
   if (FOOD_NAME_HINT_RE.test(it.name)) return true;
   return !SIDE_NAME_RE.test(it.name);
 }
@@ -1002,18 +1039,25 @@ function buildPartyCombo(
   exclude: Set<string>,
   tier: number,
   rng: () => number = Math.random,
+  excludeHotDrinks = false,
 ): PlanMenuItem[] | null {
   const fresh = (pred: (i: PlanMenuItem) => boolean) =>
     allItems.filter((i) => pred(i) && !exclude.has(i.name));
 
-  // Anchor pool: fresh anchors → fresh non-drink food (side-typed real food on
-  // sparse menus) → any anchor even if already used (small-menu reuse floor).
+  // Anchor pool: fresh anchors → any anchor even if already used (small-menu
+  // reuse floor) → fresh non-drink food (menus with only side-typed food).
+  // Reuse beats the non-drink tier so a used-up Beef Stew is served again
+  // rather than letting bare Rice anchor a "meal".
   let anchors = fresh(isAnchorItem);
-  if (!anchors.length) anchors = fresh((i) => !isDrinkItem(i));
   if (!anchors.length) anchors = allItems.filter(isAnchorItem);
+  if (!anchors.length) anchors = fresh((i) => !isDrinkItem(i));
   if (!anchors.length) return null; // menu is drinks-only — no meal here
 
-  const drinksAll = allItems.filter(isDrinkItem);
+  let drinksAll = allItems.filter(isDrinkItem);
+  if (excludeHotDrinks) {
+    const cold = drinksAll.filter((d) => !HOT_DRINK_RE.test(d.name));
+    if (cold.length) drinksAll = cold; // hot-only menu → keep what exists
+  }
   const drinksFresh = drinksAll.filter((d) => !exclude.has(d.name));
   const drinks = (drinksFresh.length ? drinksFresh : drinksAll)
     .slice()
@@ -1137,6 +1181,10 @@ export interface ItineraryCriteria {
   location?: string;
   /** Exact venue names to use (bypasses normal selection — used by concierge drill-down). */
   pinnedVenueNames?: string[];
+  /** Subset of pinnedVenueNames the concierge designated as activity stops.
+   *  Harare activity venues all carry menus, so without this they'd be
+   *  consumed as food stops and the activity would vanish from the plan. */
+  pinnedActivityVenueNames?: string[];
   /** Meal being planned ("breakfast" | "brunch" | "lunch" | "dinner" | "supper" | ...).
    *  Venues that don't serve it are effectively never picked. */
   mealType?: string;
@@ -1210,11 +1258,12 @@ export function buildStopCombos(
   usedItems: Set<string>,
   rng: () => number = Math.random,
   people: number = 1,
+  excludeHotDrinks = false,
 ): MealOption[] {
   const out: MealOption[] = [];
   const seenSets = new Set<string>(); // guard against identical small-menu repeats
   for (let s = 0; s < 3; s++) {
-    const combo = buildPartyCombo(items, stopBudget, people, usedItems, s, rng);
+    const combo = buildPartyCombo(items, stopBudget, people, usedItems, s, rng, excludeHotDrinks);
     if (!combo) break;
     const key = combo.map((i) => i.name).sort().join("|");
     if (seenSets.has(key)) break; // menu exhausted — identical set adds nothing
@@ -1326,10 +1375,38 @@ export function assignItineraryVenues(
   criteria: ItineraryCriteria,
   rng: () => number = Math.random,
 ): RawItineraryPlan[] {
-  const { budget, vibe = "", cuisines = [], activities = [], stops = 3, excludedVenueNames = [] } = criteria;
+  const { budget, vibe = "", cuisines = [], stops = 3, excludedVenueNames = [] } = criteria;
   const mealType = criteria.mealType?.trim().toLowerCase() || undefined;
 
-  const allFoodVenues = pool.filter((r) => r.menuItemCount > 0);
+  // Venues the concierge designated as activity stops. Every Harare activity
+  // venue carries a menu, so without the designation the food loop (which runs
+  // first) would consume e.g. Roller's as a dinner stop and the skating would
+  // vanish. Requiring real activity tags is the deepest mislabel guard — a
+  // plain restaurant the model tagged "activity" stays food. Fuzzy name match,
+  // same as the pin filter in selectItineraryVenues.
+  let activities = criteria.activities ?? [];
+  const designatedIds = new Set<string>();
+  if (criteria.pinnedActivityVenueNames?.length) {
+    const designated = pool.filter(
+      (r) =>
+        r.activities.length > 0 &&
+        criteria.pinnedActivityVenueNames!.some((p) => venueNamesMatch(p, r.name)),
+    );
+    for (const r of designated) designatedIds.add(r.id);
+    if (designated.length && !activities.length) {
+      activities = designated.flatMap((r) => r.activities);
+    }
+  } else if (!activities.length && criteria.pinnedVenueNames?.length) {
+    // No explicit designation (e.g. model returned venues[] without a
+    // stop_breakdown) — fall back to menuless pinned venues, which can only
+    // appear in the plan as activity stops.
+    const pins = criteria.pinnedVenueNames;
+    activities = pool
+      .filter((r) => r.menuItemCount === 0 && r.activities.length > 0 && pins.some((p) => venueNamesMatch(p, r.name)))
+      .flatMap((r) => r.activities);
+  }
+
+  const allFoodVenues = pool.filter((r) => r.menuItemCount > 0 && !designatedIds.has(r.id));
   if (allFoodVenues.length === 0) return [];
 
   // Exclude venues seen in prior generations; fall back to the full pool if
@@ -1341,10 +1418,12 @@ export function assignItineraryVenues(
     : allFoodVenues;
   const foodPool = freshVenues.length >= minNeeded ? freshVenues : allFoodVenues;
 
-  const wantActivity = activities.length > 0;
-  const activityPool = wantActivity
-    ? pool.filter((r) => r.activities.some((a) => activities.includes(a)))
-    : [];
+  const wantActivity = activities.length > 0 || designatedIds.size > 0;
+  const activityPool = designatedIds.size
+    ? pool.filter((r) => designatedIds.has(r.id))
+    : wantActivity
+      ? pool.filter((r) => r.activities.some((a) => activities.includes(a)))
+      : [];
   const hasActivityStop = wantActivity && activityPool.length > 0;
 
   const totalStops = Math.max(1, Math.min(stops, STOP_DEFS.length));
@@ -1383,6 +1462,8 @@ export function assignItineraryVenues(
     }
 
     if (hasActivityStop) {
+      // ponytail: one activity stop max per route; multi-activity nights would
+      // need per-stop role wiring here.
       // Fresh activity venues only — no reuse across plans (drop the stop if dry).
       const ranked = activityPool
         .filter((r) => !chosen.has(r.id))
@@ -1424,9 +1505,11 @@ export async function selectItineraryVenues(
   let pool = await getAllRestaurants({ includeMenuless: true });
 
   // When the concierge has already committed to specific venues, pin them.
+  // Fuzzy match — an exact compare silently dropped model name variants and
+  // the drill-down then planned a completely different venue than promised.
   if (criteria.pinnedVenueNames?.length) {
-    const pins = criteria.pinnedVenueNames.map((n) => n.trim().toLowerCase());
-    const pinned = pool.filter((r) => pins.includes(r.name.trim().toLowerCase()));
+    const pins = criteria.pinnedVenueNames;
+    const pinned = pool.filter((r) => pins.some((p) => venueNamesMatch(p, r.name)));
     // Fall through to normal selection if none of the pins matched the DB.
     if (pinned.length >= 1) pool = pinned;
   }
@@ -1523,6 +1606,7 @@ export async function selectItineraryVenues(
   }
 
   const usedItemsByVenue = new Map<string, Set<string>>();
+  const eveningMeal = /^(dinner|supper)$/.test(criteria.mealType?.trim().toLowerCase() ?? "");
 
   return rawByVariant.map(({ variant, stops: rawStops }) => ({
     variant,
@@ -1534,10 +1618,13 @@ export async function selectItineraryVenues(
       const items = s.isActivity ? [] : shuffled(menus.get(s.restaurant.id) ?? [], Math.random);
       const usedItems = usedItemsByVenue.get(s.restaurant.id) ?? new Set<string>();
       usedItemsByVenue.set(s.restaurant.id, usedItems);
+      // Evening plans never pour coffee/tea in the round — except at a
+      // dessert/café wind-down stop, where it's the point.
+      const excludeHot = eveningMeal && s.role !== "dessert" && s.role !== "cafe";
       return {
         ...s,
         menuItems: items,
-        fallbackMealOptions: s.isActivity ? [] : buildStopCombos(items, s.stopBudget, usedItems, Math.random, people),
+        fallbackMealOptions: s.isActivity ? [] : buildStopCombos(items, s.stopBudget, usedItems, Math.random, people, excludeHot),
       };
     }),
   }));

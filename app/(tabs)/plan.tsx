@@ -5,12 +5,11 @@ import {
   Pressable,
   ScrollView,
   Text,
-  TextInput,
   View,
   useWindowDimensions,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { ArrowLeft, MessageCircleMore, RefreshCw, Sparkles } from "lucide-react-native";
+import { ArrowLeft, MessageCircleMore, RefreshCw } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   FadeIn,
@@ -43,52 +42,12 @@ import { getCalendarSyncEnabled } from "@/lib/user-settings";
 import { RouteTimeline, SoftCard, PressableScale, DesktopContainer } from "@/components/ui";
 import { WebSafeSlider } from "@/components/WebSafeSlider";
 import { serif, sans, RADIUS, SOFT_SHADOW, SOFT_SHADOW_SM, DESKTOP_BREAKPOINT } from "@/lib/design";
-import { buildSurprisePlanParams, inferCurrentArea, loadStoredPrefs } from "@/lib/concierge";
+import { inferCurrentArea, loadStoredPrefs } from "@/lib/concierge";
 import { HOME_VIBE_LABELS } from "@/lib/vibes";
 import { Image } from "expo-image";
 import { brandMedia } from "@/lib/brand-assets";
 import { CreditsModal } from "@/components/CreditsModal";
 import { SignInPrompt } from "@/components/SignInPrompt";
-
-const VIBE_QUESTIONS = [
-  {
-    id: "mealWeight",
-    label: "How are you eating tonight?",
-    options: [
-      { value: "heavy", label: "Full spread", sub: "Proper mains, courses, sides" },
-      { value: "light", label: "Light bites", sub: "Small plates and snacks" },
-      { value: "drinks", label: "Drinks heavy", sub: "Mostly drinks, minimal food" },
-    ],
-  },
-  {
-    id: "drinkPref",
-    label: "What's flowing?",
-    options: [
-      { value: "sober", label: "Keeping it clean", sub: "Non-alcoholic all the way" },
-      { value: "mixed", label: "Both welcome", sub: "Mocktails & cocktails" },
-      { value: "alcoholic", label: "Drinks flowing", sub: "Cocktails, wine, beers" },
-    ],
-  },
-  {
-    id: "diningPace",
-    label: "What's the energy?",
-    options: [
-      { value: "sitdown", label: "Sit down & savour", sub: "Full restaurant experience" },
-      { value: "fast", label: "Fast & move", sub: "Quick stops, keep it moving" },
-      { value: "mixed", label: "Mixed stops", sub: "Fast and sit-down combined" },
-    ],
-  },
-  {
-    id: "occasion",
-    label: "Who's the night for?",
-    options: [
-      { value: "date", label: "Date night", sub: "Romantic, intimate setting" },
-      { value: "squad", label: "Squad up", sub: "Group plans, high energy" },
-      { value: "family", label: "Family mode", sub: "Family-friendly venues" },
-      { value: "solo", label: "Solo mission", sub: "Just me, no limits" },
-    ],
-  },
-] as const;
 
 const CUISINE_CHIPS = [
   "CHINESE", "THAI", "INDIAN", "MEXICAN", "PORTUGUESE",
@@ -208,12 +167,7 @@ export default function PlanScreen() {
   const [skeletons, setSkeletons] = useState<ItineraryPlanSkeleton[]>([]);
   const [reshuffling, setReshuffling] = useState(false);
   const [confettiKey, setConfettiKey] = useState(0);
-  const [showQuestionnaire, setShowQuestionnaire] = useState(true);
-  const [qAnswers, setQAnswers] = useState<Record<string, string>>({});
-  const [qCustomText, setQCustomText] = useState("");
-  const [userPrefs, setUserPrefs] = useState("");
-
-  // Setup state (initial discovery view before questionnaire/generation)
+  // Setup state (initial discovery view before generation)
   const [showSetup, setShowSetup] = useState(() => !params.budget && !params.vibe && !params.location);
   const [setupBudget, setSetupBudget] = useState(budget);
   const [setupPeople, setSetupPeople] = useState(people);
@@ -221,8 +175,6 @@ export default function PlanScreen() {
   const [setupCuisines, setSetupCuisines] = useState<string[]>([]);
   const [setupActivities, setSetupActivities] = useState<string[]>([]);
   const [locationHint, setLocationHint] = useState("");
-  const [surprising, setSurprising] = useState(false);
-  const [planMode, setPlanMode] = useState<"meal" | "plan">("meal");
   const [setupMealType, setSetupMealType] = useState("dinner");
   const [showCreditsModal, setShowCreditsModal] = useState(false);
   const [showSignInPrompt, setShowSignInPrompt] = useState(false);
@@ -230,9 +182,8 @@ export default function PlanScreen() {
   useEffect(() => {
     const hasParams = Boolean(params.budget || params.vibe || params.location);
     if (hasParams) {
-      // Navigated with explicit params (e.g. from Profile "Regen") — skip setup and questionnaire
+      // Navigated with explicit params (e.g. from Profile "Regen") — skip setup
       setShowSetup(false);
-      setShowQuestionnaire(false);
       generate();
     } else {
       // First open of the plan tab — load saved prefs into setup UI
@@ -246,44 +197,6 @@ export default function PlanScreen() {
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  function compilePrefs(answers: Record<string, string>, customText: string): string {
-    const mealMap: Record<string, string> = {
-      heavy: "serve a full heavy meal with proper mains and sides",
-      light: "keep it light with small plates and snacks",
-      drinks: "focus on drinks with minimal food",
-    };
-    const drinkMap: Record<string, string> = {
-      sober: "non-alcoholic drinks only, absolutely no alcohol",
-      mixed: "mix of alcoholic and non-alcoholic drinks",
-      alcoholic: "alcoholic drinks preferred — cocktails, wine, or beers",
-    };
-    const paceMap: Record<string, string> = {
-      sitdown: "sit-down restaurant dining experience, take time at each stop",
-      fast: "fast casual or quick service preferred, keep the night moving",
-      mixed: "mix of fast casual and sit-down dining",
-    };
-    const occasionMap: Record<string, string> = {
-      date: "romantic date night atmosphere",
-      squad: "group squad energy, lively fun setting",
-      family: "family-friendly venues and menus",
-      solo: "solo dining experience",
-    };
-    const parts: string[] = [];
-    if (answers.mealWeight && mealMap[answers.mealWeight]) parts.push(mealMap[answers.mealWeight]);
-    if (answers.drinkPref && drinkMap[answers.drinkPref]) parts.push(drinkMap[answers.drinkPref]);
-    if (answers.diningPace && paceMap[answers.diningPace]) parts.push(paceMap[answers.diningPace]);
-    if (answers.occasion && occasionMap[answers.occasion]) parts.push(occasionMap[answers.occasion]);
-    if (customText.trim()) parts.push(customText.trim());
-    return parts.join("; ");
-  }
-
-  function handleQuestionnaireSubmit(skip = false) {
-    const prefs = skip ? "" : compilePrefs(qAnswers, qCustomText);
-    setUserPrefs(prefs);
-    setShowQuestionnaire(false);
-    generate(prefs);
-  }
 
   const selectedPlan = useMemo(
     () => (selectedIndex == null ? null : (plans[selectedIndex] ?? null)),
@@ -306,12 +219,11 @@ export default function PlanScreen() {
     }).catch(() => {});
   }, [budget, people, screenState, selectedIndex, selectedPlan, stops]);
 
-  async function generate(extraPrefs?: string, callParams?: GenParams) {
-    // Guests browse the setup/questionnaire freely; generating is members-only.
+  async function generate(callParams?: GenParams) {
+    // Guests browse the setup freely; generating is members-only.
     // Guarded here (not per-handler) so the deep-link params path is covered too.
     if (!user) {
       setShowSetup(true);
-      setShowQuestionnaire(false);
       setShowSignInPrompt(true);
       return;
     }
@@ -344,13 +256,9 @@ export default function PlanScreen() {
     }).catch(() => {});
 
     try {
-      const effectivePrefs = extraPrefs !== undefined ? extraPrefs : userPrefs;
-      const effectiveVibe = effectivePrefs
-        ? `${p.vibe}${p.vibe ? " | " : ""}${effectivePrefs}`.trim()
-        : p.vibe;
       const { plans: nextPlans, skeletons: nextSkeletons } = await generateAIPlansWithSkeletons(
         p.budget,
-        effectiveVibe,
+        p.vibe,
         p.location,
         p.transport,
         p.people,
@@ -484,49 +392,33 @@ export default function PlanScreen() {
   }
 
   function handleCompose() {
-    const isMeal = planMode === "meal";
-    const mealCravingTag = FOOD_CHIPS.find((f) => f.label.toLowerCase() === setupMealType)?.label ?? "";
     const p: GenParams = {
       budget: setupBudget,
-      vibe: isMeal
-        ? [setupMealType, mealCravingTag].filter(Boolean).join(", ")
-        : setupVibes.join(",").toLowerCase(),
+      vibe: [setupVibes.join(",").toLowerCase(), setupMealType].filter(Boolean).join(", "),
       location: locationHint,
       transport: "Own car",
       people: setupPeople,
-      stops: isMeal ? 1 : 3,
-      cuisine: isMeal
-        ? [mealCravingTag, ...setupCuisines.map(titleCase)].filter(Boolean).join(",")
-        : setupCuisines.join(",").toLowerCase(),
-      activity: isMeal ? "" : setupActivities.join(",").toLowerCase(),
-      // "Compose my evening" is a night out — dinner venues only.
-      mealType: isMeal ? setupMealType : "dinner",
+      // Picking an activity turns the meal into a two-stop outing (meal + activity).
+      stops: setupActivities.length ? 2 : 1,
+      cuisine: setupCuisines.map(titleCase).join(","),
+      activity: setupActivities.join(",").toLowerCase(),
+      mealType: setupMealType,
     };
     setShowSetup(false);
-    setShowQuestionnaire(false);
-    generate(undefined, p);
+    generate(p);
   }
 
-  async function handleSurpriseMePlan() {
-    setSurprising(true);
-    try {
-      const builtParams = await buildSurprisePlanParams();
-      const p: GenParams = {
-        budget: Number(builtParams.budget) || 50,
-        vibe: String(builtParams.vibe || ""),
-        location: String(builtParams.location || ""),
-        transport: String(builtParams.transport || "Own car"),
-        people: Number(builtParams.people) || 2,
-        stops: Number(builtParams.stops) || 3,
-        cuisine: "",
-        activity: "",
-        mealType: "dinner",
-      };
-      successHaptic().catch(() => {});
-      setShowSetup(false);
-      setShowQuestionnaire(false);
-      generate(undefined, p);
-    } catch { } finally { setSurprising(false); }
+  // Bigger nights (3+ stops) are the concierge's job — hand over the current
+  // selections as a seed message so Tari starts with full context.
+  function handleBigNight() {
+    const parts = [
+      `Plan me a night out for ${setupPeople} ${setupPeople === 1 ? "person" : "people"} with a total budget of $${setupBudget}`,
+    ];
+    if (setupVibes.length) parts.push(`${setupVibes.join(", ").toLowerCase()} vibe`);
+    if (setupCuisines.length) parts.push(`cuisines: ${setupCuisines.map(titleCase).join(", ")}`);
+    if (setupActivities.length) parts.push(`activities: ${setupActivities.join(", ").toLowerCase()}`);
+    const seed = `${parts.join(", ")} — I want to hit at least 3 different spots.`;
+    router.push({ pathname: "/concierge", params: { seed } });
   }
 
   // ── Circular icon button ──
@@ -586,95 +478,7 @@ export default function PlanScreen() {
             </Text>
           </View>
 
-          {/* Smart start — hidden for now
-          <Animated.View entering={FadeInDown.delay(60).springify()} style={{ paddingHorizontal: 20, marginTop: 28 }}>
-            <SoftCard fill={colors.surface} contentStyle={{ padding: 20 }}>
-              <Text style={{ fontFamily: sans, fontSize: 11, fontWeight: "700", color: colors.accent, letterSpacing: 1.5, textTransform: "uppercase" }}>
-                Smart start
-              </Text>
-              <Text style={{ fontFamily: serif, fontSize: 21, fontWeight: "600", color: colors.textPrimary, marginTop: 8, letterSpacing: -0.3 }}>
-                Skip the setup
-              </Text>
-              <Text style={{ fontFamily: sans, fontSize: 13, lineHeight: 20, color: colors.textSecondary, marginTop: 8 }}>
-                We'll pull from your saved preferences, location and the time of day.
-              </Text>
-              <View style={{ flexDirection: "row", gap: 12, marginTop: 18 }}>
-                <View style={{ flex: 1.15 }}>
-                  <SoftCard
-                    flat
-                    fill={colors.accent}
-                    radius={RADIUS.soft}
-                    onPress={handleSurpriseMePlan}
-                    contentStyle={{ padding: 15 }}
-                  >
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                      <Sparkles size={16} color="#FFFFFF" />
-                      <Text style={{ fontFamily: sans, fontSize: 13, fontWeight: "700", color: "#FFFFFF" }}>
-                        {surprising ? "Building…" : "Surprise me"}
-                      </Text>
-                    </View>
-                    <Text style={{ fontFamily: sans, fontSize: 11.5, lineHeight: 17, color: "rgba(255,255,255,0.9)", marginTop: 8 }}>
-                      One tap from your defaults, area and time of day.
-                    </Text>
-                  </SoftCard>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <SoftCard
-                    flat
-                    fill={colors.background}
-                    radius={RADIUS.soft}
-                    borderWidth={1}
-                    borderColor={colors.border}
-                    onPress={() => router.push("/concierge")}
-                    contentStyle={{ padding: 15 }}
-                  >
-                    <MessageCircleMore size={16} color={colors.accent} />
-                    <Text style={{ fontFamily: sans, fontSize: 13, fontWeight: "700", color: colors.textPrimary, marginTop: 10 }}>
-                      AI Concierge
-                    </Text>
-                    <Text style={{ fontFamily: sans, fontSize: 11.5, lineHeight: 17, color: colors.textSecondary, marginTop: 8 }}>
-                      Ask in your words, drill into 2–3 routes.
-                    </Text>
-                  </SoftCard>
-                </View>
-              </View>
-            </SoftCard>
-          </Animated.View>
-          */}
-
-          {/* Mode toggle */}
-          <View style={{ paddingHorizontal: 20, marginTop: 24 }}>
-            <SoftCard fill={colors.surface} contentStyle={{ padding: 5 }}>
-              <View style={{ flexDirection: "row", gap: 5 }}>
-                {([
-                  { key: "meal" as const, label: "🍽  Just a meal" },
-                  { key: "plan" as const, label: "🌙  Plan the night" },
-                ]).map((m) => {
-                  const active = planMode === m.key;
-                  return (
-                    <PressableScale
-                      key={m.key}
-                      onPress={() => setPlanMode(m.key)}
-                      style={{
-                        flex: 1,
-                        paddingVertical: 12,
-                        borderRadius: RADIUS.soft,
-                        alignItems: "center",
-                        backgroundColor: active ? colors.textPrimary : "transparent",
-                      }}
-                    >
-                      <Text style={{ fontFamily: sans, fontSize: 12, fontWeight: "700", color: active ? colors.background : colors.textPrimary }}>
-                        {m.label}
-                      </Text>
-                    </PressableScale>
-                  );
-                })}
-              </View>
-            </SoftCard>
-          </View>
-
-          {/* Meal type (meal mode only) */}
-          {planMode === "meal" && (
+          {/* Meal type */}
             <Animated.View entering={FadeInDown.duration(220).springify()} style={{ paddingHorizontal: 20, marginTop: 28 }}>
               <Text style={{ fontFamily: serif, fontSize: 22, fontWeight: "600", color: colors.textPrimary, marginBottom: 14, letterSpacing: -0.3 }}>
                 What meal?
@@ -693,7 +497,6 @@ export default function PlanScreen() {
                 })}
               </View>
             </Animated.View>
-          )}
 
           {/* Budget */}
           <View style={{ paddingHorizontal: 20, marginTop: 32 }}>
@@ -751,8 +554,7 @@ export default function PlanScreen() {
             </View>
           </View>
 
-          {/* Vibe (plan mode only) */}
-          {planMode === "plan" && (
+          {/* Vibe */}
             <Animated.View entering={FadeInDown.duration(220).springify()} style={{ paddingHorizontal: 20, marginTop: 32 }}>
               <Text style={{ fontFamily: serif, fontSize: 22, fontWeight: "600", color: colors.textPrimary, marginBottom: 14, letterSpacing: -0.3 }}>
                 Choose the vibe
@@ -772,7 +574,6 @@ export default function PlanScreen() {
                 ))}
               </View>
             </Animated.View>
-          )}
 
           {/* Cuisines */}
           <View style={{ paddingHorizontal: 20, marginTop: 32 }}>
@@ -795,8 +596,7 @@ export default function PlanScreen() {
             </View>
           </View>
 
-          {/* Craving rail (meal mode only) */}
-          {planMode === "meal" && (
+          {/* Craving rail */}
             <Animated.View entering={FadeInDown.duration(220).springify()} style={{ marginTop: 32 }}>
               <Text style={{ fontFamily: serif, fontSize: 22, fontWeight: "600", color: colors.textPrimary, marginBottom: 14, letterSpacing: -0.3, paddingHorizontal: 20 }}>
                 What are you craving?
@@ -856,10 +656,8 @@ export default function PlanScreen() {
                 })}
               </ScrollView>
             </Animated.View>
-          )}
 
-          {/* Activities (plan mode only) */}
-          {planMode === "plan" && (
+          {/* Activities */}
             <Animated.View entering={FadeInDown.duration(220).springify()} style={{ paddingHorizontal: 20, marginTop: 32 }}>
               <Text style={{ fontFamily: serif, fontSize: 22, fontWeight: "600", color: colors.textPrimary, marginBottom: 14, letterSpacing: -0.3 }}>
                 Activities
@@ -879,7 +677,26 @@ export default function PlanScreen() {
                 ))}
               </View>
             </Animated.View>
-          )}
+
+          {/* Bigger night? → concierge */}
+          <View style={{ paddingHorizontal: 20, marginTop: 32 }}>
+            <SoftCard fill={colors.surface} onPress={handleBigNight} contentStyle={{ padding: 18 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" }}>
+                  <MessageCircleMore size={18} color="#FFFFFF" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontFamily: serif, fontSize: 17, fontWeight: "600", color: colors.textPrimary, letterSpacing: -0.2 }}>
+                    Planning a bigger night?
+                  </Text>
+                  <Text style={{ fontFamily: sans, fontSize: 12.5, color: colors.textSecondary, marginTop: 3, lineHeight: 18 }}>
+                    Tari drafts multi-stop nights — 3+ spots on your vibe and budget.
+                  </Text>
+                </View>
+                <Text style={{ fontFamily: sans, fontSize: 16, color: colors.accent }}>→</Text>
+              </View>
+            </SoftCard>
+          </View>
           </DesktopContainer>
         </ScrollView>
 
@@ -899,139 +716,7 @@ export default function PlanScreen() {
             style={{ backgroundColor: colors.accent, borderRadius: RADIUS.xxl, paddingVertical: 11, paddingHorizontal: 0, width: 340, alignItems: "center", ...SOFT_SHADOW_SM, shadowColor: colors.accent, shadowOpacity: 0.5 }}
           >
             <Text style={{ fontFamily: serif, fontSize: 15, fontWeight: "600", color: "#FFFFFF", letterSpacing: 0.2 }}>
-              {planMode === "meal" ? "Find a spot" : "Compose my evening"}
-            </Text>
-          </Pressable>
-        </View>
-        {signInPromptEl}
-      </View>
-    );
-  }
-
-  if (showQuestionnaire) {
-    return (
-      <View style={{ flex: 1, backgroundColor: colors.background }}>
-        <ScrollView
-          style={{ flex: 1 }}
-          contentContainerStyle={{ paddingBottom: 170 }}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          <DesktopContainer>
-          <View style={{ paddingTop: 64, paddingHorizontal: 20 }}>
-            <Text style={{ fontFamily: sans, fontSize: 11, fontWeight: "700", color: colors.accent, letterSpacing: 2, marginBottom: 6, textTransform: "uppercase" }}>
-              Before we build your night
-            </Text>
-            <Text style={{ fontFamily: serif, fontSize: 30, fontWeight: "600", color: colors.textPrimary, letterSpacing: -0.6, marginBottom: 8 }}>
-              Lock in your <Text style={{ fontStyle: "italic", color: colors.accent }}>vibe</Text>
-            </Text>
-            <Text style={{ fontFamily: sans, fontSize: 13.5, color: colors.textSecondary, lineHeight: 20, marginBottom: 28 }}>
-              Help the AI understand exactly what you need tonight.
-            </Text>
-
-            {VIBE_QUESTIONS.map((q) => (
-              <View key={q.id} style={{ marginBottom: 26 }}>
-                <Text style={{ fontFamily: serif, fontSize: 18, fontWeight: "600", color: colors.textPrimary, marginBottom: 12, letterSpacing: -0.2 }}>
-                  {q.label}
-                </Text>
-                <View style={{ gap: 9 }}>
-                  {q.options.map((opt) => {
-                    const isSelected = qAnswers[q.id] === opt.value;
-                    return (
-                      <Pressable
-                        key={opt.value}
-                        onPress={() => setQAnswers((prev) => ({ ...prev, [q.id]: opt.value }))}
-                        style={{
-                          borderRadius: RADIUS.soft,
-                          borderWidth: isSelected ? 0 : 1,
-                          borderColor: colors.border,
-                          backgroundColor: isSelected ? colors.accent : colors.surface,
-                          padding: 15,
-                          flexDirection: "row",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          ...(isSelected ? SOFT_SHADOW_SM : {}),
-                        }}
-                      >
-                        <View style={{ flex: 1 }}>
-                          <Text style={{ fontFamily: sans, fontSize: 14, fontWeight: "600", color: isSelected ? "#FFFFFF" : colors.textPrimary }}>
-                            {opt.label}
-                          </Text>
-                          <Text style={{ fontFamily: sans, fontSize: 12, color: isSelected ? "rgba(255,255,255,0.85)" : colors.textSecondary, marginTop: 2 }}>
-                            {opt.sub}
-                          </Text>
-                        </View>
-                        {isSelected && (
-                          <Text style={{ fontSize: 15, color: "#FFFFFF", fontWeight: "700", marginLeft: 12 }}>✓</Text>
-                        )}
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
-            ))}
-
-            {/* Free-text question */}
-            <View style={{ marginBottom: 28 }}>
-              <Text style={{ fontFamily: serif, fontSize: 18, fontWeight: "600", color: colors.textPrimary, marginBottom: 6, letterSpacing: -0.2 }}>
-                Anything else we should know?
-              </Text>
-              <Text style={{ fontFamily: sans, fontSize: 12.5, color: colors.textSecondary, marginBottom: 12, lineHeight: 18 }}>
-                Dietary needs, a special occasion, a craving — the AI listens.
-              </Text>
-              <TextInput
-                value={qCustomText}
-                onChangeText={setQCustomText}
-                placeholder="e.g. vegetarian only, celebrating a birthday, craving something spicy…"
-                placeholderTextColor={colors.textSecondary}
-                multiline
-                numberOfLines={3}
-                style={{
-                  fontFamily: sans,
-                  fontSize: 13.5,
-                  color: colors.textPrimary,
-                  borderRadius: RADIUS.soft,
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                  backgroundColor: colors.surface,
-                  padding: 15,
-                  minHeight: 84,
-                  textAlignVertical: "top",
-                }}
-              />
-            </View>
-          </View>
-          </DesktopContainer>
-        </ScrollView>
-
-        {/* Sticky footer — sits above the floating tab bar */}
-        <View
-          style={{
-            position: "absolute",
-            bottom: Platform.OS === "ios" ? 96 : 88,
-            left: 0,
-            right: 0,
-            padding: 16,
-            paddingBottom: 16,
-            backgroundColor: colors.surface,
-            borderTopWidth: 1,
-            borderTopColor: colors.border,
-            gap: 8,
-            ...SOFT_SHADOW,
-            shadowOffset: { width: 0, height: -6 },
-          }}
-        >
-          <Pressable
-            onPress={() => handleQuestionnaireSubmit(false)}
-            style={{ backgroundColor: colors.accent, borderRadius: RADIUS.xl, paddingVertical: 17, alignItems: "center", ...SOFT_SHADOW_SM, shadowColor: colors.accent, shadowOpacity: 0.4 }}
-          >
-            <Text style={{ fontFamily: serif, fontSize: 17, fontWeight: "600", color: "#FFFFFF" }}>
-              Lock it in →
-            </Text>
-          </Pressable>
-          <Pressable onPress={() => handleQuestionnaireSubmit(true)} style={{ alignItems: "center", paddingVertical: 8 }}>
-            <Text style={{ fontFamily: sans, fontSize: 12.5, color: colors.textSecondary }}>
-              Skip — just build my night
+              {setupActivities.length ? "Compose my evening" : "Find a spot"}
             </Text>
           </Pressable>
         </View>
@@ -1098,7 +783,7 @@ export default function PlanScreen() {
               {isQuotaError ? "When do credits refill?" : "Try again"}
             </Text>
           </Pressable>
-          <Pressable onPress={() => { setShowSetup(true); setShowQuestionnaire(true); setPlans([]); setError(""); }} style={{ marginTop: 14 }}>
+          <Pressable onPress={() => { setShowSetup(true); setPlans([]); setError(""); }} style={{ marginTop: 14 }}>
             <Text style={{ fontFamily: sans, fontSize: 12.5, color: colors.textSecondary }}>
               Start over
             </Text>
@@ -1119,7 +804,7 @@ export default function PlanScreen() {
         <ConfettiBurst runKey={confettiKey} />
         <ScrollView contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
           <View style={{ paddingHorizontal: 20, paddingTop: 60, paddingBottom: 16, flexDirection: "row", alignItems: "center", gap: 12 }}>
-            <Pressable onPress={() => { setShowSetup(true); setShowQuestionnaire(true); setPlans([]); }} style={circleBtn}>
+            <Pressable onPress={() => { setShowSetup(true); setPlans([]); }} style={circleBtn}>
               <ArrowLeft size={20} color={colors.textPrimary} />
             </Pressable>
             <View style={{ flex: 1 }}>

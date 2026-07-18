@@ -13,7 +13,7 @@ import type {
   AIPlan,
   AIPlansResponse,
 } from "./plan-types";
-import { comboTotal, foldDuplicateItems, itemLineTotal, itemQty } from "./plan-types";
+import { comboTotal, foldDuplicateItems, itemLineTotal, itemQty, portionCount } from "./plan-types";
 import {
   selectItineraryVenues,
   looksLikeDrinkName,
@@ -485,6 +485,9 @@ export interface PlanContext {
   mealType?: string | null;
   /** Drink preference for drinks-led outings (e.g. "alcoholic — beers", "no alcohol"). */
   drinks?: string | null;
+  /** Concierge drill-down only: venue names Tari designated as activity stops.
+   *  Client-side (venue selection) — never sent to the edge function. */
+  activityVenueNames?: string[];
 }
 
 async function _selectAndCompose(
@@ -511,7 +514,10 @@ async function _selectAndCompose(
       setTimeout(() => { selectionTimedOut = true; resolve([]); }, 12000),
     );
     skeletons = await Promise.race([
-      selectItineraryVenues({ budget, vibe, cuisines, activities, people, stops, excludedVenueNames, location, pinnedVenueNames, mealType }),
+      selectItineraryVenues({
+        budget, vibe, cuisines, activities, people, stops, excludedVenueNames, location, pinnedVenueNames, mealType,
+        pinnedActivityVenueNames: context?.activityVenueNames,
+      }),
       selectionTimeout,
     ]);
   } catch (err) {
@@ -534,7 +540,7 @@ async function _selectAndCompose(
     return { plans: buildOfflinePlans(budget, people, stops, vibe, location), skeletons: [] };
   }
 
-  const deterministicPlans = skeletons.map((s) => skeletonToPlan(s));
+  const deterministicPlans = skeletons.map((s) => skeletonToPlan(s, mealType));
 
   // One edge call PER plan option, in parallel. A combined 3-plan call routinely
   // blew the edge function's 150s wall clock (504) once combos became party-sized
@@ -577,7 +583,7 @@ async function _selectAndCompose(
 
   const aiOptions = await Promise.all(skeletons.map(composeOne));
   const enhanced = aiOptions.some(Boolean)
-    ? mergeAiIntoSkeletons(skeletons, aiOptions, people)
+    ? mergeAiIntoSkeletons(skeletons, aiOptions, people, mealType)
     : null;
 
   const finalPlans = enhanced ?? deterministicPlans;
@@ -752,7 +758,7 @@ export async function reshufflePlanMeals(
       )
     : [];
 
-  const base = skeletonToPlan(skeleton);
+  const base = skeletonToPlan(skeleton, params.context?.mealType);
   try {
     const { data, error } = await supabase.functions.invoke("curate-vibe", {
       body: {
@@ -775,7 +781,7 @@ export async function reshufflePlanMeals(
     });
     const options = (data?.data as AIPlansResponse | undefined)?.options;
     if (!error && Array.isArray(options) && options.length) {
-      const merged = mergeAiIntoSkeletons([skeleton], options as AiComposeOption[], params.people);
+      const merged = mergeAiIntoSkeletons([skeleton], options as AiComposeOption[], params.people, params.context?.mealType);
       if (merged.length) {
         const sanitised = sanitiseAIPlans(merged);
         if (sanitised.length) return sanitised[0];
@@ -791,6 +797,16 @@ export async function reshufflePlanMeals(
 // ─── Skeleton → AIPlan conversion + AI merge ─────────────────────────────────
 
 const ITINERARY_TIMES = ["18:00", "19:30", "21:00", "22:30", "23:45"];
+
+// A lunch plan scheduled at 18:00 reads broken — pick stop times by meal.
+const TIMES_BY_MEAL: Record<string, string[]> = {
+  breakfast: ["08:30", "10:00", "11:15", "12:30", "13:45"],
+  brunch: ["10:30", "12:00", "13:30", "15:00", "16:30"],
+  lunch: ["12:30", "14:00", "15:30", "17:00", "18:30"],
+};
+function stopTimesFor(mealType?: string | null): string[] {
+  return TIMES_BY_MEAL[String(mealType ?? "").trim().toLowerCase()] ?? ITINERARY_TIMES;
+}
 
 interface AiComposeOption {
   plan_title?: string;
@@ -833,7 +849,8 @@ function applyBudgetFlags(
 }
 
 /** Build a complete, valid AIPlan from a deterministic skeleton (no AI needed). */
-function skeletonToPlan(skeleton: ItineraryPlanSkeleton): AIPlan {
+function skeletonToPlan(skeleton: ItineraryPlanSkeleton, mealType?: string | null): AIPlan {
+  const times = stopTimesFor(mealType);
   const itinerary: ItineraryItem[] = skeleton.stops.map((s, idx) => {
     const cheapest = s.fallbackMealOptions.length
       ? Math.min(...s.fallbackMealOptions.map((c) => c.combo_total))
@@ -841,7 +858,7 @@ function skeletonToPlan(skeleton: ItineraryPlanSkeleton): AIPlan {
     const overBudget =
       !s.isActivity && s.fallbackMealOptions.length > 0 && cheapest > s.stopBudget;
     return {
-      time: ITINERARY_TIMES[idx] ?? `${18 + idx * 2}:00`,
+      time: times[idx] ?? times[times.length - 1],
       activity: s.isActivity
         ? `${s.roleLabel} at ${s.restaurant.name}`
         : `Dine at ${s.restaurant.name} (${s.roleLabel})`,
@@ -908,6 +925,7 @@ function dedupeStopMealOptions(
   fallback: MealOption[],
   budget: number,
   people: number,
+  enforceFoodCoverage = true,
 ): MealOption[] {
   const keyOf = (dish: string) => dish.trim().toLowerCase();
   const used = new Set<string>(); // food dishes only
@@ -921,10 +939,16 @@ function dedupeStopMealOptions(
   // A shared platter/board feeds the table at qty 1 — portion math can't see that.
   const hasPlatter = (items: MealItem[]) =>
     items.some((it) => !looksLikeDrinkName(it.dish) && /platter|board|sharer|sharing/i.test(it.dish));
+  // Every person needs their own plate at a MAIN meal (the "one burger for a
+  // table of three" bug). At a dessert/nightcap/drinks stop, sharing a fondant
+  // or a bar platter is a normal order — only require an anchor exists there.
+  const coversParty = (items: MealItem[]) =>
+    !enforceFoodCoverage || foodPortions(items) >= people || hasPlatter(items);
   return combos.map((combo, ci) => {
-    // Drink-only AI combo (no food anchor at all) — replace with the complete
-    // deterministic set for this slot instead of showing a non-meal.
-    if (!comboHasAnchor(combo.items)) {
+    // Drink-only AI combo (no food anchor) or one delivered under-portioned
+    // (one burger for a table of three, straight from the model) — replace
+    // with the complete deterministic set for this slot instead.
+    if (!comboHasAnchor(combo.items) || !coversParty(combo.items)) {
       const swap = fallback[ci] ?? combo;
       markUsed(swap);
       return swap;
@@ -935,7 +959,7 @@ function dedupeStopMealOptions(
     let next: MealOption;
     if (fresh.length === combo.items.length) {
       next = combo; // nothing repeated — keep as-is
-    } else if (comboHasAnchor(fresh) && (foodPortions(fresh) >= people || hasPlatter(fresh))) {
+    } else if (comboHasAnchor(fresh) && coversParty(fresh)) {
       const items = applyBudgetFlags(
         fresh.map((it) => ({ dish: it.dish, price: it.price, qty: it.qty })),
         budget,
@@ -961,10 +985,11 @@ function mergeAiIntoSkeletons(
   skeletons: ItineraryPlanSkeleton[],
   aiOptions: Array<AiComposeOption | null>,
   people: number,
+  mealType?: string | null,
 ): AIPlan[] {
   return skeletons.map((skeleton, i) => {
     const ai = aiOptions[i];
-    const base = skeletonToPlan(skeleton);
+    const base = skeletonToPlan(skeleton, mealType);
     if (!ai || !Array.isArray(ai.stops)) return base;
 
     const itinerary = base.itinerary.map((stop, j) => {
