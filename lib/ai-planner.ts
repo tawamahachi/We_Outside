@@ -1019,8 +1019,12 @@ function mergeAiIntoSkeletons(
             combo_total: comboTotal(items),
           };
         });
+      // Per-person food coverage matters at a main meal; dessert/nightcap/
+      // drinks stops legitimately share (a fondant, a bar platter).
+      const role = String(skelStop?.role ?? "").toLowerCase();
+      const enforceFoodCoverage = role === "dinner" || role === "lunch";
       const deduped = cleaned.length
-        ? dedupeStopMealOptions(cleaned, skelStop?.fallbackMealOptions ?? [], budget, people)
+        ? dedupeStopMealOptions(cleaned, skelStop?.fallbackMealOptions ?? [], budget, people, enforceFoodCoverage)
         : cleaned;
       const meal_options = deduped.length ? deduped : stop.meal_options;
       const cheapest = meal_options.length
