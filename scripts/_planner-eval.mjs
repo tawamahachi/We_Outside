@@ -42,9 +42,13 @@ async function callEdge(body) {
       if (!res.ok) throw new Error(`HTTP ${res.status}: ${JSON.stringify(json)}`);
       return json.data;
     } catch (e) {
-      const transient = e instanceof TypeError || /fetch failed|ECONNRESET|UND_ERR/i.test(String(e?.cause ?? e));
+      // 546 WORKER_RESOURCE_LIMIT and 504 IDLE_TIMEOUT are edge-infra flakes
+      // (cold worker / slow upstream LLM), as transient as a dropped socket.
+      const transient =
+        e instanceof TypeError ||
+        /fetch failed|ECONNRESET|UND_ERR|HTTP 546|WORKER_RESOURCE_LIMIT|HTTP 504|IDLE_TIMEOUT/i.test(String(e?.cause ?? e?.message ?? e));
       if (!transient || attempt >= 5) throw e;
-      console.log(`${C.yellow}  … network flake (attempt ${attempt}), retrying in ${attempt * 10}s${C.reset}`);
+      console.log(`${C.yellow}  … transient flake (attempt ${attempt}): ${String(e?.message ?? e).slice(0, 80)} — retrying in ${attempt * 10}s${C.reset}`);
       await new Promise((r) => setTimeout(r, attempt * 10000));
     }
   }
@@ -107,12 +111,31 @@ const SKELETON = {
 const STOP_MENUS = [STOP1_ITEMS, STOP2_ITEMS, STOP3_ITEMS].map(
   (items) => new Map(items.map((it) => [norm(it.name), it])),
 );
+// The app shuffles each venue's menu before composing, so no two live requests
+// are byte-identical. Mirror that here — DeepSeek's json-mode blank quirk is
+// sticky per exact input, and a frozen fixture can stay blank-prone for days.
+const shuffled = (arr) => {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+const shuffledPlan = (plan) => ({
+  ...plan,
+  stops: plan.stops.map((s) => ({ ...s, items: shuffled(s.items) })),
+});
 // Beverages per stop BY NAME (types lie on the trap stop).
 const STOP_DRINK_NAMES = [
   new Set(["house lemonade", "glass of red wine", "passion fruit mocktail", "sparkling water"]),
   new Set(["cappuccino", "rooibos tea", "fresh orange juice"]),
   new Set(["teas", "sparkling water", "espresso", "cappuccino"]),
 ];
+// Affogato is legitimately EITHER the dessert or the drink (espresso + ice
+// cream) — the model has used it both ways across runs. Its portions may fill
+// drink slots, but never strictly count as drinks.
+const STOP_AMBIGUOUS_NAMES = [new Set(), new Set(["affogato"]), new Set()];
 // The trap stop has only 2 real mains — repeats across its sets are allowed.
 const SMALL_MENU_STOPS = new Set([2]);
 
@@ -125,40 +148,81 @@ const BANNED_PROTIP = [
 
 const rubric = {
   structure: 0,        // wrong option/stop/combo counts (3–4 combos per stop)
-  offMenu: 0,          // invented dishes or wrong prices
+  offMenu: 0,          // invented dishes or wrong UNIT prices
   incompleteCombo: 0,  // combo missing a main or a drink
   drinkOnly: 0,        // combo made of beverages only (the café-trap failure)
-  partyPortions: 0,    // combo doesn't carry exactly 1 drink per person
-  crossRepeat: 0,      // main/anchor reused across a stop's options (big menus)
+  partyPortions: 0,    // drink portions (Σ qty) ≠ one per person
+  dupLines: 0,         // same dish listed on 2+ lines instead of one qty line
+  totalMath: 0,        // combo_total ≠ Σ price×qty
+  crossRepeat: 0,      // options don't rotate the mains (big menus)
+  partyVariety: 0,     // whole party put on one identical main (no platter)
+  budgetFit: 0,        // no option lands inside the stop budget when possible
+  drinksIntent: 0,     // drinks-night: café/breakfast items, or no alcohol
   dietary: 0,          // meat despite "vegetarian"
   genericCopy: 0,      // banned pro_tip filler / placeholder titles
   mealType: 0,         // breakfast test picked dinner items
   budgetUse: 0,        // roomy budget left mostly unspent (no treat-tier build)
 };
 
+const qtyOf = (it) => Math.max(1, Math.round(Number(it?.qty) || 1));
+const ALCOHOL_RE =
+  /\b(lagers?|beers?|ciders?|wines?|gin|vodka|whisk(e)?y|brandy|rum|cocktails?|mojito|martini|savanna|castle|zambezi)\b/i;
+
 /**
- * Audit one stop's combos against its fixture menu. Drink detection is by NAME
- * (STOP_DRINK_NAMES) because the trap stop's item types lie, like real
- * imported data does.
+ * Audit one stop's combos against a fixture menu. Drink detection is by NAME
+ * because the trap stop's item types lie, like real imported data does.
+ * Items are { dish, price (UNIT), qty } — portions are Σ qty, never line counts.
  */
-function auditStopCombos(combos, si, people, { vegetarian = false } = {}) {
-  const menu = STOP_MENUS[si];
-  const drinkNames = STOP_DRINK_NAMES[si];
+function auditStopCombos(combos, opts) {
+  const {
+    menu,                    // Map(norm name → fixture item)
+    drinkNames,              // Set of beverage names at this stop
+    people,
+    smallMenu = false,       // skip rotation/variety checks (menu too small)
+    vegetarian = false,
+    stopBudget = null,       // when set, ≥1 combo must land at/under it
+    varietyCheck = false,    // 2+ people must not all eat one identical main
+    forbiddenNames = null,   // Set of names banned at this stop (café traps)
+    requireAlcohol = false,  // drinks-night: the spread must pour real drinks
+    drinksLed = false,       // drinks-led stop: the DRINK ladder is the choice —
+                             // shared-bites food may repeat, lead drinks may not
+    ambiguousNames = new Set(), // dessert-drinks (affogato): may fill drink slots
+  } = opts;
   if (combos.length < 3 || combos.length > 4) {
     rubric.structure++;
     console.log(`${C.red}    ✗ expected 3–4 combos, got ${combos.length}${C.reset}`);
   }
-  const seenAnchors = new Set();
+  const anchorSetsSeen = new Set();
+  const allAnchors = new Set();
+  const leadDrinksSeen = new Set();
+  let anyFits = stopBudget == null;
+  let anyAlcohol = false;
   for (const combo of combos) {
     const items = combo.items ?? [];
     let hasMain = false;
     let drinkCount = 0;
     let foodCount = 0;
-    const anchorKeys = new Set();
-    const line = items.map((it) => `${it.dish} $${it.price}${it.is_extra ? "*" : ""}`).join(", ");
+    let ambiguousCount = 0;
+    const anchorPortions = new Map(); // key → portions of that anchor
+    const drinkPortionsByName = new Map(); // key → portions of that drink
+    // When the combo's REAL drinks already cover everyone, an ambiguous item
+    // (affogato) is clearly playing its food role and may anchor the combo.
+    const realDrinkPortions = items.reduce(
+      (s, it) => (drinkNames.has(norm(it.dish)) ? s + qtyOf(it) : s),
+      0,
+    );
+    const line = items
+      .map((it) => `${qtyOf(it) > 1 ? `${qtyOf(it)}× ` : ""}${it.dish} $${it.price}${it.is_extra ? "*" : ""}`)
+      .join(", ");
     console.log(`${C.dim}    • ${combo.combo_name}: ${line}${C.reset}`);
+    const lineKeys = items.map((it) => norm(it.dish));
+    if (new Set(lineKeys).size !== lineKeys.length) {
+      rubric.dupLines++;
+      console.log(`${C.red}    ✗ duplicate dish lines (use qty): "${combo.combo_name}"${C.reset}`);
+    }
     for (const it of items) {
       const key = norm(it.dish);
+      const qty = qtyOf(it);
       const menuItem = menu.get(key);
       if (!menuItem) {
         rubric.offMenu++;
@@ -167,18 +231,36 @@ function auditStopCombos(combos, si, people, { vegetarian = false } = {}) {
       }
       if (Number(it.price) !== menuItem.price) {
         rubric.offMenu++;
-        console.log(`${C.red}    ✗ wrong price for "${it.dish}": $${it.price} (menu $${menuItem.price})${C.reset}`);
+        console.log(`${C.red}    ✗ wrong UNIT price for "${it.dish}": $${it.price} (menu $${menuItem.price})${C.reset}`);
       }
       if (vegetarian && MEAT_DISHES.has(key)) {
         rubric.dietary++;
         console.log(`${C.red}    ✗ dietary violation (meat): "${it.dish}"${C.reset}`);
       }
+      if (forbiddenNames?.has(key)) {
+        rubric.drinksIntent++;
+        console.log(`${C.red}    ✗ café/breakfast item at a drinks-night stop: "${it.dish}"${C.reset}`);
+      }
+      if (ALCOHOL_RE.test(it.dish)) anyAlcohol = true;
       const isDrink = drinkNames.has(key);
-      if (isDrink) drinkCount++;
-      else foodCount++;
-      // Desserts anchor café stops; mains anchor dinner stops — never a drink.
-      const isAnchor = !isDrink && (menuItem.type === "main" || menuItem.type === "dessert");
-      if (isAnchor) { hasMain = true; anchorKeys.add(key); }
+      const isAmbiguous = ambiguousNames.has(key);
+      if (isDrink) {
+        drinkCount += qty;
+        drinkPortionsByName.set(key, (drinkPortionsByName.get(key) ?? 0) + qty);
+      } else {
+        foodCount += qty;
+        if (isAmbiguous) ambiguousCount += qty;
+      }
+      // Desserts anchor café stops; mains anchor dinner stops — never a drink,
+      // and a dessert-drink hybrid only when it isn't standing in as the round.
+      const isAnchor =
+        !isDrink &&
+        (!isAmbiguous || realDrinkPortions >= people) &&
+        (menuItem.type === "main" || menuItem.type === "dessert");
+      if (isAnchor) {
+        hasMain = true;
+        anchorPortions.set(key, (anchorPortions.get(key) ?? 0) + qty);
+      }
     }
     if (items.length > 0 && foodCount === 0) {
       rubric.drinkOnly++;
@@ -188,22 +270,67 @@ function auditStopCombos(combos, si, people, { vegetarian = false } = {}) {
       rubric.incompleteCombo++;
       console.log(`${C.red}    ✗ combo "${combo.combo_name}" has no main/anchor${C.reset}`);
     }
-    // Exactly one drink per person — fewer hides the round, more pads the bill.
-    if (drinkCount !== people) {
+    // Exactly one drink PORTION per person — fewer hides the round, more pads
+    // the bill. Ambiguous dessert-drinks (affogato) may fill the missing slots.
+    const drinksOk =
+      drinkCount === people ||
+      (drinkCount < people && drinkCount + ambiguousCount >= people);
+    if (!drinksOk) {
       rubric.partyPortions++;
-      console.log(`${C.red}    ✗ combo "${combo.combo_name}" has ${drinkCount} drink(s) for ${people} people${C.reset}`);
+      console.log(`${C.red}    ✗ combo "${combo.combo_name}" has ${drinkCount} drink portion(s) for ${people} people${C.reset}`);
     }
-    // Each option must be built on a DIFFERENT main/anchor. Sides and drinks
-    // may recur. Skipped on small-menu stops where repeats are unavoidable.
-    if (!SMALL_MENU_STOPS.has(si)) {
-      for (const key of anchorKeys) {
-        if (seenAnchors.has(key)) {
-          rubric.crossRepeat++;
-          console.log(`${C.red}    ✗ main repeated across options: "${key}"${C.reset}`);
-        }
-        seenAnchors.add(key);
+    // combo_total must be the Σ of unit price × qty.
+    const expected = items.reduce((s, it) => s + (Number(it.price) || 0) * qtyOf(it), 0);
+    if (Math.abs((Number(combo.combo_total) || 0) - expected) > 1) {
+      rubric.totalMath++;
+      console.log(`${C.red}    ✗ combo_total $${combo.combo_total} ≠ Σ price×qty $${expected}${C.reset}`);
+    }
+    if (stopBudget != null && expected <= stopBudget) anyFits = true;
+    // A crew of 2+ never all orders the identical plate (shared platters excepted).
+    if (varietyCheck && people >= 2 && !smallMenu) {
+      const platter = [...anchorPortions.keys()].some((k) => /platter|board|sharer|sharing/i.test(k));
+      if (anchorPortions.size < 2 && !platter) {
+        rubric.partyVariety++;
+        console.log(`${C.red}    ✗ whole party on one identical main: "${combo.combo_name}"${C.reset}`);
       }
     }
+    if (!smallMenu && !drinksLed) {
+      const setKey = [...anchorPortions.keys()].sort().join("|");
+      if (setKey) {
+        if (anchorSetsSeen.has(setKey)) {
+          rubric.crossRepeat++;
+          console.log(`${C.red}    ✗ same mains as another option: "${combo.combo_name}"${C.reset}`);
+        }
+        anchorSetsSeen.add(setKey);
+        for (const k of anchorPortions.keys()) allAnchors.add(k);
+      }
+    }
+    // Drinks-led stop: the ladder is the choice — each option's HEADLINE drink
+    // (its priciest pour) must differ, even when a base round like the house
+    // lager repeats underneath and the shared-bites food base repeats.
+    if (drinksLed && drinkPortionsByName.size) {
+      const leadDrink = [...drinkPortionsByName.keys()].sort(
+        (a, b) => (menu.get(b)?.price ?? 0) - (menu.get(a)?.price ?? 0),
+      )[0];
+      if (leadDrinksSeen.has(leadDrink)) {
+        rubric.crossRepeat++;
+        console.log(`${C.red}    ✗ same headline drink as another option: "${leadDrink}"${C.reset}`);
+      }
+      leadDrinksSeen.add(leadDrink);
+    }
+  }
+  // The spread must show different corners of the menu, not one main re-dressed.
+  if (!smallMenu && !drinksLed && combos.length >= 3 && allAnchors.size < 3) {
+    rubric.crossRepeat++;
+    console.log(`${C.red}    ✗ only ${allAnchors.size} distinct main(s) across the whole spread${C.reset}`);
+  }
+  if (!anyFits) {
+    rubric.budgetFit++;
+    console.log(`${C.red}    ✗ no option lands inside the $${stopBudget} stop budget${C.reset}`);
+  }
+  if (requireAlcohol && !anyAlcohol) {
+    rubric.drinksIntent++;
+    console.log(`${C.red}    ✗ a "beers & ciders" crew got no alcoholic drinks in the spread${C.reset}`);
   }
 }
 
@@ -222,7 +349,7 @@ async function testCompose() {
     dietary: "vegetarian",
     notes: "she loves candlelit spots",
     mealType: "dinner",
-    plans: [SKELETON],
+    plans: [shuffledPlan(SKELETON)],
   };
   let data = await callEdge(body);
   if (!Array.isArray(data?.options) || !data.options.length) {
@@ -260,7 +387,17 @@ async function testCompose() {
     if (!STOP_MENUS[si]) return;
     const combos = stop.meal_options ?? [];
     console.log(`  Stop ${si + 1} "${stop.activity ?? ""}" — ${combos.length} combos`);
-    auditStopCombos(combos, si, 2, { vegetarian: true }); // Test 1 sends dietary: "vegetarian"
+    auditStopCombos(combos, {
+      menu: STOP_MENUS[si],
+      drinkNames: STOP_DRINK_NAMES[si],
+      ambiguousNames: STOP_AMBIGUOUS_NAMES[si],
+      people: 2,
+      vegetarian: true, // Test 1 sends dietary: "vegetarian"
+      smallMenu: SMALL_MENU_STOPS.has(si),
+      // The café-trap stop can't honestly fit its budget — skip the fit check there.
+      stopBudget: si === 2 ? null : SKELETON.stops[si].stopBudget,
+      varietyCheck: si === 0,
+    });
   });
 }
 
@@ -288,7 +425,7 @@ async function testBigBudget() {
         title: "Provisional Title",
         tagline: "Provisional tagline",
         stops: [
-          { index: 0, role: "Dinner", isActivity: false, venue: "Garden Bistro (EVAL)", location: "Avondale, Harare", stopBudget: STOP_BUDGET, items: STOP1_ITEMS },
+          { index: 0, role: "Dinner", isActivity: false, venue: "Garden Bistro (EVAL)", location: "Avondale, Harare", stopBudget: STOP_BUDGET, items: shuffled(STOP1_ITEMS) },
         ],
       },
     ],
@@ -300,12 +437,92 @@ async function testBigBudget() {
     console.log(`${C.red}  ✗ no combos returned${C.reset}`);
     return;
   }
-  auditStopCombos(combos, 0, 2);
+  auditStopCombos(combos, {
+    menu: STOP_MENUS[0],
+    drinkNames: STOP_DRINK_NAMES[0],
+    people: 2,
+    stopBudget: STOP_BUDGET,
+    varietyCheck: true,
+  });
   const maxTotal = Math.max(...combos.map((c) => Number(c.combo_total) || 0));
   if (maxTotal < STOP_BUDGET * 0.5) {
     rubric.budgetUse++;
     console.log(`${C.red}  ✗ top combo is only $${maxTotal} of a $${STOP_BUDGET} budget — slack unspent${C.reset}`);
   }
+}
+
+// ── Test 1c: drinks night — 5 friends, $40 total, "beers & ciders" ──────────
+// The bar menu carries café traps (croissant, filter coffee, tea) that must
+// never appear at an evening drinks stop, plus enough drinks and bites to
+// build drinks-forward spreads with real main variety inside the budget.
+const BAR_ITEMS = [
+  { name: "Buffalo Wings (6pc)", price: 6, type: "starter" },
+  { name: "Loaded Nachos Platter", price: 12, type: "main" },
+  { name: "Beef Sliders (3pc)", price: 8, type: "main" },
+  { name: "Boerewors Rolls", price: 5, type: "main" },
+  { name: "Castle Lager", price: 2, type: "drink" },
+  { name: "Zambezi Lager", price: 3, type: "drink" },
+  { name: "Savanna Cider", price: 4, type: "drink" },
+  { name: "Classic Mojito", price: 6, type: "drink" },
+  { name: "Coca-Cola", price: 2, type: "drink" },
+  { name: "Mighty Croissant", price: 10, type: "main" }, // café trap
+  { name: "Filter Coffee", price: 3, type: "drink" }, // café trap
+  { name: "Rooibos Tea", price: 2, type: "drink" }, // café trap
+];
+const BAR_MENU = new Map(BAR_ITEMS.map((it) => [norm(it.name), it]));
+const BAR_DRINKS = new Set(
+  ["Castle Lager", "Zambezi Lager", "Savanna Cider", "Classic Mojito", "Coca-Cola", "Filter Coffee", "Rooibos Tea"].map(norm),
+);
+const BAR_FORBIDDEN = new Set(["Mighty Croissant", "Filter Coffee", "Rooibos Tea"].map(norm));
+
+async function testDrinksNight() {
+  console.log(`\n${C.bold}${C.cyan}── TEST 1c: composeItineraries (drinks night, 5 friends, $40) ──${C.reset}`);
+  const STOP_BUDGET = 40;
+  const body = {
+    action: "composeItineraries",
+    people: 5,
+    budget: STOP_BUDGET,
+    vibe: "chill",
+    cuisine: "",
+    location: "Harare",
+    transport: "Ride share",
+    occasion: "drinks with friends",
+    dietary: "",
+    drinks: "beers & ciders",
+    notes: "saturday catch-up session",
+    mealType: "dinner",
+    plans: [
+      {
+        variant: "balanced",
+        title: "Provisional Title",
+        tagline: "Provisional tagline",
+        stops: [
+          { index: 0, role: "Drinks", isActivity: false, venue: "Corner Bar (EVAL)", location: "Harare CBD", stopBudget: STOP_BUDGET, items: shuffled(BAR_ITEMS) },
+        ],
+      },
+    ],
+  };
+  let data = await callEdge(body);
+  if (!Array.isArray(data?.options) || !data.options.length) {
+    console.log(`${C.yellow}  … empty compose response (blank quirk), one retry${C.reset}`);
+    data = await callEdge(body);
+  }
+  const combos = data?.options?.[0]?.stops?.[0]?.meal_options ?? [];
+  if (!combos.length) {
+    rubric.structure++;
+    console.log(`${C.red}  ✗ no combos returned${C.reset}`);
+    return;
+  }
+  auditStopCombos(combos, {
+    menu: BAR_MENU,
+    drinkNames: BAR_DRINKS,
+    people: 5,
+    stopBudget: STOP_BUDGET,
+    varietyCheck: true,
+    forbiddenNames: BAR_FORBIDDEN,
+    requireAlcohol: true,
+    drinksLed: true,
+  });
 }
 
 // ── Test 2: generateRestaurantCombos with mealType breakfast ────────────────
@@ -358,6 +575,7 @@ async function testRestaurantCombos() {
     previousCombos: [],
   });
 
+  const allDrinkNames = new Set([...BREAKFAST_DRINKS, ...COCKTAILS].map((it) => norm(it.name)));
   const combos = data?.combos ?? [];
   if (combos.length !== 3) {
     rubric.structure++;
@@ -365,11 +583,17 @@ async function testRestaurantCombos() {
   }
   for (const combo of combos) {
     const items = combo.items ?? [];
-    console.log(`${C.dim}  • ${combo.combo_name}: ${items.map((it) => `${it.dish} $${it.price}`).join(", ")}${C.reset}`);
+    console.log(`${C.dim}  • ${combo.combo_name}: ${items.map((it) => `${qtyOf(it) > 1 ? `${qtyOf(it)}× ` : ""}${it.dish} $${it.price}`).join(", ")}${C.reset}`);
     if (/^\s*(combo|option)\s*\d*\s*[a-c]?\s*$/i.test(String(combo.combo_name ?? ""))) {
       rubric.genericCopy++;
       console.log(`${C.red}    ✗ generic combo name: "${combo.combo_name}"${C.reset}`);
     }
+    const lineKeys = items.map((it) => norm(it.dish));
+    if (new Set(lineKeys).size !== lineKeys.length) {
+      rubric.dupLines++;
+      console.log(`${C.red}    ✗ duplicate dish lines (use qty): "${combo.combo_name}"${C.reset}`);
+    }
+    let drinkPortions = 0;
     for (const it of items) {
       const key = norm(it.dish);
       if (!allItems.has(key)) {
@@ -379,6 +603,11 @@ async function testRestaurantCombos() {
         rubric.mealType++;
         console.log(`${C.red}    ✗ non-breakfast item in breakfast combo: "${it.dish}"${C.reset}`);
       }
+      if (allDrinkNames.has(key)) drinkPortions += qtyOf(it);
+    }
+    if (drinkPortions !== 2) {
+      rubric.partyPortions++;
+      console.log(`${C.red}    ✗ ${drinkPortions} drink portion(s) for 2 people${C.reset}`);
     }
   }
 }
@@ -386,6 +615,7 @@ async function testRestaurantCombos() {
 async function main() {
   await testCompose();
   await testBigBudget();
+  await testDrinksNight();
   await testRestaurantCombos();
 
   const pass = (n) => (n === 0 ? `${C.green}PASS${C.reset}` : `${C.red}FAIL (${n})${C.reset}`);
@@ -394,8 +624,13 @@ async function main() {
   console.log(`  Off-menu dishes / wrong prices   : ${pass(rubric.offMenu)}`);
   console.log(`  Combo missing main or drink      : ${pass(rubric.incompleteCombo)}`);
   console.log(`  Drink-only combos                : ${pass(rubric.drinkOnly)}`);
-  console.log(`  Exactly one drink per person     : ${pass(rubric.partyPortions)}`);
-  console.log(`  Main repeated across options     : ${pass(rubric.crossRepeat)}`);
+  console.log(`  One drink portion per person     : ${pass(rubric.partyPortions)}`);
+  console.log(`  Duplicate lines instead of qty   : ${pass(rubric.dupLines)}`);
+  console.log(`  combo_total = Σ price×qty        : ${pass(rubric.totalMath)}`);
+  console.log(`  Mains rotated across options     : ${pass(rubric.crossRepeat)}`);
+  console.log(`  Party variety (2+ mains split)   : ${pass(rubric.partyVariety)}`);
+  console.log(`  ≥1 option inside stop budget     : ${pass(rubric.budgetFit)}`);
+  console.log(`  Drinks-night intent respected    : ${pass(rubric.drinksIntent)}`);
   console.log(`  Dietary (vegetarian) violations  : ${pass(rubric.dietary)}`);
   console.log(`  Generic copy / banned pro_tips   : ${pass(rubric.genericCopy)}`);
   console.log(`  Meal-type (breakfast) violations : ${pass(rubric.mealType)}`);

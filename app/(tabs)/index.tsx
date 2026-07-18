@@ -440,11 +440,11 @@ export default function HomeScreen() {
                                 <Text style={{ fontFamily: sans, fontSize: 13, color: colors.accent }}>›</Text>
                               )}
                               <Text style={{ fontFamily: sans, fontSize: 13.5, color: item.is_extra ? colors.textSecondary : colors.textPrimary, flex: 1 }}>
-                                {item.dish}
+                                {(item.qty ?? 1) > 1 ? `${item.qty}× ` : ""}{item.dish}
                               </Text>
                             </View>
                             <Text style={{ fontFamily: sans, fontSize: 13.5, fontWeight: "500", color: item.is_extra ? colors.textSecondary : colors.textPrimary }}>
-                              {item.is_extra ? "+" : ""}${item.price.toFixed(2)}
+                              {item.is_extra ? "+" : ""}${(item.price * (item.qty ?? 1)).toFixed(2)}
                             </Text>
                           </View>
                         ))}

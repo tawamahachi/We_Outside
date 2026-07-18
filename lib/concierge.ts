@@ -54,6 +54,8 @@ export interface ConciergeUnderstanding {
   vibe?: string | null;
   cuisine?: string | null;
   dietary?: string | null;
+  /** Drink preference for drinks-led outings, e.g. "alcoholic — beers", "no alcohol". */
+  drinks?: string | null;
   /** e.g. "food only", "activity + dinner", "mix" */
   stop_types?: string | null;
   notes?: string | null;
@@ -579,6 +581,7 @@ function normalizeUnderstanding(raw: any): ConciergeUnderstanding {
     vibe: toNullableString(raw.vibe),
     cuisine: toNullableString(raw.cuisine),
     dietary: toNullableString(raw.dietary),
+    drinks: toNullableString(raw.drinks),
     stop_types: toNullableString(raw.stop_types),
     notes: toNullableString(raw.notes),
   };
@@ -710,18 +713,6 @@ export async function runConciergeChat(
 
   const normalized = normalizeResponse(data?.data, snapshot.names);
   return normalized ?? fallbackConciergeResponse(turns, prefs, area, currentUnderstanding);
-}
-
-export function buildPlanParamsFromConciergeOption(option: ConciergeOption) {
-  return {
-    budget: String(option.budget),
-    vibe: option.vibe.toLowerCase(),
-    location: option.location,
-    transport: option.transport,
-    people: String(option.people),
-    stops: String(option.stops),
-    cuisine: option.cuisine.toLowerCase(),
-  };
 }
 
 export async function buildSurprisePlanParams() {

@@ -998,10 +998,10 @@ export default function InteractiveMapScreen() {
                           }}
                         >
                           <Text style={{ fontFamily: sans, fontSize: 11.5, color: item.is_extra ? colors.accent : colors.textSecondary, flex: 1 }} numberOfLines={1}>
-                            {item.is_extra ? "+ " : "· "}{item.dish}
+                            {item.is_extra ? "+ " : "· "}{(item.qty ?? 1) > 1 ? `${item.qty}× ` : ""}{item.dish}
                           </Text>
                           <Text style={{ fontFamily: sans, fontSize: 11.5, color: item.is_extra ? colors.accent : colors.textSecondary }}>
-                            ${item.price}
+                            ${item.price * (item.qty ?? 1)}
                           </Text>
                         </View>
                       ))}

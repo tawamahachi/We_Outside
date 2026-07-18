@@ -15,6 +15,7 @@ import {
   moderateRestaurantPhoto, adminUploadRestaurantPhoto, deleteRestaurantPhoto,
   type RestaurantPhoto,
 } from '@/lib/photos';
+import { getStorageImageUrl } from '@/lib/image';
 import { upsertPopularTime } from '@/lib/occupancy';
 import { TagPicker } from '@/components/admin/TagPicker';
 import { fetchCustomTags, type CustomTag } from '@/lib/custom-tags';
@@ -233,8 +234,13 @@ export default function AdminRestaurantDetail() {
       if (cats.length > 0 && !selectedCategoryId) setSelectedCategoryId(cats[0].id);
 
       setItems(itemsRes.data || []);
-      setPendingPhotos(pendingRes.data || []);
-      setApprovedPhotos(approvedRes.data || []);
+      // Serve from storage_path, not the stored image_url snapshot — rows written
+      // by pre-fix clients hold dead /render/image URLs (transforms not enabled).
+      const fixPhotoUrl = (p: any) => (p.storage_path
+        ? { ...p, image_url: getStorageImageUrl('restaurant-photos', p.storage_path) }
+        : p);
+      setPendingPhotos((pendingRes.data || []).map(fixPhotoUrl));
+      setApprovedPhotos((approvedRes.data || []).map(fixPhotoUrl));
       setCustomTags(customTagsRes);
     } catch (e: any) {
       showAlert('Error', e.message);

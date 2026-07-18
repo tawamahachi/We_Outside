@@ -93,6 +93,7 @@ function buildUnderstandingChips(u?: ConciergeUnderstanding): string[] {
   if (u.vibe) chips.push(capitalize(u.vibe));
   if (u.cuisine) chips.push(capitalize(u.cuisine));
   if (u.dietary) chips.push(capitalize(u.dietary));
+  if (u.drinks) chips.push(capitalize(u.drinks));
   if (u.stop_types) chips.push(capitalize(u.stop_types));
   return chips.slice(0, 8);
 }
@@ -367,9 +368,16 @@ export default function ConciergeScreen() {
         ? "lunch"
         : "dinner";
 
+    // Tari's option budget is PER-PERSON (its venue metadata is ~$/person);
+    // the planner's budget is the PARTY TOTAL. Convert at this boundary —
+    // passing the per-head number through was how a $40-for-5 night became a
+    // "$8 total" plan that could only go over budget.
+    const people = Math.max(1, option.people);
+    const totalBudget = Math.max(1, option.budget) * people;
+
     try {
       const generated = await generateAIPlans(
-        option.budget,
+        totalBudget,
         option.vibe,
         option.location,
         option.transport,
@@ -383,6 +391,7 @@ export default function ConciergeScreen() {
           occasion: understanding?.occasion ?? null,
           dietary: understanding?.dietary ?? null,
           notes: understanding?.notes ?? null,
+          drinks: understanding?.drinks ?? null,
           mealType,
         },
       );
@@ -393,7 +402,7 @@ export default function ConciergeScreen() {
         {
           id: `assistant-${Date.now()}`,
           role: "assistant",
-          text: `${option.title} — ${option.people} ${option.people === 1 ? "person" : "people"}, $${option.budget} budget, ${option.stops} ${option.stops === 1 ? "stop" : "stops"} around ${option.location}. Here's how it plays out:`,
+          text: `${option.title} — ${option.people} ${option.people === 1 ? "person" : "people"}, $${totalBudget} total (~$${option.budget}/head), ${option.stops} ${option.stops === 1 ? "stop" : "stops"} around ${option.location}. Here's how it plays out:`,
           plans: topPlan,
           followUp: ["Show me another route", "Make it cheaper", "Somewhere more romantic"],
         },
@@ -742,7 +751,12 @@ export default function ConciergeScreen() {
                           </Text>
 
                           <View style={{ marginTop: 8, gap: 8 }}>
-                            {stop.meal_options.map((meal, mIdx) => (
+                            {stop.meal_options.map((meal, mIdx) => {
+                              const overBy =
+                                stop.stop_budget != null
+                                  ? Math.ceil(meal.combo_total - stop.stop_budget)
+                                  : 0;
+                              return (
                               <View
                                 key={`meal-${mIdx}`}
                                 style={{
@@ -751,26 +765,35 @@ export default function ConciergeScreen() {
                                   padding: 10,
                                 }}
                               >
-                                <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 5 }}>
-                                  <Text style={{ fontFamily: sans, fontSize: 12, fontWeight: "700", color: colors.textPrimary }}>
+                                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 5 }}>
+                                  <Text style={{ fontFamily: sans, fontSize: 12, fontWeight: "700", color: colors.textPrimary, flex: 1 }}>
                                     {meal.combo_name}
                                   </Text>
+                                  {overBy > 0 ? (
+                                    <Text style={{ fontFamily: sans, fontSize: 10, fontWeight: "700", color: colors.accent }}>
+                                      +${overBy} over
+                                    </Text>
+                                  ) : null}
                                   <Text style={{ fontFamily: sans, fontSize: 12, fontWeight: "700", color: colors.accent }}>
                                     ${meal.combo_total.toFixed(0)}
                                   </Text>
                                 </View>
-                                {meal.items.map((item, iIdx) => (
+                                {meal.items.map((item, iIdx) => {
+                                  const qty = item.qty ?? 1;
+                                  return (
                                   <View key={`item-${iIdx}`} style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 2 }}>
-                                    <Text style={{ fontFamily: sans, fontSize: 11, color: colors.textSecondary, flex: 1 }} numberOfLines={1}>
-                                      · {item.dish}
+                                    <Text style={{ fontFamily: sans, fontSize: 11, color: item.is_extra ? colors.accent : colors.textSecondary, flex: 1 }} numberOfLines={1}>
+                                      {item.is_extra ? "+ " : "· "}{qty > 1 ? `${qty}× ` : ""}{item.dish}
                                     </Text>
-                                    <Text style={{ fontFamily: sans, fontSize: 11, color: colors.textSecondary }}>
-                                      ${item.price.toFixed(0)}
+                                    <Text style={{ fontFamily: sans, fontSize: 11, color: item.is_extra ? colors.accent : colors.textSecondary }}>
+                                      ${(item.price * qty).toFixed(0)}
                                     </Text>
                                   </View>
-                                ))}
+                                  );
+                                })}
                               </View>
-                            ))}
+                              );
+                            })}
                           </View>
                         </View>
                       ))}

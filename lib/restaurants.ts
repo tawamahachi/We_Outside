@@ -24,6 +24,7 @@ import {
   cuisineToCountry,
 } from "./venue-tags";
 import type { MealItem, MealOption } from "./plan-types";
+import { comboTotal, foldDuplicateItems, itemLineTotal } from "./plan-types";
 import { matchVenueRows, searchVenuesByIntent } from "./venue-search";
 import { normalizeVibe } from "./vibes";
 
@@ -1033,15 +1034,47 @@ function buildPartyCombo(
     anchor = byPrice[0]; // cheapest real meal — over budget, is_extra will show
   }
 
-  const combo: PlanMenuItem[] = Array.from({ length: people }, () => anchor);
+  // A party never all orders the identical plate: split portions across TWO
+  // different mains when a second affordable one exists (any two fitting
+  // anchors mix safely — each already fits ×people). Over-budget fallback
+  // stays single-anchor so the honest overflow isn't compounded.
+  const combo: PlanMenuItem[] = [];
+  const anchorIdx = fitting.indexOf(anchor);
+  const secondAnchor =
+    people >= 2 && fitting.length >= 2
+      ? (fitting[anchorIdx + 1] ?? fitting[anchorIdx - 1])
+      : undefined;
+  if (secondAnchor && secondAnchor.name !== anchor.name) {
+    const primaryQty = Math.ceil(people / 2);
+    combo.push(
+      ...Array.from({ length: primaryQty }, () => anchor),
+      ...Array.from({ length: people - primaryQty }, () => secondAnchor),
+    );
+  } else {
+    combo.push(...Array.from({ length: people }, () => anchor));
+  }
 
   if (drinks.length) {
-    const spent = anchor.price * people;
+    const spent = combo.reduce((s, i) => s + i.price, 0);
     const dFitting = drinks.filter((d) => spent + d.price * people <= stopBudget);
     const pool = dFitting.length ? dFitting : drinks;
     const idx =
       tier <= 0 ? 0 : tier === 1 ? Math.floor((pool.length - 1) / 2) : pool.length - 1;
-    combo.push(...Array.from({ length: people }, () => pool[idx]));
+    const drink = pool[idx];
+    // Same rule for the round: mix two affordable drinks when the menu has them.
+    const secondDrink =
+      people >= 2 && dFitting.length >= 2
+        ? (dFitting[idx + 1] ?? dFitting[idx - 1])
+        : undefined;
+    if (secondDrink && secondDrink.name !== drink.name) {
+      const primaryQty = Math.ceil(people / 2);
+      combo.push(
+        ...Array.from({ length: primaryQty }, () => drink),
+        ...Array.from({ length: people - primaryQty }, () => secondDrink),
+      );
+    } else {
+      combo.push(...Array.from({ length: people }, () => drink));
+    }
   }
 
   // Spend remaining budget on ONE shared side/starter/dessert.
@@ -1143,21 +1176,25 @@ async function getMenuItemsForRestaurants(
   return out;
 }
 
-/** Convert a priced combo into a MealOption, flagging items that spill over budget. */
+/** Convert a priced combo into a MealOption: duplicate portions collapse into
+ *  one qty line ("2× Burger"), and lines that spill past the budget get is_extra. */
 export function toMealOption(
   combo: PlanMenuItem[],
   stopBudget: number,
   label: string,
 ): MealOption {
+  const folded = foldDuplicateItems(
+    combo.map((it) => ({ dish: it.name, price: it.price })),
+  );
   let cumulative = 0;
-  const items: MealItem[] = combo.map((it) => {
-    cumulative += it.price;
-    return { dish: it.name, price: it.price, is_extra: cumulative > stopBudget };
+  const items: MealItem[] = folded.map((it) => {
+    cumulative += itemLineTotal(it);
+    return { ...it, is_extra: cumulative > stopBudget };
   });
   return {
     combo_name: label,
     items,
-    combo_total: combo.reduce((s, i) => s + i.price, 0),
+    combo_total: comboTotal(items),
   };
 }
 

@@ -296,6 +296,7 @@ For each stop generate exactly 3 meal_options. Each option must be distinct.`;
         dietary,
         notes,
         mealType,
+        drinks,
       } = body;
       const mealTypeLabel = String(mealType ?? "").trim().toLowerCase();
       if (!Array.isArray(plans) || plans.length === 0) {
@@ -334,6 +335,7 @@ For each stop generate exactly 3 meal_options. Each option must be distinct.`;
         occasion && `- Occasion: ${occasion}`,
         cuisine && `- Cuisine preference: ${cuisine}`,
         dietary && `- Dietary needs: ${dietary}`,
+        drinks && `- Drinks preference: ${drinks}`,
         location && `- Area: ${location}`,
         transport && `- Getting around by: ${transport}`,
         notes && `- Extra notes from them: ${notes}`,
@@ -343,7 +345,7 @@ For each stop generate exactly 3 meal_options. Each option must be distinct.`;
 
 OUTING CONTEXT (party of ${people || 2}):
 ${contextLines.length ? contextLines.join("\n") : "- No extra context given — assume a casual outing."}
-Let this context shape BOTH the dishes you pick and the copy you write. Romantic or anniversary → lean toward shareable plates, wine-friendly pairings and unhurried courses. Birthday or celebration → celebratory, indulgent picks. Casual or budget → relaxed crowd-pleasers. Lively group → dishes that work for a table, not a solo diner.
+Let this context shape BOTH the dishes you pick and the copy you write. Romantic or anniversary → lean toward shareable plates, wine-friendly pairings and unhurried courses. Birthday or celebration → celebratory, indulgent picks. Casual or budget → relaxed crowd-pleasers. Lively group → dishes that work for a table, not a solo diner. Drinks-led occasion (drinks with friends, sundowners, a night out) → build DRINKS-FORWARD options: the drinks carry the night and the food anchor is a shared platter or bar bites to soak them up — NEVER breakfast/café items (croissants, pastries, filter coffee, tea) at an evening stop.
 
 ${planBlocks}
 
@@ -351,13 +353,15 @@ ${MEAL_COMPOSITION_RULES}
 
 RULES (never break these):
 1. Keep every venue, its order, and the stop count EXACTLY as given. Output the same number of options and the same number of stops per option.
-2. For each FOOD stop, create 3 distinct meal_options (add a 4th only when rule 2d applies) using ONLY that stop's listed menu items (use the exact dish names and prices shown — the "(main)/(side)/(drink)" tag after an item tells you what it is). These 3 options are SUGGESTIONS the user chooses between, so make each one a genuinely good, COMPLETE meal for the WHOLE party of ${people || 2} — NEVER a single-person portion, NEVER drink-only or side-only. Feed everyone, but build each option around ONE main: serve that main as a portion per person (for ${people || 2} people, that's ${people || 2}× the same dish) OR as a shareable platter that clearly covers ${people || 2} — PLUS a drink for each person, and an optional shared side/starter when budget allows. The budget shown at the stop is the TOTAL for all ${people || 2} people there, NOT per person. NEVER invent items or prices.
-   USE THE BUDGET — DON'T MINIMISE IT: the user wants the best way to enjoy their money, not the cheapest thing that scrapes under it. Build each option to land NEAR the stop's total budget with a satisfying meal for the party; only come in well under if the menu genuinely can't fill it. Make the 3 options a real spread to choose from — one great-VALUE option, one balanced MIDDLE option, and one that TREATS the party right up near the top of the budget.
-   Each of the 3 options must be built on a DIFFERENT main — do NOT spend two different mains inside one option, as that starves the others and forces repeats. Rotate the main across the options (e.g. red-meat, then poultry/seafood, then veg/pasta when the menu offers them) so each shows a different corner of the menu. (The same dish MAY appear more than once WITHIN one option — it's a portion per person.) Only reuse a main across options if the menu has fewer than 3 suitable mains.
+2. For each FOOD stop, create 3 distinct meal_options (add a 4th only when rule 2d applies) using ONLY that stop's listed menu items (use the exact dish names and prices shown — the "(main)/(side)/(drink)" tag after an item tells you what it is). These 3 options are SUGGESTIONS the user chooses between, so make each one a genuinely good, COMPLETE meal for the WHOLE party of ${people || 2} — NEVER a single-person portion, NEVER drink-only or side-only. Cover the party with QUANTITIES, not duplicate lines: every item is { dish, unit price, qty } and a dish appears ONCE per option with its qty. Main-dish qtys must sum to ${people || 2} portions (or use a shareable platter that clearly covers ${people || 2}) — and a crew of 2+ never all orders the identical plate, so when the menu has 2+ suitable mains within budget, SPLIT the portions across two different mains (e.g. for 5 people: qty 3 of the lead main + qty 2 of a second main); putting everyone on one dish is only right for a platter or a one-main menu. PLUS drinks per rule 2c, and an optional shared side/starter when budget allows. The budget shown at the stop is the TOTAL for all ${people || 2} people there, NOT per person. NEVER invent items or prices.
+   USE THE BUDGET — DON'T MINIMISE IT: the user wants the best way to enjoy their money, not the cheapest thing that scrapes under it. Build each option to land NEAR the stop's total budget with a satisfying meal for the party; only come in well under if the menu genuinely can't fill it. Make the 3 options a real spread to choose from — one great-VALUE option that fits INSIDE the budget, one balanced MIDDLE option, and one that TREATS the party right up near the top of the budget. At least one option must land at or under the stop budget whenever the menu makes that possible — never a spread where everything runs over.
+   Each option is LED by a different main — rotate the lead main across the options (e.g. red-meat, then poultry/seafood, then veg/pasta when the menu offers them) so each shows a different corner of the menu. The smaller second main inside an option may overlap another option's second pick on a small menu, but the same dish never LEADS two options, and no two options may use the IDENTICAL SET of mains (swapping their order or changing only sides/drinks does not make an option different). Only reuse a lead main if the menu has fewer than 3 suitable mains. (Exception — drinks-led occasion: the shared-bites food base MAY repeat across options there, because the drink ladder is the choice being shown; each option must then lead with a DIFFERENT drink.)
 2a. FRESH EVERY TIME: the user may regenerate this plan repeatedly. Do not settle on one "safe" combo you'd always pick — actively explore less-obvious pairings the menu supports so that a re-roll feels genuinely new, while still respecting the budget and the rules above.${mealTypeLabel ? `
 2a-i. MEAL TIME — HARD RULE: this outing is ${mealTypeLabel}. Compose each stop true to BOTH the meal and that stop's role: ${mealTypeLabel === "breakfast" || mealTypeLabel === "brunch" ? "every combo reads as a real morning order — breakfast plates, pastries, eggs, coffee/juice; NOT dinner mains or cocktails" : mealTypeLabel === "dinner" || mealTypeLabel === "supper" ? "the main food stop(s) must be proper evening orders (real mains + evening drinks) — NEVER tea-and-cake as the main meal of the night; a Dessert or Nightcap stop may lean on desserts and coffee as the wind-down" : `every combo suits a ${mealTypeLabel} order`}. If a stop's menu has a matching section, draw mainly from it.` : ""}${dietary ? `
 2b. DIETARY — HARD RULE: they said "${dietary}". NO combo may contain an item that conflicts with this (e.g. vegetarian → no meat, chicken, beef, pork, fish or seafood dishes). If a stop's menu genuinely cannot support it, build the closest safe combos you can and say so briefly in that stop's "activity" line.` : ""}
-2c. DRINKS — SHOW THE OPTIONS: drinks are cheap and they're where the spare budget goes, so make the drink choice visible instead of hiding it. Every option gets EXACTLY one drink per person — ${people || 2} drink lines, no more, no fewer — and walk the drink ladder across the options so the user can see what each tier costs — pair the VALUE option with the humble round (water, tea, juice or a soft drink), the MIDDLE option with sodas/soft drinks, and the TOP option with beers, ciders or the venue's nicer drinks. Each of the 3 options must use a DIFFERENT drink whenever the stop lists 3 or more drinks — a reused drink hides the choice you're meant to show. Use only drinks on this stop's menu; if a tier isn't listed use the closest the menu offers — never invent one.
+2c. DRINKS — SHOW THE OPTIONS: drinks are cheap and they're where the spare budget goes, so make the drink choice visible instead of hiding it. Every option gets EXACTLY one drink per person — drink qtys summing to ${people || 2}, split across 1–2 different drinks for a party of 2+ — and walk the drink ladder across the options so the user can see what each tier costs — pair the VALUE option with the humble round (water, juice or a soft drink), the MIDDLE option with sodas/soft drinks, and the TOP option with beers, ciders or the venue's nicer drinks. Each of the 3 options must lead with a DIFFERENT drink whenever the stop lists 3 or more drinks — a reused drink hides the choice you're meant to show. Use only drinks on this stop's menu; if a tier isn't listed use the closest the menu offers — never invent one.${drinks ? `
+   DRINKS PREFERENCE — HARD RULE: they said "${drinks}". If that means no alcohol, NO beer/cider/wine/spirit/cocktail lines anywhere — pour mocktails, juices and sodas instead. If they DO drink, the MIDDLE and TOP options must pour real drinks of the kind they named (beers, ciders, cocktails, wine) wherever the menu lists them.` : ""}
+   Coffee and tea are NOT evening drinks: at a dinner or drinks-led stop they never count as a person's drink — only a Dessert or Nightcap stop may pour them.
 2d. SCALE WITH THE BUDGET: these rules must feel right at $15 and at $100. When the stop budget comfortably covers more than a main + drink for everyone, SPEND THE SLACK — add a shared starter, sides or a dessert, or step up to the venue's better mains and drinks — so a generous budget reads as a feast, never the same small order with money left over. And when the budget AND menu support another genuinely different complete build, output a 4TH meal_option for that stop: a bigger budget should mean MORE real choices, never fewer.
 2e. SMALL-MENU HONESTY: if a stop's menu genuinely cannot feed the party a complete meal within its budget (e.g. mostly drinks plus one pricey main), still build the most complete REAL order the menu allows — main coverage for everyone plus drinks — and let it run over the budget; the app flags the overflow automatically. NEVER fake affordability with a drinks-only or snack-only option.
 3. Judge each combo against that stop's TOTAL party budget (not per person). Aim to use most of it on a complete meal for ${people || 2}; landing a little under is fine, but do NOT pad with pointless items just to hit the number — every item must earn its place in a real order. A sensible complete meal MAY run over budget; the app flags the over-budget items automatically.
@@ -368,7 +372,7 @@ RULES (never break these):
    - "activity" per stop: 2–3 full sentences (NOT one line) that paint the stop in rich detail — what the venue is known for and its atmosphere, the standout dish(es) worth ordering from the combos, and what the moment actually feels like there. Be concrete and sensory, and weave in one practical beat (where to sit, what to share, the signature drink). Example: "Grab the corner booth as the braai smoke drifts across the garden and start with the peri-peri platter to share. Their duck phad thai is the dish regulars come back for — bold, aromatic, worth the wait." Never a bare "Dine at X".
    - "pro_tip": ONE genuinely actionable local tip — best time to arrive, what to share, where to sit for sunset, parking, order-ahead. BANNED: filler like "confirm prices on arrival", "make a reservation if busy", "enjoy your meal".
    Overall budget: $${budget || 0} is the TOTAL for the whole party of ${people || 2} across all stops — spend it well rather than hoarding it.${previousDishList.length ? `\n6. FRESH VARIETY REQUIRED: The user already saw these dishes — do NOT reuse them. Choose entirely different items from each stop's menu to give fresh options: ${previousDishList.join(", ")}.` : ""}
-7. FINAL CHECK — verify EVERY meal_option before responding: (1) it has real food covering all ${people || 2} people (a portion each, or a platter that feeds ${people || 2}); (2) it has exactly ${people || 2} drinks; (3) every dish and price is copied from that stop's menu; (4) its main differs from the other options at that stop; (5) it is an order a local would genuinely make — no bare single items, no drink-only sets, no random padding. If any check fails, REBUILD that option before you respond.
+7. FINAL CHECK — verify EVERY meal_option before responding: (1) it has real food covering all ${people || 2} people (main qtys sum to ${people || 2}, or a platter that feeds ${people || 2}); (2) its drink qtys sum to exactly ${people || 2}; (3) every dish and UNIT price is copied from that stop's menu, "combo_total" = Σ(price × qty); (4) no dish appears on two lines of the same option — one line with a qty; (5) its LEAD main differs from the other options at that stop, its SET of mains is not identical to another option's, and for a party of 2+ its main portions are split across 2 different dishes whenever the menu allows; (6) it is an order a local would genuinely make — no bare single items, no drink-only sets, no random padding; (7) per stop, at least one option lands at or under the stop budget when the menu makes that possible. If any check fails, REBUILD that option before you respond.
 
 Respond ONLY with valid JSON exactly matching this structure:
 {
@@ -381,7 +385,7 @@ Respond ONLY with valid JSON exactly matching this structure:
         {
           "activity": "String (what you do or eat here)",
           "meal_options": [
-            { "combo_name": "String", "combo_total": Number, "items": [ { "dish": "String (exact menu item)", "price": Number } ] }
+            { "combo_name": "String", "combo_total": Number, "items": [ { "dish": "String (exact menu item)", "price": Number (UNIT price of ONE portion, from the menu), "qty": Number (portions of this dish — one line per dish, never duplicate lines) } ] }
           ]
         }
       ]
@@ -441,11 +445,13 @@ ${MEAL_COMPOSITION_RULES}
    If the menu contains non-food categories, ignore those categories completely.
 
 2. FEED THE WHOLE TABLE: Each combo must plausibly feed all ${people} ${Number(people) === 1 ? "person" : "people"} —
-   a main dish AND a drink per person, or shareable platters that clearly cover the group.
-   List each portion as its own item (e.g. for 2 people: 2 mains + 2 drinks, or a sharing
-   platter + 2 drinks). NEVER a combo that only feeds one person when the table is bigger.
-   Valid for 2: 2× burger + 2× soda ✓ | sharing platter + 2 drinks ✓
-   NEVER: main with no drink ✗ | only drinks ✗ | only sides ✗
+   main-dish qtys summing to ${people} (or shareable platters that clearly cover the group)
+   AND drink qtys summing to ${people}. Write ONE line per dish with a "qty" — "price" stays
+   the UNIT price of one portion; never list the same dish on multiple lines. A table of 2+
+   never all orders the identical plate: when the menu has 2+ suitable mains in budget, split
+   the portions across two different mains (and mix the drinks).
+   Valid for 2: burger qty 2 + soda qty 2 ✓ | burger qty 1 + wrap qty 1 + 2 different drinks ✓
+   NEVER: main with no drink ✗ | only drinks ✗ | only sides ✗ | one combo that feeds one person ✗
 ${hasMealType ? `
 2a. MEAL TYPE: This is ${mealTypeLabel}. Every combo must suit a ${mealTypeLabel} order —
    e.g. breakfast → breakfast plates, pastries, coffee/juice; NOT dinner mains or cocktails.
@@ -474,7 +480,7 @@ Respond ONLY with valid JSON exactly matching this structure:
       "combo_name": "String (e.g. The Braai Board)",
       "combo_total": Number,
       "items": [
-        { "dish": "String (real food/drink from menu)", "price": Number, "is_extra": false }
+        { "dish": "String (real food/drink from menu)", "price": Number (UNIT price of one portion), "qty": Number (portions of this dish), "is_extra": false }
       ]
     }
   ]
@@ -656,11 +662,12 @@ You operate in two phases. Pick the right one for THIS turn.
 Goal: truly understand the person before recommending anything. Through natural back-and-forth, learn what matters:
 - WHO it's for — a date? friends? solo? how many people? new spark vs. married ten years?
 - THE OCCASION — anniversary, first date, birthday, just bored on a Friday, trying to impress someone…
-- BUDGET — per person or total (clarify which if unclear).
+- BUDGET — per person or total (clarify which if unclear). "understanding.budget" is ALWAYS stored PER PERSON: when they give a total ("$40 for the 5 of us"), divide by the head count once you know it (→ 8) — never store the party total in that field.
 - AREA — which suburb, or are they open to travelling across town?
 - TIMING — today? this weekend? lunch, sundowners, dinner, late night?
 - VIBE & ENERGY — romantic and quiet, lively and social, adventurous, low-key…
 - FOOD — what they're craving, and crucially any dietary needs, allergies, or no-go foods.
+- DRINKS — when the outing is drinks-led (drinks with friends, sundowners, a party, a night out), ask ONCE what the crew drinks: alcohol (beers? cocktails?) or no alcohol — store it in "drinks" (e.g. "beers & ciders", "cocktails", "no alcohol"). Offer quick_replies like "Beers & ciders", "Cocktails", "No alcohol", "Mix of both". Skip this entirely for breakfast/coffee/family plans.
 - STOP TYPE — do they want a pure food/restaurant circuit, a mix of activities + food, or mainly activities? This matters for building the route. Ask once you know vibe/occasion.
 - DEALBREAKERS — hates loud places, doesn't drink, needs parking or step-free access, vegetarian partner…
 
@@ -725,6 +732,7 @@ If they ask for "another route", "something else", or more options, this is a HA
 2. "location" in each option MUST be the "area:" value of the venues you picked, copied from their entry above. If a venue has no area, use "Harare". NEVER invent suburb, city, or country names, and NEVER use anything from your training data (no "Bukhara", no foreign places — this is Harare, Zimbabwe only).
 3. Match the user's request to the venue metadata: use the "cuisine:", "vibe:", "serves:", and "~$/person" fields to pick venues that genuinely fit what they asked for (e.g. seafood craving → a venue whose cuisine or name fits; romantic → a venue with a romantic/cozy vibe; tight budget → lower $/person).
 3a. MEAL TIME — HARD RULE: every venue you propose must actually serve the meal being planned — check its "serves:" tag against the timing (evening/date/night out → "dinner"; morning → "breakfast/brunch"; midday → "lunch"). NEVER propose a coffee shop, café, bakery or tea room for an evening or night-out plan unless the user explicitly asks for one — nobody wants a tea-and-cake listing for a Saturday night.
+3b. DRINKS-LED OCCASIONS — HARD RULE: when the occasion is drinks (drinks with friends, sundowners, a party), every venue must be somewhere that can pour a proper round — a bar, pub, lounge, grill, or a restaurant with a real drinks list (judge by its category and vibe). A café, bakery, coffee shop or tea room is NEVER a drinks-night venue. Respect "drinks" if known: a no-alcohol crew still wants a lively spot with good mocktails/sodas, not a coffee shop.
 4. If you cannot find at least 2 suitable venues in the list for a given option, do NOT fabricate venues — offer fewer options or stay in gathering phase.
 5. If the venue list is empty or says "NO VENUE DATA LOADED", output phase: "gathering" with options: [] and tell the user you're having trouble pulling venues right now.
 
@@ -732,7 +740,7 @@ If they ask for "another route", "something else", or more options, this is a HA
 Each option object:
 - "title": 3 to 5 punchy words.
 - "summary": 1 to 2 sentences naming the specific venue(s) and what makes it special for them.
-- "budget": per-person USD for this route.
+- "budget": per-person USD for this route (NEVER the party total — the app multiplies by "people" itself; sanity-check it against their stated budget ÷ head count).
 - "vibe": ONE of COZY, ROMANTIC, LIVELY, OUTDOOR, UPSCALE, QUICK GRAB, HIDDEN GEM (uppercase).
 - "location": copy the "area:" of your chosen venue(s) from the list above. If they span areas, pick the first venue's area. Use "Harare" if no area is given. NEVER invent place names.
 - "cuisine": cuisine if relevant, else "".
@@ -749,8 +757,10 @@ Each option object:
   "reply": "your conversational message — this is the ONLY thing the user reads",
   "understanding": {
     "occasion": String|null, "relationship": String|null, "people": Number|null,
-    "budget": Number|null, "location": String|null, "timing": String|null,
+    "budget": Number|null (ALWAYS per person, never the party total),
+    "location": String|null, "timing": String|null,
     "vibe": String|null, "cuisine": String|null, "dietary": String|null,
+    "drinks": String|null (what the crew drinks, e.g. "beers & ciders", "no alcohol"),
     "stop_types": String|null,
     "notes": String|null
   },
@@ -896,7 +906,7 @@ Respond ONLY with valid JSON structure representing the plan.`;
     // quirk; retry (perturbed) so a blank doesn't strip the user's AI plans.
     // A blank returns near-instantly (empty content), so extra attempts are cheap
     // on time — only a genuine generation is slow, and we never do 3 of those.
-    const maxAttempts = action === "conciergeChat" ? 4 : action === "composeItineraries" ? 3 : 1;
+    const maxAttempts = action === "conciergeChat" || action === "composeItineraries" ? 4 : 1;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       ({ content: generatedText, finishReason } = await callDeepSeek(attempt));
       if (generatedText.trim()) break;

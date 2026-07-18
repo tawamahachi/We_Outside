@@ -218,11 +218,11 @@ export function RouteTimeline({ stops, onSave, onShare, saving, saved }: RouteTi
                                 <Text style={{ fontFamily: sans, fontSize: 12, color: colors.accent }}>›</Text>
                               )}
                               <Text style={{ fontFamily: sans, fontSize: 12.5, color: item.is_extra ? OVER : colors.textPrimary, flex: 1 }}>
-                                {item.dish}
+                                {(item.qty ?? 1) > 1 ? `${item.qty}× ` : ""}{item.dish}
                               </Text>
                             </View>
                             <Text style={{ fontFamily: sans, fontSize: 12.5, color: item.is_extra ? OVER : colors.textSecondary }}>
-                              {item.is_extra ? "+" : ""}${item.price.toFixed(2)}
+                              {item.is_extra ? "+" : ""}${(item.price * (item.qty ?? 1)).toFixed(2)}
                             </Text>
                           </View>
                         ))}

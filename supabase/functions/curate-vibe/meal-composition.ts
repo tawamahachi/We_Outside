@@ -27,5 +27,7 @@ PAIRING LAWS (treat these as binding as the budget):
 5. Keep each combo culturally coherent: sadza pairs with stews, greens and braai meat — not alfredo or sweet-and-sour; naan/roti pair with curries; pasta pairs with its own sauces. Don't mix food cultures on one plate.
 6. Compose each combo like a real order: (optional starter) → one clear anchor (STAPLE+RELISH, COMPLETE PLATE, or GRILL+starch) → drink → (dessert only with spare budget). Match the drink to the meal's weight and the time of day — juice/coffee with breakfast, refreshing drinks with heavy braai plates.
 7. Balance textures: if the anchor is rich or fried, prefer a fresh side over a second fried item.
+8. PARTY VARIETY — a table of 2+ never all orders the identical plate. When the menu has 2 or more suitable mains within budget, split the party's portions across at least 2 different mains (and mix the drinks too). Everyone-gets-the-same is only right for a shared platter or a menu with a single suitable main.
+9. QUANTITIES, NOT DUPLICATES — never list the same dish as repeated lines. Write one line per dish with a qty (price stays the UNIT price of one portion). "5× Filter Coffee" is one line, never five.
 
 If a small menu genuinely cannot satisfy a law (e.g. no drinks or no staples listed), build the most complete real-world order the menu allows — never invent items to fill a role.`;

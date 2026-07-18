@@ -997,11 +997,11 @@ export default function RestaurantDetailScreen() {
                               </Text>
                             ) : null}
                             <Text style={{ fontFamily: sans, fontSize: 13, color: item.is_extra ? colors.textSecondary : colors.textPrimary, flex: 1 }} numberOfLines={1}>
-                              {item.dish}
+                              {(item.qty ?? 1) > 1 ? `${item.qty}× ` : ""}{item.dish}
                             </Text>
                           </View>
                           <Text style={{ fontFamily: sans, fontSize: 13, color: colors.textSecondary, marginLeft: 8 }}>
-                            ${item.price.toFixed(2)}
+                            ${(item.price * (item.qty ?? 1)).toFixed(2)}
                           </Text>
                         </View>
                       ))}

@@ -13,6 +13,7 @@ import type {
   AIPlan,
   AIPlansResponse,
 } from "./plan-types";
+import { comboTotal, foldDuplicateItems, itemLineTotal, itemQty } from "./plan-types";
 import {
   selectItineraryVenues,
   looksLikeDrinkName,
@@ -482,6 +483,8 @@ export interface PlanContext {
   notes?: string | null;
   /** Meal being planned ("breakfast" | "lunch" | "dinner" | "supper" | ...). */
   mealType?: string | null;
+  /** Drink preference for drinks-led outings (e.g. "alcoholic — beers", "no alcohol"). */
+  drinks?: string | null;
 }
 
 async function _selectAndCompose(
@@ -554,6 +557,7 @@ async function _selectAndCompose(
           dietary: context?.dietary ?? "",
           notes: context?.notes ?? "",
           mealType: mealType ?? "",
+          drinks: context?.drinks ?? "",
           plans: [toEdgeSkeleton(skeleton)],
         },
       });
@@ -573,7 +577,7 @@ async function _selectAndCompose(
 
   const aiOptions = await Promise.all(skeletons.map(composeOne));
   const enhanced = aiOptions.some(Boolean)
-    ? mergeAiIntoSkeletons(skeletons, aiOptions)
+    ? mergeAiIntoSkeletons(skeletons, aiOptions, people)
     : null;
 
   const finalPlans = enhanced ?? deterministicPlans;
@@ -764,13 +768,14 @@ export async function reshufflePlanMeals(
         dietary: params.context?.dietary ?? "",
         notes: params.context?.notes ?? "",
         mealType: params.context?.mealType?.trim().toLowerCase() ?? "",
+        drinks: params.context?.drinks ?? "",
         plans: [toEdgeSkeleton(skeleton)],
         previousDishes,
       },
     });
     const options = (data?.data as AIPlansResponse | undefined)?.options;
     if (!error && Array.isArray(options) && options.length) {
-      const merged = mergeAiIntoSkeletons([skeleton], options as AiComposeOption[]);
+      const merged = mergeAiIntoSkeletons([skeleton], options as AiComposeOption[], params.people);
       if (merged.length) {
         const sanitised = sanitiseAIPlans(merged);
         if (sanitised.length) return sanitised[0];
@@ -793,7 +798,10 @@ interface AiComposeOption {
   pro_tip?: string;
   stops?: Array<{
     activity?: string;
-    meal_options?: Array<{ combo_name?: string; items?: Array<{ dish?: unknown; price?: unknown }> }>;
+    meal_options?: Array<{
+      combo_name?: string;
+      items?: Array<{ dish?: unknown; price?: unknown; qty?: unknown }>;
+    }>;
   }>;
 }
 
@@ -806,15 +814,21 @@ function parseTagCsv(raw?: string): string[] {
     .filter(Boolean);
 }
 
-/** Flag items that push a combo past the per-stop budget (over-budget = is_extra). */
+/** Flag items that push a combo past the per-stop budget (over-budget = is_extra).
+ *  Line cost is unit price × qty. */
 function applyBudgetFlags(
-  items: { dish: string; price: number }[],
+  items: { dish: string; price: number; qty?: number }[],
   stopBudget: number,
 ): MealItem[] {
   let cumulative = 0;
   return items.map((it) => {
-    cumulative += it.price || 0;
-    return { dish: it.dish, price: it.price || 0, is_extra: cumulative > stopBudget };
+    cumulative += itemLineTotal(it);
+    return {
+      dish: it.dish,
+      price: it.price || 0,
+      qty: it.qty,
+      is_extra: cumulative > stopBudget,
+    };
   });
 }
 
@@ -885,14 +899,15 @@ function comboDishKeys(combo: MealOption): string[] {
  * Guarantee no FOOD dish repeats across a single stop's meal options (drinks
  * may repeat — menus rarely list enough drinks for three parties, and stripping
  * them would leave incomplete meals). Repeated food items are dropped; if that
- * strips a set of its anchor — or the set never had one — the deterministic
- * fallback combo for that slot is used instead, so the user always sees
- * complete, genuinely different sets.
+ * strips a set of its anchor — or leaves fewer food portions than people to
+ * feed — the deterministic fallback combo for that slot is used instead, so
+ * the user always sees complete, genuinely different sets.
  */
 function dedupeStopMealOptions(
   combos: MealOption[],
   fallback: MealOption[],
   budget: number,
+  people: number,
 ): MealOption[] {
   const keyOf = (dish: string) => dish.trim().toLowerCase();
   const used = new Set<string>(); // food dishes only
@@ -901,6 +916,11 @@ function dedupeStopMealOptions(
       if (!looksLikeDrinkName(it.dish)) used.add(keyOf(it.dish));
     }
   };
+  const foodPortions = (items: MealItem[]) =>
+    items.reduce((s, it) => s + (looksLikeDrinkName(it.dish) ? 0 : itemQty(it)), 0);
+  // A shared platter/board feeds the table at qty 1 — portion math can't see that.
+  const hasPlatter = (items: MealItem[]) =>
+    items.some((it) => !looksLikeDrinkName(it.dish) && /platter|board|sharer|sharing/i.test(it.dish));
   return combos.map((combo, ci) => {
     // Drink-only AI combo (no food anchor at all) — replace with the complete
     // deterministic set for this slot instead of showing a non-meal.
@@ -915,18 +935,19 @@ function dedupeStopMealOptions(
     let next: MealOption;
     if (fresh.length === combo.items.length) {
       next = combo; // nothing repeated — keep as-is
-    } else if (comboHasAnchor(fresh)) {
+    } else if (comboHasAnchor(fresh) && (foodPortions(fresh) >= people || hasPlatter(fresh))) {
       const items = applyBudgetFlags(
-        fresh.map((it) => ({ dish: it.dish, price: it.price })),
+        fresh.map((it) => ({ dish: it.dish, price: it.price, qty: it.qty })),
         budget,
       );
       next = {
         combo_name: combo.combo_name,
         items,
-        combo_total: items.reduce((s, it) => s + it.price, 0),
+        combo_total: comboTotal(items),
       };
     } else {
-      // De-duping gutted the combo — swap in the unique deterministic fallback.
+      // De-duping gutted the combo (lost its anchor, or can no longer feed the
+      // whole party) — swap in the unique deterministic fallback.
       next = fallback[ci] ?? combo;
     }
     markUsed(next);
@@ -939,6 +960,7 @@ function dedupeStopMealOptions(
 function mergeAiIntoSkeletons(
   skeletons: ItineraryPlanSkeleton[],
   aiOptions: Array<AiComposeOption | null>,
+  people: number,
 ): AIPlan[] {
   return skeletons.map((skeleton, i) => {
     const ai = aiOptions[i];
@@ -956,21 +978,24 @@ function mergeAiIntoSkeletons(
       const cleaned: MealOption[] = (aiStop.meal_options ?? [])
         .filter((c) => Array.isArray(c.items) && c.items.length)
         .map((c) => {
-          const items = applyBudgetFlags(
+          // Fold model output first: duplicate "portion per person" lines
+          // collapse into one qty line even if the model ignored the qty schema.
+          const folded = foldDuplicateItems(
             (c.items ?? []).map((it) => ({
               dish: String(it.dish ?? ""),
               price: Number(it.price) || 0,
+              qty: itemQty({ qty: Number(it.qty) }),
             })),
-            budget,
           );
+          const items = applyBudgetFlags(folded, budget);
           return {
             combo_name: c.combo_name?.trim() || "Combo",
             items,
-            combo_total: items.reduce((s, it) => s + it.price, 0),
+            combo_total: comboTotal(items),
           };
         });
       const deduped = cleaned.length
-        ? dedupeStopMealOptions(cleaned, skelStop?.fallbackMealOptions ?? [], budget)
+        ? dedupeStopMealOptions(cleaned, skelStop?.fallbackMealOptions ?? [], budget, people)
         : cleaned;
       const meal_options = deduped.length ? deduped : stop.meal_options;
       const cheapest = meal_options.length
@@ -1049,8 +1074,8 @@ function sanitiseAIPlans(plans: AIPlan[]): AIPlan[] {
           continue;
         }
 
-        // Recalculate combo total from surviving items
-        const cleanTotal = foodItems.reduce((sum, i) => sum + (i.price ?? 0), 0);
+        // Recalculate combo total from surviving items (line total = price × qty)
+        const cleanTotal = comboTotal(foodItems);
         cleanedOptions.push({
           ...option,
           items: foodItems,
@@ -1146,7 +1171,7 @@ function freshenRestaurantCombos(
         ? {
             combo_name: combo.combo_name,
             items: fresh,
-            combo_total: fresh.reduce((s, it) => s + it.price, 0),
+            combo_total: comboTotal(fresh),
           }
         : combo;
     for (const it of next.items) seen.add(it.dish.trim().toLowerCase());
@@ -1202,7 +1227,20 @@ export async function generateRestaurantCombos(
       const parsed = data?.data as { combos: MealOption[] };
       if (!parsed?.combos?.length)
         throw new Error("No combos generated. Try a higher budget.");
-      return freshenRestaurantCombos(parsed.combos, previousCombos);
+      // Fold duplicate portion lines into qty lines and recompute totals before
+      // the freshness filter — model output may still list portions one by one.
+      const normalized = parsed.combos.map((c) => {
+        const items = foldDuplicateItems(
+          (c.items ?? []).map((it) => ({
+            dish: String(it.dish ?? ""),
+            price: Number(it.price) || 0,
+            qty: itemQty({ qty: Number(it.qty) }),
+            is_extra: Boolean(it.is_extra),
+          })),
+        );
+        return { combo_name: c.combo_name, items, combo_total: comboTotal(items) };
+      });
+      return freshenRestaurantCombos(normalized, previousCombos);
     });
 
     // Persist to cache

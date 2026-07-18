@@ -12,8 +12,10 @@ import {
   buildStopCombos,
   canMenuFeedParty,
   looksLikeDrinkName,
+  toMealOption,
   type PlanMenuItem,
 } from "../../lib/restaurants";
+import { comboTotal, foldDuplicateItems, portionCount } from "../../lib/plan-types";
 
 type Sets = ReturnType<typeof buildStopCombos>;
 const allDishes = (sets: Sets) => sets.flatMap((s) => s.items.map((i) => i.dish));
@@ -86,17 +88,31 @@ const cafeTrap: PlanMenuItem[] = [
 ];
 
 describe("buildStopCombos · complete party meals", () => {
-  it("feeds the whole party: a portion per person plus a drink each", () => {
+  it("feeds the whole party: a portion per person plus a drink each (qty-grouped)", () => {
     const sets = buildStopCombos(partyMenu, 20, new Set(), () => 0, 2);
     expect(sets).toHaveLength(3);
     for (const s of sets) {
       const drinks = s.items.filter((i) => looksLikeDrinkName(i.dish));
-      expect(drinks).toHaveLength(2); // one drink per person
-      expect(s.items.length - drinks.length).toBeGreaterThanOrEqual(2); // food portions for both
+      const food = s.items.filter((i) => !looksLikeDrinkName(i.dish));
+      expect(portionCount(drinks)).toBe(2); // one drink per person (Σ qty)
+      expect(portionCount(food)).toBeGreaterThanOrEqual(2); // food portions for both
+      // Never duplicate lines — one line per dish, portions carried by qty.
+      const names = s.items.map((i) => i.dish.toLowerCase());
+      expect(new Set(names).size).toBe(names.length);
     }
     // The value set fits the budget; the spread actually uses the money.
     expect(sets[0].combo_total).toBeLessThanOrEqual(20);
     expect(Math.max(...sets.map((s) => s.combo_total))).toBeGreaterThanOrEqual(14);
+  });
+
+  it("splits portions across two different mains when the menu affords it", () => {
+    const sets = buildStopCombos(partyMenu, 30, new Set(), () => 0, 2);
+    const mains = sets[0].items.filter(
+      (i) => !looksLikeDrinkName(i.dish) && !/salad/i.test(i.dish),
+    );
+    expect(mains.length).toBeGreaterThanOrEqual(2); // two DIFFERENT mains…
+    expect(new Set(mains.map((i) => i.dish)).size).toBe(mains.length);
+    expect(portionCount(mains)).toBe(2); // …still exactly one portion per person
   });
 
   it("never emits a drink-only set, even when drinks are mistyped as mains", () => {
@@ -105,6 +121,34 @@ describe("buildStopCombos · complete party meals", () => {
     for (const s of sets) {
       expect(s.items.some((i) => !looksLikeDrinkName(i.dish))).toBe(true);
     }
+  });
+});
+
+describe("qty grouping (foldDuplicateItems / toMealOption)", () => {
+  it("collapses duplicate lines into one qty line", () => {
+    const folded = foldDuplicateItems([
+      { dish: "Croissant", price: 10 },
+      { dish: "Croissant", price: 10 },
+      { dish: "Coffee", price: 3 },
+    ]);
+    expect(folded).toHaveLength(2);
+    expect(folded[0]).toMatchObject({ dish: "Croissant", price: 10, qty: 2 });
+    expect(folded[1].qty).toBeUndefined(); // qty 1 stays implicit
+    expect(comboTotal(folded)).toBe(23);
+    expect(portionCount(folded)).toBe(3);
+  });
+
+  it("toMealOption folds portions and flags over-budget lines qty-aware", () => {
+    const combo: PlanMenuItem[] = [
+      ...Array.from({ length: 5 }, () => ({ name: "Mighty Croissant", price: 10, type: "main" })),
+      ...Array.from({ length: 5 }, () => ({ name: "Filter Coffee", price: 3, type: "drink" })),
+    ];
+    const option = toMealOption(combo, 40, "Set A");
+    expect(option.items).toHaveLength(2); // two qty lines, never ten duplicates
+    expect(option.items[0]).toMatchObject({ dish: "Mighty Croissant", qty: 5 });
+    expect(option.combo_total).toBe(65);
+    expect(option.items[0].is_extra).toBe(true); // $50 cumulative > $40 budget
+    expect(option.items[1].is_extra).toBe(true);
   });
 });
 
