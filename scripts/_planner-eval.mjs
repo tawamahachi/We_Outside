@@ -187,6 +187,8 @@ function auditStopCombos(combos, opts) {
     drinksLed = false,       // drinks-led stop: the DRINK ladder is the choice —
                              // shared-bites food may repeat, lead drinks may not
     ambiguousNames = new Set(), // dessert-drinks (affogato): may fill drink slots
+    requireFoodCoverage = false, // main meal: every person needs their own plate.
+                                 // Off for dessert/drinks stops (sharing is fine).
   } = opts;
   if (combos.length < 3 || combos.length > 4) {
     rubric.structure++;
@@ -279,10 +281,11 @@ function auditStopCombos(combos, opts) {
       rubric.partyPortions++;
       console.log(`${C.red}    ✗ combo "${combo.combo_name}" has ${drinkCount} drink portion(s) for ${people} people${C.reset}`);
     }
-    // Real food must cover the party too — "one burger for a table of three"
-    // shipped to a real user before this check existed. Platters excepted.
+    // At a MAIN meal, every person needs their own plate — "one burger for a
+    // table of three" shipped to a real user. Dessert/drinks stops share
+    // (a fondant, a bar platter), so this is opt-in per stop. Platters excepted.
     const platterCombo = items.some((it) => /platter|board|sharer|sharing/i.test(String(it.dish)));
-    if (foodCount < people && !platterCombo) {
+    if (requireFoodCoverage && foodCount < people && !platterCombo) {
       rubric.partyPortions++;
       console.log(`${C.red}    ✗ combo "${combo.combo_name}" has ${foodCount} food portion(s) for ${people} people${C.reset}`);
     }
@@ -360,7 +363,7 @@ async function testCompose() {
   // The blank quirk is sticky per byte-identical input, so every attempt gets
   // its OWN menu shuffle — resending the same payload just replays the blank.
   let data = await callEdge({ ...body, plans: [shuffledPlan(SKELETON)] });
-  for (let retry = 1; retry <= 2 && (!Array.isArray(data?.options) || !data.options.length); retry++) {
+  for (let retry = 1; retry <= 3 && (!Array.isArray(data?.options) || !data.options.length); retry++) {
     console.log(`${C.yellow}  … empty compose response (blank quirk), reshuffled retry ${retry}${C.reset}`);
     data = await callEdge({ ...body, plans: [shuffledPlan(SKELETON)] });
   }
@@ -402,6 +405,9 @@ async function testCompose() {
       // The café-trap stop can't honestly fit its budget — skip the fit check there.
       stopBudget: si === 2 ? null : SKELETON.stops[si].stopBudget,
       varietyCheck: si === 0,
+      // Only the main dinner stop demands a plate per person; the dessert and
+      // nightcap stops legitimately share (a fondant, a coffee round).
+      requireFoodCoverage: si === 0,
     });
   });
 }
@@ -448,6 +454,7 @@ async function testBigBudget() {
     people: 2,
     stopBudget: STOP_BUDGET,
     varietyCheck: true,
+    requireFoodCoverage: true, // main dinner stop
   });
   const maxTotal = Math.max(...combos.map((c) => Number(c.combo_total) || 0));
   if (maxTotal < STOP_BUDGET * 0.5) {
@@ -506,7 +513,7 @@ async function testDrinksNight() {
     ],
   });
   let data = await callEdge({ ...body, plans: [barPlan()] });
-  for (let retry = 1; retry <= 2 && (!Array.isArray(data?.options) || !data.options.length); retry++) {
+  for (let retry = 1; retry <= 3 && (!Array.isArray(data?.options) || !data.options.length); retry++) {
     console.log(`${C.yellow}  … empty compose response (blank quirk), reshuffled retry ${retry}${C.reset}`);
     data = await callEdge({ ...body, plans: [barPlan()] });
   }

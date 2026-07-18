@@ -138,6 +138,31 @@ function parseModelJson(text: string): Record<string, unknown> {
   return { raw: trimmed };
 }
 
+/** Recompute every combo's total as Σ(unit price × qty) — the model's own
+ *  arithmetic is unreliable. Walks the result JSON and fixes combo_total in
+ *  place on any object that has an `items` array (meal_options / combos). */
+function recomputeComboTotals(node: unknown): void {
+  if (Array.isArray(node)) {
+    for (const child of node) recomputeComboTotals(child);
+    return;
+  }
+  if (!node || typeof node !== "object") return;
+  const obj = node as Record<string, unknown>;
+  if (Array.isArray(obj.items)) {
+    let total = 0;
+    for (const it of obj.items as Array<Record<string, unknown>>) {
+      const price = Number(it?.price) || 0;
+      const rawQty = Number(it?.qty);
+      const qty = Number.isFinite(rawQty) && rawQty >= 1 ? Math.min(12, Math.round(rawQty)) : 1;
+      total += price * qty;
+    }
+    obj.combo_total = total;
+  }
+  for (const value of Object.values(obj)) {
+    if (value && typeof value === "object") recomputeComboTotals(value);
+  }
+}
+
 Deno.serve(async (req) => {
   // Handle CORS preflight requests
   if (req.method === "OPTIONS") {
@@ -357,7 +382,8 @@ RULES (never break these):
    USE THE BUDGET — DON'T MINIMISE IT: the user wants the best way to enjoy their money, not the cheapest thing that scrapes under it. Build each option to land NEAR the stop's total budget with a satisfying meal for the party; only come in well under if the menu genuinely can't fill it. Make the 3 options a real spread to choose from — one great-VALUE option that fits INSIDE the budget, one balanced MIDDLE option, and one that TREATS the party right up near the top of the budget. At least one option must land at or under the stop budget whenever the menu makes that possible — never a spread where everything runs over.
    Each option is LED by a different main — rotate the lead main across the options (e.g. red-meat, then poultry/seafood, then veg/pasta when the menu offers them) so each shows a different corner of the menu. The smaller second main inside an option may overlap another option's second pick on a small menu, but the same dish never LEADS two options, and no two options may use the IDENTICAL SET of mains (swapping their order or changing only sides/drinks does not make an option different). Only reuse a lead main if the menu has fewer than 3 suitable mains. (Exception — drinks-led occasion: the shared-bites food base MAY repeat across options there, because the drink ladder is the choice being shown; each option must then lead with a DIFFERENT drink.)
 2a. FRESH EVERY TIME: the user may regenerate this plan repeatedly. Do not settle on one "safe" combo you'd always pick — actively explore less-obvious pairings the menu supports so that a re-roll feels genuinely new, while still respecting the budget and the rules above.${mealTypeLabel ? `
-2a-i. MEAL TIME — HARD RULE: this outing is ${mealTypeLabel}. Compose each stop true to BOTH the meal and that stop's role: ${mealTypeLabel === "breakfast" || mealTypeLabel === "brunch" ? "every combo reads as a real morning order — breakfast plates, pastries, eggs, coffee/juice; NOT dinner mains or cocktails" : mealTypeLabel === "dinner" || mealTypeLabel === "supper" ? "the main food stop(s) must be proper evening orders (real mains + evening drinks) — NEVER tea-and-cake as the main meal of the night; a Dessert or Nightcap stop may lean on desserts and coffee as the wind-down" : `every combo suits a ${mealTypeLabel} order`}. If a stop's menu has a matching section, draw mainly from it.` : ""}${dietary ? `
+2a-i. MEAL TIME — HARD RULE: this outing is ${mealTypeLabel}. Compose each stop true to BOTH the meal and that stop's role: ${mealTypeLabel === "breakfast" || mealTypeLabel === "brunch" ? "every combo reads as a real morning order — breakfast plates, pastries, eggs, coffee/juice; NOT dinner mains or cocktails" : mealTypeLabel === "dinner" || mealTypeLabel === "supper" ? "the main food stop(s) must be proper evening orders (real mains + evening drinks) — NEVER tea-and-cake as the main meal of the night; a Dessert or Nightcap stop may lean on desserts and coffee as the wind-down" : `every combo suits a ${mealTypeLabel} order`}. If a stop's menu has a matching section, draw mainly from it.
+   BREAKFAST/CAFÉ ITEMS ARE BANNED at a dinner, supper or drinks stop — even to fill budget or as a "splurge": NO croissants, pastries, muffins, scones, pancakes, cereal/granola, filter/instant coffee or tea. If the menu only lists such items plus real evening food, use ONLY the real evening food; never reach for a croissant to pad a night out.` : ""}${dietary ? `
 2b. DIETARY — HARD RULE: they said "${dietary}". NO combo may contain an item that conflicts with this (e.g. vegetarian → no meat, chicken, beef, pork, fish or seafood dishes). If a stop's menu genuinely cannot support it, build the closest safe combos you can and say so briefly in that stop's "activity" line.` : ""}
 2c. DRINKS — SHOW THE OPTIONS: drinks are cheap and they're where the spare budget goes, so make the drink choice visible instead of hiding it. Every option gets EXACTLY one drink per person — drink qtys summing to ${people || 2}, split across 1–2 different drinks for a party of 2+ — and walk the drink ladder across the options so the user can see what each tier costs — pair the VALUE option with the humble round (water, juice or a soft drink), the MIDDLE option with sodas/soft drinks, and the TOP option with beers, ciders or the venue's nicer drinks. Each of the 3 options must lead with a DIFFERENT drink whenever the stop lists 3 or more drinks — a reused drink hides the choice you're meant to show. Use only drinks on this stop's menu; if a tier isn't listed use the closest the menu offers — never invent one.${drinks ? `
    DRINKS PREFERENCE — HARD RULE: they said "${drinks}". If that means no alcohol, NO beer/cider/wine/spirit/cocktail lines anywhere — pour mocktails, juices and sodas instead. If they DO drink, the MIDDLE and TOP options must pour real drinks of the kind they named (beers, ciders, cocktails, wine) wherever the menu lists them.` : ""}
@@ -372,7 +398,7 @@ RULES (never break these):
    - "activity" per stop: 2–3 full sentences (NOT one line) that paint the stop in rich detail — what the venue is known for and its atmosphere, the standout dish(es) worth ordering from the combos, and what the moment actually feels like there. Be concrete and sensory, and weave in one practical beat (where to sit, what to share, the signature drink). Example: "Grab the corner booth as the braai smoke drifts across the garden and start with the peri-peri platter to share. Their duck phad thai is the dish regulars come back for — bold, aromatic, worth the wait." Never a bare "Dine at X".
    - "pro_tip": ONE genuinely actionable local tip — best time to arrive, what to share, where to sit for sunset, parking, order-ahead. BANNED: filler like "confirm prices on arrival", "make a reservation if busy", "enjoy your meal".
    Overall budget: $${budget || 0} is the TOTAL for the whole party of ${people || 2} across all stops — spend it well rather than hoarding it.${previousDishList.length ? `\n6. FRESH VARIETY REQUIRED: The user already saw these dishes — do NOT reuse them. Choose entirely different items from each stop's menu to give fresh options: ${previousDishList.join(", ")}.` : ""}
-7. FINAL CHECK — verify EVERY meal_option before responding: (1) it has real food covering all ${people || 2} people (main qtys sum to ${people || 2}, or a platter that feeds ${people || 2}); (2) its drink qtys sum to exactly ${people || 2}; (3) every dish and UNIT price is copied from that stop's menu, "combo_total" = Σ(price × qty); (4) no dish appears on two lines of the same option — one line with a qty; (5) its LEAD main differs from the other options at that stop, its SET of mains is not identical to another option's, and for a party of 2+ its main portions are split across 2 different dishes whenever the menu allows; (6) it is an order a local would genuinely make — no bare single items, no drink-only sets, no random padding; (7) per stop, at least one option lands at or under the stop budget when the menu makes that possible. If any check fails, REBUILD that option before you respond.
+7. FINAL CHECK — verify EVERY meal_option before responding: (1) it has real food covering all ${people || 2} people (main qtys sum to ${people || 2}, or a platter that feeds ${people || 2}); (2) its drink qtys sum to exactly ${people || 2}; (3) every dish and UNIT price is copied from that stop's menu, "combo_total" = Σ(price × qty); (4) no dish appears on two lines of the same option — one line with a qty; (5) its LEAD main differs from the other options at that stop, its SET of mains is not identical to another option's, and for a party of 2+ its main portions are split across 2 different dishes whenever the menu allows; (6) it is an order a local would genuinely make — no bare single items, no drink-only sets, no random padding; (7) per stop, at least one option lands at or under the stop budget when the menu makes that possible;${mealTypeLabel === "dinner" || mealTypeLabel === "supper" ? " (8) NO breakfast/café item (croissant, pastry, muffin, scone, pancake, granola, filter coffee, tea) appears at any dinner/drinks stop, even on the splurge option;" : ""} If any check fails, REBUILD that option before you respond.
 
 Respond ONLY with valid JSON exactly matching this structure:
 {
@@ -862,9 +888,16 @@ Respond ONLY with valid JSON structure representing the plan.`;
       if (attempt > 1) {
         temperature = Math.min(1.5, temperature + (attempt - 1) * 0.4);
         attemptMessages = messages.map((m) => ({ ...m }));
+        const nudge =
+          "Respond NOW with ONLY the JSON object specified above — no prose. It MUST be complete and non-empty.";
         const last = attemptMessages[attemptMessages.length - 1];
-        if (last && typeof last.content === "string") {
-          last.content = `${last.content}\n\n(Respond NOW with ONLY the JSON object specified above — no prose. It MUST be complete and non-empty.)`;
+        // A fresh USER turn breaks DeepSeek's json-mode blank far more reliably
+        // than appending to the system prompt — the compose/combos actions have
+        // NO user turn (system-only), which is exactly when the blank sticks.
+        if (last && last.role === "user" && typeof last.content === "string") {
+          last.content = `${last.content}\n\n(${nudge})`;
+        } else {
+          attemptMessages.push({ role: "user", content: nudge });
         }
       }
 
@@ -936,6 +969,13 @@ Respond ONLY with valid JSON structure representing the plan.`;
         follow_up: [],
         options: [],
       };
+    }
+
+    // Recompute every combo_total from its items (unit price × qty) — the model
+    // routinely fumbles the arithmetic. The app recomputes client-side too, but
+    // the edge output should be self-consistent for any consumer.
+    if (action === "composeItineraries" || action === "generateRestaurantCombos" || action === "generateDateIdeas") {
+      recomputeComboTotals(resultJson);
     }
 
     // Wrap in { data: ... } envelope because the frontend reads data?.data.
