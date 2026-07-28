@@ -75,7 +75,6 @@ export default function HomeScreen() {
   const [restaurants, setRestaurants] = useState<RestaurantListItem[]>([]);
   const [popularityMap, setPopularityMap] = useState<Record<string, PopularityMapSpot>>({});
   const [activeFilter, setActiveFilter] = useState<FilterKey>("for-tonight");
-  const [locationHint, setLocationHint] = useState("Harare");
   const [budgetAmount, setBudgetAmount] = useState(50);
   const [peopleCount, setPeopleCount] = useState(2);
 
@@ -112,7 +111,6 @@ export default function HomeScreen() {
 
       setBudgetAmount(prefs.budget ?? 50);
       setPeopleCount(prefs.people ?? 2);
-      setLocationHint(area || "Harare");
 
       const map: Record<string, PopularityMapSpot> = {};
       spots.forEach((s) => { map[s.restaurantName] = s; });
@@ -220,7 +218,7 @@ export default function HomeScreen() {
       <DesktopContainer style={{ backgroundColor: colors.background }}>
         <View style={{ paddingHorizontal: 20, paddingTop: insets.top + 14, paddingBottom: 16 }}>
           <Text style={{ fontFamily: sans, fontSize: 11, fontWeight: "700", letterSpacing: 2, color: colors.accent }}>
-            {timeLabel.toUpperCase()} · {locationHint.toUpperCase()}
+            {timeLabel.toUpperCase()} · HARARE
           </Text>
           <Text style={{ fontFamily: serif, fontSize: 30, fontWeight: "600", color: colors.textPrimary, marginTop: 8, letterSpacing: -0.6, lineHeight: 34 }}>
             {greeting}.{"\n"}
