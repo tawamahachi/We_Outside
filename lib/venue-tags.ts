@@ -61,6 +61,123 @@ export const ACTIVITY_REGEXES: Record<string, RegExp> = {
   "live music": /live.?music|live.?band|\bjazz\b|nightclub|music venue|entertainment|\bdj\b/,
 };
 
+/**
+ * Activity signals found in a venue's MENU — the only place a restaurant-first
+ * activity spot declares itself. Puttery Barn's Google category is "Restaurant"
+ * and Eden Place's is null, so ACTIVITY_REGEXES above (name + category + about)
+ * classifies both to [] and every downstream gate — Tari's prompt, the
+ * stop_breakdown validator, the planner's activity pool — treats them as plain
+ * restaurants.
+ *
+ * Deliberately a SEPARATE, tighter map: the patterns above are loose enough for
+ * a venue name ("Kori Studio Cafe" → painting) but shred a drinks list — bare
+ * `craft` would tag every bar selling "Craft Beers" as a painting studio.
+ */
+export const MENU_ACTIVITY_REGEXES: Record<string, RegExp> = {
+  movies: /\bcinemas?\b|\bmovies?\b|\bfilms?\b|\bimax\b/,
+  bowling: /\bbowling\b|ten.?pin|megalanes/,
+  // paint(?!ball) — "Paintball" belongs to outdoor adventure, not to a pottery studio.
+  painting: /\bpottery\b|paint(?!ball)|\bceramics?\b|arts? ?(?:&|and) ?crafts?|\bcanvas\b/,
+  "roller skating": /roller.?skat|ice.?skat|\brink\b/,
+  "live music": /live music|live band|open mic/,
+  games:
+    /putt.?putt|mini.?golf|\barcade\b|foosball|ping.?pong|table tennis|pool table|\bdarts\b|\bsnooker\b|karaoke|\bjenga\b|board games?|video games?|playstation|\bps gaming\b|\bxbox\b|\bvr\b|virtual reality|\bchess\b|\bpinball\b|pac.?man/,
+  "outdoor adventure":
+    /quad ?(?:bike|adventure|adrenaline)|zorbing|archery|paintball|zip.?line|go.?kart|jumping castle|bumper (?:car|boat)|trampoline|obstacle course|\bkayak|canoe|abseil|horse ?rid|axe throw|\bvolleyball\b|tug of war/,
+  park: /game drive|nature (?:walk|trail)|picnic (?:site|spot)/,
+};
+
+/**
+ * Menu sections that price an ACTIVITY rather than food, and whose item names are
+ * therefore safe to read as activity descriptors ("Quad Bike Thriller Trail",
+ * "Putt-Putt") instead of dishes. Narrower than `TICKET_TEXT` in lib/restaurants.ts,
+ * which prices a stop and can afford `fees|hire|sessions` — as a classifier gate
+ * those match real food sections ("Corking Fees" at Mozambik).
+ */
+const ACTIVITY_SECTION_RE =
+  /\bactivit|\bgames?\b|\bentrance\b|\badmissions?\b|\btickets?\b|price list/;
+
+export interface MenuSectionSignal {
+  category: string;
+  /** Item names in this section. Only read when the category is an activity section. */
+  items: string[];
+}
+
+/**
+ * Detect activities from a venue's menu structure. Two passes, because the two
+ * carry different risk:
+ *  1. Category names always — tight patterns, safe against a food menu.
+ *  2. Item names ONLY inside an activity section — "Activities" doesn't say WHICH
+ *     activity, its rows do (Puttery Barn → putt-putt/arcade → games; Eden Place →
+ *     quad bikes/zorbing → outdoor adventure). Reading item names unconditionally
+ *     is what turns a "Pool Party Cocktail" into a games venue.
+ */
+export function classifyActivitiesFromMenu(sections: MenuSectionSignal[]): string[] {
+  const hits: string[] = [];
+  const match = (text: string) => {
+    if (!text.trim()) return;
+    for (const [key, re] of Object.entries(MENU_ACTIVITY_REGEXES)) {
+      if (re.test(text)) hits.push(key);
+    }
+  };
+  for (const section of sections) {
+    const category = normalise(section.category);
+    match(category);
+    if (ACTIVITY_SECTION_RE.test(category)) match(normalise(section.items.join(" | ")));
+  }
+  return [...new Set(hits)];
+}
+
+/** Every activity key an admin can pick from — the union of both taxonomies, so
+ *  menu-only keys (games, outdoor adventure) are still hand-assignable. */
+export const ACTIVITY_KEYS = [
+  ...new Set([...Object.keys(ACTIVITY_REGEXES), ...Object.keys(MENU_ACTIVITY_REGEXES)]),
+];
+
+// ── Query-side intent detection ───────────────────────────────────────────────
+
+/**
+ * Activity words as USERS type them. A third map on purpose — neither classifier
+ * above can do this job:
+ *  - `MENU_ACTIVITY_REGEXES` must NOT match a bare "games", or every "Game Meat"
+ *    section tags its venue as an arcade. Users say exactly "some games".
+ *  - `ACTIVITY_REGEXES` is too loose for a search box ("garden", "studio", "art",
+ *    "entertainment"), and here a false positive displaces a food venue from the
+ *    snapshot on a plain dinner conversation.
+ * Kept deliberately narrow: a missed intent costs the old behaviour, a wrong one
+ * costs a date-night query a restaurant slot.
+ */
+const QUERY_ACTIVITY_HINTS: Record<string, RegExp> = {
+  games: /\bgames?\b|\bgaming\b|\bplay\b|arcade|putt.?putt|mini.?golf|pool table|\bdarts\b|foosball|ping.?pong|karaoke|\bvr\b|virtual reality/,
+  "outdoor adventure": /\badventure\b|adrenaline|quad ?bike|zorb|archery|paintball|zip.?lin|go.?kart|trampoline|axe throw/,
+  movies: /\bmovies?\b|\bcinemas?\b|\bfilms?\b/,
+  bowling: /\bbowl(?:ing)?\b/,
+  painting: /\bpaint|\bpottery\b|\bceramics?\b|sip.?and.?paint/,
+  "roller skating": /\bskat(?:e|ing)\b|\brink\b/,
+  "live music": /live music|live band|\bjazz\b/,
+  park: /\bpark\b|\bpicnic\b|game drive|nature (?:walk|trail)/,
+};
+
+/** Wants SOMETHING to do, without naming it. */
+const GENERIC_ACTIVITY_RE =
+  /\bactivit|things? to do|something to do|entertainment|after (?:dinner|we eat)|not just (?:food|dinner|eating)/i;
+
+/**
+ * Read activity intent out of free text (a chat message, Tari's `stop_types`).
+ * `keys` narrows the follow-up search and verifies its results against real venue
+ * tags; `wantsActivity` is true even when no specific activity is named, so
+ * "we want to do something after dinner" still pulls activity venues in.
+ */
+export function detectActivityIntent(text: string): { keys: string[]; wantsActivity: boolean } {
+  const t = normalise(text);
+  if (!t.trim()) return { keys: [], wantsActivity: false };
+  const keys: string[] = [];
+  for (const [key, re] of Object.entries(QUERY_ACTIVITY_HINTS)) {
+    if (re.test(t)) keys.push(key);
+  }
+  return { keys, wantsActivity: keys.length > 0 || GENERIC_ACTIVITY_RE.test(t) };
+}
+
 function normalise(text: string): string {
   return (text ?? "").toLowerCase();
 }

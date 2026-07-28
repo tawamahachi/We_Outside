@@ -1160,7 +1160,9 @@ export interface ItineraryStopPlan {
   menuItems: PlanMenuItem[];
   /** Deterministic combos with is_extra already computed (AI-failure fallback). */
   fallbackMealOptions: MealOption[];
-  /** Always false — venues are never reused across plans. Kept for API stability. */
+  /** Always false — food venues are never reused across plans. Kept for API
+   *  stability. (An activity venue may repeat across the 3 variants when it's the
+   *  only one that fits; that isn't flagged here.) */
   reused: boolean;
 }
 
@@ -1201,6 +1203,8 @@ const ACTIVITY_EMOJI: Record<string, string> = {
   painting: "🎨",
   "roller skating": "⛸️",
   "live music": "🎵",
+  games: "🎮",
+  "outdoor adventure": "🏹",
 };
 
 const VARIANT_COPY: Record<ItineraryVariant, { title: string; tagline: string }> = {
@@ -1260,12 +1264,16 @@ async function getActivityTicketItems(
  *  Word-bounded on purpose: bare /fee/ matches "Coffee" and bare /pass/ matches
  *  "Passion Fruit", which is how a $2 espresso becomes a cinema ticket. */
 const TICKET_TEXT =
-  /\b(tickets?|admissions?|entrance|entry|fees?|price list|sessions?|hire|rentals?|passe?s?)\b|^activit/i;
+  /\b(tickets?|admissions?|entrance|entry|fees?|price list|sessions?|hire|rentals?|passe?s?)\b|\bactivit/i;
 /** Rows inside a ticket category that aren't standard adult admission: concession
  *  tiers, and add-ons that undercut the real ticket (Road House files $1 "3D
  *  Glasses" under MOVIE TICKETS, which would otherwise win on price). */
 const NOT_ADMISSION_TEXT =
   /kid|child|under|senior|toddler|glasses|combo|popcorn|refill|\b\d+\s*(?:-|to)\s*\d+\s*(?:yr|year)/i;
+/** Category names that ARE the door charge, as opposed to à-la-carte extras
+ *  billed on top of it. Narrower than TICKET_TEXT: "hire", "sessions" and
+ *  "price list" price a single activity, not entry to the venue. */
+const ADMISSION_TEXT = /\b(entrance|admissions?|entry|tickets?)\b/i;
 
 /**
  * Resolve what an activity stop actually costs from the venue's own ticket
@@ -1297,7 +1305,15 @@ export function pickActivityTicket(
   // "PRICE LIST" at Roller's holds skating, bowling, VR and PS gaming — the
   // keyword is what picks the one the plan actually booked.
   const onKeyword = tickets.filter(matchesKeyword);
-  const scoped = onKeyword.length ? onKeyword : tickets;
+  let scoped = onKeyword.length ? onKeyword : tickets;
+
+  // A venue with a real door charge prices the STOP by that, not by its cheapest
+  // à-la-carte line. Eden Place lists a $5 Entrance beside 15 individual
+  // activities, the cheapest of which is a $1 pool table — quoting $1 for a night
+  // out there is worse than quoting nothing. Applied after the keyword scope so
+  // Roller's "PRICE LIST" (skating vs bowling vs VR) still resolves by keyword.
+  const admission = scoped.filter((it) => ADMISSION_TEXT.test(it.category ?? ""));
+  if (admission.length) scoped = admission;
 
   const adult = scoped.filter((it) => !NOT_ADMISSION_TEXT.test(it.name));
   const priced = (adult.length ? adult : scoped).filter((it) => (it.price ?? 0) > 0);
@@ -1498,8 +1514,19 @@ export function assignItineraryVenues(
       .flatMap((r) => r.activities);
   }
 
+  // A restaurant-first activity spot: Puttery Barn sells dinner AND $10 putt-putt,
+  // Eden Place burgers AND quad bikes. Rather than forcing a choice, it holds the
+  // last food role and the activity stop in the same route, so the timeline reads
+  // "eat here, then play here". Code decides this, not the model — a plan that
+  // depends on the LLM repeating a venue name verbatim across two arrays is a plan
+  // that silently loses the activity whenever it doesn't.
+  const dualVenue = designatedIds.size
+    ? pool.find((r) => designatedIds.has(r.id) && r.menuItemCount > 0)
+    : undefined;
+
   const allFoodVenues = pool.filter((r) => r.menuItemCount > 0 && !designatedIds.has(r.id));
-  if (allFoodVenues.length === 0) return [];
+  // A pinned drill-down can legitimately hold nothing BUT the dual venue.
+  if (allFoodVenues.length === 0 && !dualVenue) return [];
 
   // Exclude venues seen in prior generations; fall back to the full pool if
   // too few fresh venues remain to fill all 3 variant route slots.
@@ -1529,6 +1556,8 @@ export function assignItineraryVenues(
   for (const variant of ["balanced", "experience", "budget"] as ItineraryVariant[]) {
     const stopsForVariant: RawItineraryStop[] = [];
 
+    let dualUsedForFood = false;
+
     for (const def of roles) {
       const ranked = rankFoodCandidates(foodPool, {
         vibe,
@@ -1541,7 +1570,25 @@ export function assignItineraryVenues(
       // Sample from the top of the ranked list instead of always taking #1, so
       // repeat prompts surface different (still on-cuisine, on-budget) venues.
       const pick = sampleRankedVenue(ranked, rng);
-      if (!pick) continue; // pool exhausted for this variant — skip, never reuse
+      if (!pick) {
+        // Food pool exhausted for this role. The dual venue fills it rather than
+        // the route losing a meal — and only here, as a filler: pre-assigning it a
+        // role would evict a venue the concierge actually promised for dinner.
+        // Roles run in order, so it lands late, next to its own activity stop.
+        if (dualVenue && !dualUsedForFood && !chosen.has(dualVenue.id)) {
+          dualUsedForFood = true;
+          chosen.add(dualVenue.id); // one variant only, same as any other food venue
+          stopsForVariant.push({
+            role: def.role,
+            roleLabel: def.label,
+            stopBudget: perFoodBudget,
+            restaurant: dualVenue,
+            isActivity: false,
+            reused: false,
+          });
+        }
+        continue; // pool exhausted for this variant — skip, never reuse
+      }
       chosen.add(pick.id);
       stopsForVariant.push({
         role: def.role,
@@ -1556,11 +1603,22 @@ export function assignItineraryVenues(
     if (hasActivityStop) {
       // ponytail: one activity stop max per route; multi-activity nights would
       // need per-stop role wiring here.
-      // Fresh activity venues only — no reuse across plans (drop the stop if dry).
-      const ranked = activityPool
-        .filter((r) => !chosen.has(r.id))
-        .sort((a, b) => b.rating - a.rating);
-      const pick = ranked.length ? ranked[weightedTopIndex(ranked.length, rng)] : undefined;
+      // Prefer a venue no other variant took; when nothing fresh is left (one
+      // designated venue, or a thin pool) reuse it rather than silently dropping
+      // the stop — the 3 variants are alternative plans for the same night, and
+      // the user asked for an activity in all of them. Reuse only when this
+      // variant found food of its own, though: a variant holding nothing but a
+      // repeat of another plan's activity is noise, not a third option.
+      const fresh = activityPool.filter((r) => !chosen.has(r.id));
+      const eligible = fresh.length ? fresh : stopsForVariant.length ? activityPool : [];
+      const ranked = [...eligible].sort((a, b) => b.rating - a.rating);
+      // When the dual venue already took a food role, the activity MUST be that
+      // same venue — that adjacency is the whole point of the dual stop.
+      const pick = dualUsedForFood
+        ? dualVenue
+        : ranked.length
+          ? ranked[weightedTopIndex(ranked.length, rng)]
+          : undefined;
       if (pick) {
         chosen.add(pick.id);
         const matched = pick.activities.find((a) => activities.includes(a));
@@ -1650,10 +1708,16 @@ export async function selectItineraryVenues(
   // real meal for this budget — swap those venues out and assign again.
   // ponytail: one retry pass; replacement venues aren't re-checked.
   if (!criteria.pinnedVenueNames?.length) {
+    // Never trim a venue that's also carrying an activity stop: dropping it from
+    // the pool un-designates it on the retry pass, and the activity disappears
+    // from the plan entirely.
+    const activityIds = new Set(
+      rawByVariant.flatMap((v) => v.stops.filter((s) => s.isActivity).map((s) => s.restaurant.id)),
+    );
     const unfeedable = new Set<string>();
     for (const v of rawByVariant) {
       for (const s of v.stops) {
-        if (s.isActivity) continue;
+        if (s.isActivity || activityIds.has(s.restaurant.id)) continue;
         if (!canMenuFeedParty(menus.get(s.restaurant.id) ?? [], s.stopBudget, people)) {
           unfeedable.add(s.restaurant.id);
         }

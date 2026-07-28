@@ -54,7 +54,10 @@ const CUISINE_CHIPS = [
   "JAPANESE", "GREEK", "TURKISH", "ITALIAN", "ZIMBABWEAN",
   "SPANISH", "FRENCH", "FUSION", "GRILLS", "CAFE", "BAKERY", "DESSERTS",
 ];
-const ACTIVITY_CHIPS = ["MOVIES", "PARK", "PAINTING", "ROLLER SKATING", "BOWLING", "LIVE MUSIC"];
+const ACTIVITY_CHIPS = [
+  "MOVIES", "PARK", "PAINTING", "ROLLER SKATING", "BOWLING", "LIVE MUSIC",
+  "GAMES", "OUTDOOR ADVENTURE",
+];
 const FOOD_CHIPS = [
   { key: "pizza",       label: "Pizza",       emoji: "🍕" },
   { key: "burgers",     label: "Burgers",     emoji: "🍔" },

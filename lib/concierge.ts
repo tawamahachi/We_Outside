@@ -10,8 +10,8 @@ import {
   venueNamesMatch,
 } from "./restaurants";
 import { supabase } from "./supabase";
-import { searchAndFetchVenues } from "./venue-search";
-import { classifyMealTypes } from "./venue-tags";
+import { searchAndFetchVenues, type VenueSearchResult } from "./venue-search";
+import { classifyMealTypes, detectActivityIntent } from "./venue-tags";
 
 export interface ConciergeStopItem {
   type: "food" | "activity";
@@ -307,6 +307,75 @@ async function buildVenueSnapshot(limit = 30): Promise<VenueSnapshot> {
   return { context, names, suburbs, venueActivities };
 }
 
+/** How many of the 12 snapshot slots an activity search may claim. */
+const ACTIVITY_SLOTS = 3;
+
+/**
+ * Guarantee the snapshot contains venues that can actually host the activity the
+ * user asked for.
+ *
+ * A single blended query can't do this. "dinner and some games in Harare saturday
+ * night 2 people $60 fun lively" is one word of activity intent in twelve, and
+ * mean-pooled embeddings average it away: measured over the live catalogue,
+ * Puttery Barn lands 31st of 194 on that query while generic lively restaurants
+ * take the top 3. Rewriting the venue documents does NOT fix it — capping the menu
+ * text and restating the activity tags both left it outside the top 24. The intent
+ * has to be searched for on its own.
+ *
+ * So: detect it, run a second short search for just that intent, and keep only
+ * results whose stored `activities` tags actually back it up. The tag check is not
+ * belt-and-braces — "games" retrieves Haka Game Park first on its NAME alone, and
+ * its tags (park, outdoor adventure) correctly rule it out.
+ */
+async function addActivityVenues(
+  results: VenueSearchResult[],
+  venueData: Map<string, Record<string, unknown>>,
+  intentSources: (string | null | undefined)[],
+): Promise<VenueSearchResult[]> {
+  const { keys, wantsActivity } = detectActivityIntent(intentSources.filter(Boolean).join(" "));
+  if (!wantsActivity) return results;
+
+  const tagsOf = (id: string) => {
+    const a = (venueData.get(id) as { activities?: unknown } | undefined)?.activities;
+    return Array.isArray(a) ? a.map(String) : [];
+  };
+  const backsIntent = (tags: string[]) =>
+    keys.length ? tags.some((t) => keys.includes(t)) : tags.length > 0;
+
+  // Already covered by the main search — nothing to do.
+  if (results.some((r) => backsIntent(tagsOf(r.restaurantId)))) return results;
+
+  const query = keys.length
+    ? `${keys.join(", ")} — somewhere we can do this`
+    : "activities, things to do — somewhere we can do this";
+
+  let extra: VenueSearchResult[];
+  try {
+    const found = await searchAndFetchVenues(query, { limit: 8, threshold: 0.25 });
+    extra = found.results.filter((r) => {
+      const tags = Array.isArray((found.venueData.get(r.restaurantId) as any)?.activities)
+        ? ((found.venueData.get(r.restaurantId) as any).activities as unknown[]).map(String)
+        : [];
+      if (!backsIntent(tags)) return false;
+      // Carry the row over so the caller can render its line.
+      if (!venueData.has(r.restaurantId)) {
+        venueData.set(r.restaurantId, found.venueData.get(r.restaurantId)!);
+      }
+      return true;
+    });
+  } catch (err) {
+    // The activity pass is an enhancement — never let it sink the snapshot.
+    console.warn("[concierge] activity search failed, using food results only:", err);
+    return results;
+  }
+
+  if (!extra.length) return results;
+
+  const take = extra.slice(0, ACTIVITY_SLOTS);
+  // Drop the weakest food matches to make room rather than growing the prompt.
+  return [...results.slice(0, Math.max(1, results.length - take.length)), ...take];
+}
+
 /**
  * RAG-powered venue snapshot: uses semantic vector search to find venues that
  * match the user's actual intent, instead of dumping the top 30 popular venues.
@@ -330,6 +399,7 @@ async function buildVenueSnapshotRAG(
     if (understanding?.location) queryParts.push(understanding.location);
     else if (area) queryParts.push(area);
     if (understanding?.dietary) queryParts.push(understanding.dietary);
+    if (understanding?.stop_types) queryParts.push(understanding.stop_types);
     if (understanding?.budget) queryParts.push(`$${understanding.budget} budget`);
     if (prefs?.vibes?.length) queryParts.push(prefs.vibes.join(" "));
 
@@ -349,11 +419,17 @@ async function buildVenueSnapshotRAG(
       return buildVenueSnapshot();
     }
 
+    const merged = await addActivityVenues(results, venueData, [
+      userMessage,
+      understanding?.stop_types,
+      understanding?.notes,
+    ]);
+
     const names = new Set<string>();
     const suburbs = new Set<string>();
     const venueActivities = new Map<string, string[]>();
 
-    const context = results
+    const context = merged
       .map((result, i) => {
         const venue = venueData.get(result.restaurantId) as any;
         if (!venue) return null;

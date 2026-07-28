@@ -285,3 +285,111 @@ describe("assignItineraryVenues · pinned activity venues (concierge drill-down)
     expect(plans[0].stops.map((s) => s.restaurant.id)).toContain(mislabeled.id);
   });
 });
+
+describe("assignItineraryVenues · restaurant-first activity venues", () => {
+  /** Puttery Barn: a full restaurant menu AND a $10 putt-putt section. */
+  const putteryBarn = () =>
+    venue({ name: "Puttery Barn", menuItemCount: 212, activities: ["games"] });
+
+  it("gives a restaurant-first venue BOTH the meal and the activity when it's the only pin", () => {
+    const barn = putteryBarn();
+    const plans = assignItineraryVenues(
+      [barn],
+      {
+        budget: 90,
+        stops: 2,
+        pinnedVenueNames: [barn.name],
+        pinnedActivityVenueNames: [barn.name],
+      },
+      () => 0,
+    );
+
+    // The old code returned [] here: the designation stripped the only venue out
+    // of the food pool, so there was nothing left to plan a meal with.
+    const balanced = plans.find((p) => p.variant === "balanced");
+    expect(balanced?.stops).toHaveLength(2);
+    expect(balanced?.stops.map((s) => s.restaurant.id)).toEqual([barn.id, barn.id]);
+    expect(balanced?.stops.map((s) => s.isActivity)).toEqual([false, true]);
+    // The food stop still gets a real budget; the activity stop is priced from
+    // the venue's own ticket rows in selectItineraryVenues.
+    expect(balanced?.stops[0].stopBudget).toBeGreaterThan(0);
+    expect(balanced?.stops[1].stopBudget).toBe(0);
+  });
+
+  it("fills a role the food pool ran out for, and keeps the activity adjacent", () => {
+    const barn = putteryBarn();
+    const dinner = venue({ name: "Amanzi" });
+    const plans = assignItineraryVenues(
+      [barn, dinner],
+      {
+        budget: 90,
+        stops: 3,
+        pinnedVenueNames: [barn.name, dinner.name],
+        pinnedActivityVenueNames: [barn.name],
+      },
+      () => 0,
+    );
+
+    const balanced = plans.find((p) => p.variant === "balanced");
+    expect(balanced?.stops.map((s) => s.restaurant.id)).toEqual([dinner.id, barn.id, barn.id]);
+    expect(balanced?.stops.map((s) => s.isActivity)).toEqual([false, false, true]);
+  });
+
+  it("never evicts a promised food venue to seat the dual stop", () => {
+    // Two real food venues cover both food roles, so the dual venue has no gap to
+    // fill and stays activity-only — pre-assigning it a role would have dropped a
+    // venue the concierge actually named for dinner.
+    const barn = putteryBarn();
+    const food = [venue({ name: "Amanzi" }), venue({ name: "Sorrel" })];
+    const plans = assignItineraryVenues(
+      [barn, ...food],
+      {
+        budget: 90,
+        stops: 3,
+        pinnedVenueNames: [barn.name, ...food.map((f) => f.name)],
+        pinnedActivityVenueNames: [barn.name],
+      },
+      () => 0,
+    );
+
+    const stops = plans.find((p) => p.variant === "balanced")!.stops;
+    expect(stops.filter((s) => !s.isActivity).map((s) => s.restaurant.id).sort()).toEqual(
+      food.map((f) => f.id).sort(),
+    );
+    expect(stops.filter((s) => s.isActivity).map((s) => s.restaurant.id)).toEqual([barn.id]);
+  });
+
+  it("keeps a menuless activity venue activity-only", () => {
+    const park = venue({ name: "Haka Game Park", menuItemCount: 0, activities: ["park"] });
+    const food = [venue(), venue()];
+    const plans = assignItineraryVenues(
+      [park, ...food],
+      {
+        budget: 90,
+        stops: 3,
+        pinnedVenueNames: [park.name, ...food.map((f) => f.name)],
+        pinnedActivityVenueNames: [park.name],
+      },
+      () => 0,
+    );
+    const stops = plans.find((p) => p.variant === "balanced")!.stops;
+    for (const s of stops.filter((x) => !x.isActivity)) {
+      expect(s.restaurant.id).not.toBe(park.id);
+    }
+  });
+
+  it("gives every variant an activity stop when only one activity venue exists", () => {
+    // Previously the global `chosen` set consumed the sole activity venue in the
+    // first variant, so "The Experience" and "Budget-Smart" silently lost the
+    // activity the user asked for.
+    const bowling = venue({ name: "Roller's", menuItemCount: 0, activities: ["bowling"] });
+    const pool = [bowling, ...Array.from({ length: 8 }, () => venue())];
+
+    const plans = assignItineraryVenues(pool, { budget: 90, stops: 3, activities: ["bowling"] }, () => 0);
+
+    expect(plans).toHaveLength(3);
+    for (const p of plans) {
+      expect(p.stops.filter((s) => s.isActivity).map((s) => s.restaurant.id)).toEqual([bowling.id]);
+    }
+  });
+});

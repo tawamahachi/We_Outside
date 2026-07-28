@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, Platform, Alert } from 'react-native';
 import { Plus, X } from 'lucide-react-native';
 import { VIBE_CATEGORIES, VIBES_BY_CATEGORY } from '@/lib/vibes';
-import { CUISINE_COUNTRY, ACTIVITY_REGEXES } from '@/lib/venue-tags';
+import { CUISINE_COUNTRY, ACTIVITY_KEYS } from '@/lib/venue-tags';
 import { addCustomTag, deleteCustomTag, normalizeTagKey, type CustomTag, type TagType } from '@/lib/custom-tags';
 
 /**
@@ -14,7 +14,6 @@ import { addCustomTag, deleteCustomTag, normalizeTagKey, type CustomTag, type Ta
  */
 
 const CUISINE_KEYS = Object.keys(CUISINE_COUNTRY);
-const ACTIVITY_KEYS = Object.keys(ACTIVITY_REGEXES);
 const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
 
 const showAlert = (title: string, msg: string) => {

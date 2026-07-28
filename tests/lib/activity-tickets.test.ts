@@ -159,4 +159,60 @@ describe("pickActivityTicket", () => {
   it("survives a venue with no menu rows", () => {
     expect(pickActivityTicket([], "live music", 2)).toEqual({ note: "Free with your visit" });
   });
+
+  // Puttery Barn: a restaurant whose 212-row menu holds one $10 activity section.
+  it("prices a restaurant-first games venue from its Activities section", () => {
+    const putteryBarn = [
+      item("Activities", "Putt-Putt", 10),
+      item("Activities", "Board Games Unlimited", 10),
+      item("Activities", "Kiddies Zone", 10),
+      item("Main Dishes", "T-Bone Steak (350G)", 16),
+      item("Cordials", "Passion Fruit", 1),
+      item("Beers & Ciders", "Corkage & Bottle Prices", null),
+    ];
+    const r = pickActivityTicket(putteryBarn, "games", 2);
+    expect("option" in r).toBe(true);
+    if (!("option" in r)) return;
+    expect(r.option.combo_total).toBe(20); // $10 × 2 people
+    expect(r.option.items[0].dish).toBe("Board Games Unlimited"); // keyword-matched
+  });
+
+  // Eden Place files its rides under "Individual Activities" — the old anchored
+  // /^activit/ only matched a category *starting* with "activit", so the whole
+  // section was invisible and the stop fell through to "Free with your visit".
+  it("finds tickets in a category that only contains the word 'Activities'", () => {
+    const eden = [
+      item("Entrance Fee", "Entrance", 5),
+      item("Individual Activities", "Quad Adrenaline Curve Crusher", 15),
+      item("Individual Activities", "Archery", 10),
+      item("Individual Activities", "Archery for Kids", 5),
+      item("Food Menu", "Burgers", 2),
+    ];
+    const r = pickActivityTicket(eden, "outdoor adventure", 2);
+    expect("option" in r).toBe(true);
+    if (!("option" in r)) return;
+    expect(r.option.combo_total).toBe(10); // cheapest adult admission ($5) × 2
+    expect(r.option.items[0].dish).toBe("Entrance");
+  });
+
+  // Eden Place really lists 16 rows under "Individual Activities", the cheapest a
+  // $1 pool table. Quoting $1 for a night out there is worse than quoting nothing.
+  it("quotes the door charge, not the cheapest à-la-carte extra", () => {
+    const eden = [
+      item("Entrance Fee", "Entrance", 5),
+      item("Individual Activities", "Pool Table", 1),
+      item("Individual Activities", "Darts", 5),
+      item("Individual Activities", "Quad Adrenaline Curve Crusher", 15),
+    ];
+    expect(price(pickActivityTicket(eden, "outdoor adventure", 1))).toBe(5);
+  });
+
+  it("still resolves by keyword when nothing is an admission category", () => {
+    // Roller's PRICE LIST holds skating, bowling and VR side by side — there is no
+    // door charge, so the keyword must keep deciding.
+    const r = pickActivityTicket(ROLLERS, "bowling", 1);
+    expect("option" in r).toBe(true);
+    if (!("option" in r)) return;
+    expect(r.option.items[0].dish).toBe("BOWLING (GAME)");
+  });
 });

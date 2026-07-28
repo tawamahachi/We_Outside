@@ -4,7 +4,7 @@ import { View, Text, ScrollView, TextInput, TouchableOpacity, Alert, ActivityInd
 import { supabase } from '@/lib/supabase';
 import { Plus, Pencil, Trash2, ChevronLeft } from 'lucide-react-native';
 import { useAdminTheme } from '@/components/admin/ui';
-import { CUISINE_COUNTRY, ACTIVITY_REGEXES } from '@/lib/venue-tags';
+import { CUISINE_COUNTRY, ACTIVITY_KEYS } from '@/lib/venue-tags';
 import { VIBE_CATEGORIES, VIBES_BY_CATEGORY, vibeLabel } from '@/lib/vibes';
 import { CITIES, DEFAULT_CITY } from '@/lib/location-config';
 
@@ -25,7 +25,6 @@ type ThemeColors = ReturnType<typeof useAdminTheme>['colors'];
 // Tag vocabularies — single sources of truth shared with the classifier and the
 // home filter, so admin-tagged values match exactly what the planner queries.
 const CUISINE_KEYS = Object.keys(CUISINE_COUNTRY);
-const ACTIVITY_KEYS = Object.keys(ACTIVITY_REGEXES);
 
 const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
 

@@ -774,8 +774,12 @@ Each option object:
 - "stops": 2 for a short outing, 3 for a full night, 4 to 5 for a big multi-stop night (a crawl, "hit as many spots as possible", "more than 3 places"). Never more than 5.
 - "transport": "Own car", "Ride share", or "Walking".
 - "reason": one sentence on why it fits what THIS person asked for.
-- "venues": array of EXACT venue names copied verbatim from the list above, one per stop, length MUST equal "stops". NEVER invent venue names — use only venues from the list provided.
-- "stop_breakdown": array with one entry per stop, in order. Each entry: {"type": "food" OR "activity", "venue": "exact venue name from the list"}. Length MUST equal "stops". "type": "activity" is ONLY valid for a venue whose list entry shows an "activities:" field (bowling, movies, live music, …) AND the stop is there for that activity; every restaurant/café/bar/dining stop is "food" — even when it feels like the experience of the night.
+- "venues": array of EXACT venue names copied verbatim from the list above, one per stop, length MUST equal "stops". NEVER invent venue names — use only venues from the list provided. The SAME venue may appear twice when the crew eats and plays at the same spot (see below).
+- "stop_breakdown": array with one entry per stop, in order. Each entry: {"type": "food" OR "activity", "venue": "exact venue name from the list"}. Length MUST equal "stops".
+  - "type": "activity" requires TWO things: the venue's list entry shows an "activities:" field, AND the stop is there for that activity.
+  - A venue with NO "activities:" field is ALWAYS "food" — never label a plain restaurant an activity just because the night feels like an experience.
+  - A restaurant or bar CAN be an activity stop. Several Harare spots are restaurants first that also sell activities (putt-putt, arcade, quad bikes, pottery) — their list entry carries both a "cuisine:"/menu and an "activities:" field. Use them.
+  - Such a venue may appear TWICE in "stop_breakdown" — once as "food", once as "activity" — when the plan is to eat there and then do the activity there ("dinner then putt-putt at the same place"). That still counts as two stops.
 
 ━━━ OUTPUT — ALWAYS a single valid JSON object, this exact shape ━━━
 {
@@ -801,7 +805,7 @@ NON-NEGOTIABLE RULES:
 - "reply" is plain conversational text only — never put JSON, bullet lists, or raw venue dumps in it while gathering.
 - "understanding": ALWAYS carry forward every non-null field from "WHAT YOU ALREADY KNOW" above. Only set a field to null if the user has explicitly contradicted it.
 - Use "quick_replies" while gathering; use "follow_up" (e.g. "Make it cheaper", "More romantic", "Swap the second spot") when ready.
-- "venues" and "stop_breakdown" MUST both have exactly "stops" entries — one per stop in order.
+- "venues" and "stop_breakdown" MUST both have exactly "stops" entries — one per stop in order. A venue that hosts both the meal and the activity is listed once per stop it fills, so it appears twice.
 - "location" MUST be a real Harare suburb — NEVER invent place names.
 - Every venue name in "venues" and "stop_breakdown[].venue" MUST be copied verbatim from the venue list above.
 - Respond with ONLY the JSON object — no text before or after it.`;

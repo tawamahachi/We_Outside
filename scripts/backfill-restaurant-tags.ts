@@ -18,6 +18,7 @@
 import { createClient } from "@supabase/supabase-js";
 import {
   classifyActivities,
+  classifyActivitiesFromMenu,
   classifyCuisines,
   cuisineToCountry,
 } from "../lib/venue-tags";
@@ -98,21 +99,37 @@ async function main() {
   // --only-missing: classify just restaurants that have no cuisine tag yet
   // (safe for incremental imports — won't clobber hand-curated tags).
   const onlyMissing = process.argv.includes("--only-missing");
-  console.log(`Fetching restaurants, locations, and menu items…${onlyMissing ? " (only-missing)" : ""}`);
+  // --dry-run: print the diff, write nothing. Always worth a pass before a full
+  // run — this touches every restaurant row.
+  const dryRun = process.argv.includes("--dry-run");
+  // --activities-only: leave cuisines/country/vibes alone. A full run recomputes
+  // them from scratch and would clobber anything hand-corrected in the admin
+  // portal; activities are additive and safe to re-run on their own.
+  const activitiesOnly = process.argv.includes("--activities-only");
+  const flags = [onlyMissing && "only-missing", dryRun && "dry-run", activitiesOnly && "activities-only"]
+    .filter(Boolean)
+    .join(", ");
+  console.log(`Fetching restaurants, locations, and menu items…${flags ? ` (${flags})` : ""}`);
 
-  const restaurants = await fetchAll<{ id: string; name: string; cuisines: string[] | null }>(
-    "restaurants",
-    "id, name, cuisines",
-  );
+  const restaurants = await fetchAll<{
+    id: string;
+    name: string;
+    cuisines: string[] | null;
+    activities: string[] | null;
+  }>("restaurants", "id, name, cuisines, activities");
   const locations = await fetchAll<{
     restaurant_id: string;
     category: string | null;
     about: unknown;
     review_count: number | null;
   }>("locations", "restaurant_id, category, about, review_count");
-  const items = await fetchAll<{ restaurant_id: string; name: string }>(
+  const items = await fetchAll<{ restaurant_id: string; name: string; category_id: string }>(
     "menu_items",
-    "restaurant_id, name",
+    "restaurant_id, name, category_id",
+  );
+  const categories = await fetchAll<{ id: string; restaurant_id: string; name: string }>(
+    "menu_categories",
+    "id, restaurant_id, name",
   );
 
   // Primary location per restaurant = highest review_count.
@@ -127,6 +144,22 @@ async function main() {
     const bucket = menuByRestaurant.get(it.restaurant_id) ?? [];
     bucket.push(it.name);
     menuByRestaurant.set(it.restaurant_id, bucket);
+  }
+
+  // Menu SECTIONS (category + its item names) — how a restaurant-first activity
+  // venue declares itself. Puttery Barn's category is "Restaurant" and Eden
+  // Place's is null, so name/category classification alone leaves both untagged.
+  const itemsByCategory = new Map<string, string[]>();
+  for (const it of items) {
+    const bucket = itemsByCategory.get(it.category_id) ?? [];
+    bucket.push(it.name);
+    itemsByCategory.set(it.category_id, bucket);
+  }
+  const sectionsByRestaurant = new Map<string, { category: string; items: string[] }[]>();
+  for (const c of categories) {
+    const bucket = sectionsByRestaurant.get(c.restaurant_id) ?? [];
+    bucket.push({ category: c.name, items: itemsByCategory.get(c.id) ?? [] });
+    sectionsByRestaurant.set(c.restaurant_id, bucket);
   }
 
   console.log(`Classifying ${restaurants.length} restaurants…`);
@@ -147,17 +180,35 @@ async function main() {
         const menuNames = (menuByRestaurant.get(r.id) ?? []).join(" ");
 
         const cuisines = classifyCuisines(r.name, category, menuNames);
-        const activities = classifyActivities(r.name, category, aboutText);
+        // Activities are ADDITIVE, unlike cuisines/vibes: a full re-run must not
+        // wipe hand-curated admin tags (CycleHub's "cycling", Jump's "trampoline"),
+        // which no regex can re-derive.
+        const activities = [
+          ...new Set([
+            ...(r.activities ?? []),
+            ...classifyActivities(r.name, category, aboutText),
+            ...classifyActivitiesFromMenu(sectionsByRestaurant.get(r.id) ?? []),
+          ]),
+        ];
         const country = cuisineToCountry(cuisines);
         const vibes = deriveVibesLite(r.name, category, aboutText);
 
         if (cuisines.length) withCuisine++;
         if (activities.length) withActivity++;
 
-        const { error } = await db
-          .from("restaurants")
-          .update({ cuisines, country, activities, vibes })
-          .eq("id", r.id);
+        const before = r.activities ?? [];
+        const activitiesChanged =
+          activities.length !== before.length || activities.some((a) => !before.includes(a));
+        if (activitiesChanged) {
+          console.log(
+            `\n  ${r.name}: activities ${JSON.stringify(before)} → ${JSON.stringify(activities)}`,
+          );
+        }
+        if (activitiesOnly && !activitiesChanged) return;
+        if (dryRun) return;
+
+        const patch = activitiesOnly ? { activities } : { cuisines, country, activities, vibes };
+        const { error } = await db.from("restaurants").update(patch).eq("id", r.id);
         if (error) {
           console.error(`  ✗ ${r.name}: ${error.message}`);
         } else {
