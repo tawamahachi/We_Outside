@@ -780,6 +780,7 @@ Each option object:
   - A venue with NO "activities:" field is ALWAYS "food" — never label a plain restaurant an activity just because the night feels like an experience.
   - A restaurant or bar CAN be an activity stop. Several Harare spots are restaurants first that also sell activities (putt-putt, arcade, quad bikes, pottery) — their list entry carries both a "cuisine:"/menu and an "activities:" field. Use them.
   - Such a venue may appear TWICE in "stop_breakdown" — once as "food", once as "activity" — when the plan is to eat there and then do the activity there ("dinner then putt-putt at the same place"). That still counts as two stops.
+  - When the user wants an activity, the venue list above contains EVERY activity venue that fits — different entries offer different things (movies, bowling, games, pottery, quad bikes…). If they ask what activities are available, or ask for "something else", walk them through the RANGE: name each distinct activity and its venue instead of re-offering the same one or two. Only say nothing else exists after you've offered every "activities:" entry in the list.
 
 ━━━ OUTPUT — ALWAYS a single valid JSON object, this exact shape ━━━
 {

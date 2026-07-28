@@ -307,11 +307,26 @@ async function buildVenueSnapshot(limit = 30): Promise<VenueSnapshot> {
   return { context, names, suburbs, venueActivities };
 }
 
-/** How many of the 12 snapshot slots an activity search may claim. */
-const ACTIVITY_SLOTS = 3;
+/**
+ * Generic "something to do" ask: COVERAGE beats rating. A rating sort let
+ * high-rated restaurants with incidental tags (live music at a bistro, a kids
+ * playground) fill the cap while bowling, movies and skating fell off entirely —
+ * the exact "what else is there?" dead-end this pass exists to prevent. One
+ * best-rated venue per distinct activity puts the whole range in the snapshot.
+ */
+function coverEveryActivity<T extends { activities: string[]; rating: number }>(tagged: T[]): T[] {
+  const byKey = new Map<string, T>();
+  for (const r of tagged) {
+    for (const a of r.activities) {
+      const cur = byKey.get(a);
+      if (!cur || r.rating > cur.rating) byKey.set(a, r);
+    }
+  }
+  return [...new Set(byKey.values())];
+}
 
 /**
- * Guarantee the snapshot contains venues that can actually host the activity the
+ * Guarantee the snapshot contains EVERY venue that can host the activity the
  * user asked for.
  *
  * A single blended query can't do this. "dinner and some games in Harare saturday
@@ -319,13 +334,17 @@ const ACTIVITY_SLOTS = 3;
  * mean-pooled embeddings average it away: measured over the live catalogue,
  * Puttery Barn lands 31st of 194 on that query while generic lively restaurants
  * take the top 3. Rewriting the venue documents does NOT fix it — capping the menu
- * text and restating the activity tags both left it outside the top 24. The intent
- * has to be searched for on its own.
+ * text and restating the activity tags both left it outside the top 24.
  *
- * So: detect it, run a second short search for just that intent, and keep only
- * results whose stored `activities` tags actually back it up. The tag check is not
- * belt-and-braces — "games" retrieves Haka Game Park first on its NAME alone, and
- * its tags (park, outdoor adventure) correctly rule it out.
+ * And a second EMBEDDING search isn't the answer either (v1 of this fix): it
+ * spliced in an arbitrary top-3, so on "what other activities do you have?" Tari
+ * saw three park-ish venues and truthfully told the user nothing else existed —
+ * while bowling, movies and pottery sat outside the snapshot. The activity
+ * catalogue is ~15 tagged venues in a ~194-venue city: small enough to enumerate
+ * deterministically from the cached venue list, no search at all.
+ *
+ * Venues are APPENDED (snapshot grows past 12 lines) rather than spliced over
+ * food matches — an activity ask must not cost the meal stops their candidates.
  */
 async function addActivityVenues(
   results: VenueSearchResult[],
@@ -335,45 +354,41 @@ async function addActivityVenues(
   const { keys, wantsActivity } = detectActivityIntent(intentSources.filter(Boolean).join(" "));
   if (!wantsActivity) return results;
 
-  const tagsOf = (id: string) => {
-    const a = (venueData.get(id) as { activities?: unknown } | undefined)?.activities;
-    return Array.isArray(a) ? a.map(String) : [];
-  };
-  const backsIntent = (tags: string[]) =>
-    keys.length ? tags.some((t) => keys.includes(t)) : tags.length > 0;
-
-  // Already covered by the main search — nothing to do.
-  if (results.some((r) => backsIntent(tagsOf(r.restaurantId)))) return results;
-
-  const query = keys.length
-    ? `${keys.join(", ")} — somewhere we can do this`
-    : "activities, things to do — somewhere we can do this";
-
-  let extra: VenueSearchResult[];
   try {
-    const found = await searchAndFetchVenues(query, { limit: 8, threshold: 0.25 });
-    extra = found.results.filter((r) => {
-      const tags = Array.isArray((found.venueData.get(r.restaurantId) as any)?.activities)
-        ? ((found.venueData.get(r.restaurantId) as any).activities as unknown[]).map(String)
-        : [];
-      if (!backsIntent(tags)) return false;
-      // Carry the row over so the caller can render its line.
-      if (!venueData.has(r.restaurantId)) {
-        venueData.set(r.restaurantId, found.venueData.get(r.restaurantId)!);
-      }
-      return true;
-    });
+    const pool = await getAllRestaurants({ includeMenuless: true });
+    const seen = new Set(results.map((r) => r.restaurantId));
+    const tagged = pool.filter((r) => r.activities.length > 0 && !seen.has(r.id));
+    // A named activity keeps every venue that backs it; a generic "something to
+    // do" gets one best venue per distinct activity (the whole range, not a
+    // rating-ranked slice of it).
+    const extra = keys.length
+      ? tagged.filter((r) => r.activities.some((a) => keys.includes(a)))
+      : coverEveryActivity(tagged);
+
+    for (const r of extra) {
+      // Alias camelCase list items back to the view row shape the line builder reads.
+      venueData.set(r.id, {
+        id: r.id,
+        name: r.name,
+        location: r.location,
+        cuisines: r.cuisines,
+        vibes: r.vibes,
+        activities: r.activities,
+        cost_per_person: r.costPerPerson,
+        price_level: r.priceLevel,
+        menu_item_count: r.menuItemCount,
+      });
+    }
+    return [
+      ...results,
+      // Nominal similarity: these are exact tag matches, not embedding hits.
+      ...extra.map((r) => ({ restaurantId: r.id, restaurantName: r.name, similarity: 0.5 })),
+    ];
   } catch (err) {
     // The activity pass is an enhancement — never let it sink the snapshot.
-    console.warn("[concierge] activity search failed, using food results only:", err);
+    console.warn("[concierge] activity venue fetch failed, using food results only:", err);
     return results;
   }
-
-  if (!extra.length) return results;
-
-  const take = extra.slice(0, ACTIVITY_SLOTS);
-  // Drop the weakest food matches to make room rather than growing the prompt.
-  return [...results.slice(0, Math.max(1, results.length - take.length)), ...take];
 }
 
 /**
