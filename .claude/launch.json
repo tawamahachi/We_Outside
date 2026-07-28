@@ -14,13 +14,6 @@
       "runtimeArgs": ["-m", "http.server", "4178", "--directory", "landing"],
       "port": 4178,
       "autoPort": false
-    },
-    {
-      "name": "redesigns",
-      "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "http.server", "4179", "--directory", "app-redesigns"],
-      "port": 4179,
-      "autoPort": false
     }
   ]
 }
