@@ -936,7 +936,7 @@ Respond ONLY with valid JSON structure representing the plan.`;
       };
     }
 
-    // Retry up to 4 perturbed attempts when content comes back empty.
+    // Retry up to 4 perturbed attempts when content comes back empty or truncated.
     let generatedText = "";
     let finishReason = "unknown";
     // conciergeChat and composeItineraries both hit DeepSeek's json-mode blank
@@ -944,9 +944,20 @@ Respond ONLY with valid JSON structure representing the plan.`;
     // A blank returns near-instantly (empty content), so extra attempts are cheap
     // on time — only a genuine generation is slow, and we never do 3 of those.
     const maxAttempts = action === "conciergeChat" || action === "composeItineraries" ? 4 : 1;
+    // A `length` truncation also has content, so the blank check below would
+    // accept it — but its JSON is cut mid-object, parses to nothing, and drops
+    // the user to the safe fallback ("Sorry — I drifted…") with their whole turn
+    // lost. Retry those too. Unlike a blank, a truncation costs a FULL
+    // generation, so it gets one extra attempt rather than the whole budget —
+    // four back-to-back max-token generations would risk the 150s edge wall clock.
+    let truncationRetries = 1;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       ({ content: generatedText, finishReason } = await callDeepSeek(attempt));
-      if (generatedText.trim()) break;
+      if (generatedText.trim()) {
+        if (finishReason !== "length" || truncationRetries-- <= 0) break;
+        console.warn(`DeepSeek truncated (finish_reason=length), attempt ${attempt}/${maxAttempts} — retrying`);
+        continue;
+      }
       console.warn(`DeepSeek empty content (finish_reason=${finishReason}), attempt ${attempt}/${maxAttempts}`);
     }
 

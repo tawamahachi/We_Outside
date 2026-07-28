@@ -171,6 +171,66 @@ function warnPlannerOnce(key: string, message: string, detail?: unknown): void {
   console.warn(message, detail);
 }
 
+// ─── AI combo survival counters ──────────────────────────────────────────────
+// Answers one question: how often does a DeepSeek combo actually reach the user
+// instead of being thrown out and replaced by the deterministic builder? The AI
+// combo path costs three parallel edge calls, the blank-response retries and the
+// whole repair layer below — if survival is low it isn't paying for itself and
+// the model should write copy only.
+//
+// Read `survivalPct` off the `[ai-planner][combo-stats]` log line, or call
+// `getComboStats()` after a generation.
+//
+// ponytail: module-level counters, not a telemetry pipeline — a client never
+// generates two plans at once. Wire to a table only if this has to answer the
+// question across all users rather than one session.
+export interface ComboStats {
+  /** AI combos that reached de-duplication (the ones with a shot at surviving). */
+  seen: number;
+  /** Rejected in dedupe: no food anchor, under-portioned, or gutted by de-duping. */
+  replaced: number;
+  /** Rejected in sanitisation: all-non-food, or drink-only. */
+  discarded: number;
+  /** Stops where the AI returned no usable combo at all (never reach `seen`). */
+  stopsEmpty: number;
+  /** Compose calls that failed outright — that plan stayed fully deterministic. */
+  callsFailed: number;
+}
+
+const _comboStats: ComboStats = {
+  seen: 0,
+  replaced: 0,
+  discarded: 0,
+  stopsEmpty: 0,
+  callsFailed: 0,
+};
+
+function resetComboStats(): void {
+  _comboStats.seen = 0;
+  _comboStats.replaced = 0;
+  _comboStats.discarded = 0;
+  _comboStats.stopsEmpty = 0;
+  _comboStats.callsFailed = 0;
+}
+
+/** Snapshot of the last generation's AI-combo survival counters. */
+export function getComboStats(): ComboStats {
+  return { ..._comboStats };
+}
+
+function reportComboStats(label: string): void {
+  const { seen, replaced, discarded } = _comboStats;
+  // `seen === 0` with `callsFailed > 0` means the AI never produced anything to
+  // measure — a survival rate would be a divide-by-zero dressed up as a number.
+  const survivalPct = seen > 0
+    ? Math.round(((seen - replaced - discarded) / seen) * 100)
+    : null;
+  console.log(
+    `[ai-planner][combo-stats] ${label}`,
+    JSON.stringify({ ..._comboStats, survivalPct }),
+  );
+}
+
 
 function buildOfflinePlans(
   budget: number,
@@ -581,13 +641,18 @@ async function _selectAndCompose(
     return null;
   };
 
+  resetComboStats();
   const aiOptions = await Promise.all(skeletons.map(composeOne));
   const enhanced = aiOptions.some(Boolean)
     ? mergeAiIntoSkeletons(skeletons, aiOptions, people, mealType)
     : null;
 
   const finalPlans = enhanced ?? deterministicPlans;
+  // NB: when `enhanced` is null this sanitises deterministic plans, so any
+  // `discarded` here is not the model's fault. `callsFailed === skeletons.length`
+  // with `seen === 0` is the tell.
   const sanitised = sanitiseAIPlans(finalPlans);
+  reportComboStats("generate");
   return {
     plans: sanitised.length ? sanitised : deterministicPlans,
     skeletons,
@@ -759,6 +824,7 @@ export async function reshufflePlanMeals(
     : [];
 
   const base = skeletonToPlan(skeleton, params.context?.mealType);
+  resetComboStats();
   try {
     const { data, error } = await supabase.functions.invoke("curate-vibe", {
       body: {
@@ -790,6 +856,9 @@ export async function reshufflePlanMeals(
     }
   } catch (err) {
     warnPlannerOnce("reshuffle-failed", "[ai-planner] reshuffle failed, using deterministic", err);
+  } finally {
+    // finally, not after the try — every success path returns from inside it.
+    reportComboStats("reshuffle");
   }
   return base;
 }
@@ -951,11 +1020,16 @@ function dedupeStopMealOptions(
   // or a bar platter is a normal order — only require an anchor exists there.
   const coversParty = (items: MealItem[]) =>
     !enforceFoodCoverage || foodPortions(items) >= people || hasPlatter(items);
+  _comboStats.seen += combos.length;
   return combos.map((combo, ci) => {
     // Drink-only AI combo (no food anchor) or one delivered under-portioned
     // (one burger for a table of three, straight from the model) — replace
     // with the complete deterministic set for this slot instead.
     if (!comboHasAnchor(combo.items) || !coversParty(combo.items)) {
+      // Counts as a rejection whether or not a fallback existed to swap in —
+      // the measurement is "did the model produce a usable combo", and a missing
+      // fallback means a bad combo reached the user, not that the AI succeeded.
+      _comboStats.replaced += 1;
       const swap = fallback[ci] ?? combo;
       markUsed(swap);
       return swap;
@@ -979,6 +1053,7 @@ function dedupeStopMealOptions(
     } else {
       // De-duping gutted the combo (lost its anchor, or can no longer feed the
       // whole party) — swap in the unique deterministic fallback.
+      _comboStats.replaced += 1;
       next = fallback[ci] ?? combo;
     }
     markUsed(next);
@@ -987,8 +1062,9 @@ function dedupeStopMealOptions(
 }
 
 /** Overlay AI combos + copy onto skeletons; venues/order/times stay code-owned.
- *  A null entry (that plan's compose call failed) keeps its deterministic base. */
-function mergeAiIntoSkeletons(
+ *  A null entry (that plan's compose call failed) keeps its deterministic base.
+ *  Exported for unit testing (see tests/lib/combo-stats.test.ts). */
+export function mergeAiIntoSkeletons(
   skeletons: ItineraryPlanSkeleton[],
   aiOptions: Array<AiComposeOption | null>,
   people: number,
@@ -997,7 +1073,10 @@ function mergeAiIntoSkeletons(
   return skeletons.map((skeleton, i) => {
     const ai = aiOptions[i];
     const base = skeletonToPlan(skeleton, mealType);
-    if (!ai || !Array.isArray(ai.stops)) return base;
+    if (!ai || !Array.isArray(ai.stops)) {
+      _comboStats.callsFailed += 1;
+      return base;
+    }
 
     const itinerary = base.itinerary.map((stop, j) => {
       const aiStop = ai.stops?.[j];
@@ -1030,6 +1109,9 @@ function mergeAiIntoSkeletons(
       // drinks stops legitimately share (a fondant, a bar platter).
       const role = String(skelStop?.role ?? "").toLowerCase();
       const enforceFoodCoverage = role === "dinner" || role === "lunch";
+      // cleaned === [] never reaches dedupe, so it would be invisible to `seen` —
+      // count it separately or a model returning nothing looks like a clean run.
+      if (!cleaned.length) _comboStats.stopsEmpty += 1;
       const deduped = cleaned.length
         ? dedupeStopMealOptions(cleaned, skelStop?.fallbackMealOptions ?? [], budget, people, enforceFoodCoverage)
         : cleaned;
@@ -1093,6 +1175,7 @@ function sanitiseAIPlans(plans: AIPlan[]): AIPlan[] {
 
         if (foodItems.length === 0) {
           // Entire combo was non-food — discard it
+          _comboStats.discarded += 1;
           warnPlannerOnce(
             `sanitise-combo-empty-${plan.plan_title}-${option.combo_name}`,
             `[ai-planner] discarded non-food combo: "${option.combo_name}" at "${stop.location}"`,
@@ -1104,6 +1187,7 @@ function sanitiseAIPlans(plans: AIPlan[]): AIPlan[] {
         // that isn't a beverage. Drink-only combos (espresso ×3, teas + water)
         // are never shown, regardless of how many drinks they bundle.
         if (!comboHasAnchor(foodItems)) {
+          _comboStats.discarded += 1;
           warnPlannerOnce(
             `sanitise-combo-noanchor-${plan.plan_title}-${option.combo_name}`,
             `[ai-planner] discarded drink-only combo: "${option.combo_name}"`,
