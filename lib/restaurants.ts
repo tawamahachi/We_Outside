@@ -25,7 +25,7 @@ import {
 } from "./venue-tags";
 import type { MealItem, MealOption } from "./plan-types";
 import { comboTotal, foldDuplicateItems, itemLineTotal } from "./plan-types";
-import { matchVenueRows, searchVenuesByIntent } from "./venue-search";
+import { matchVenueRows } from "./venue-search";
 import { normalizeVibe } from "./vibes";
 
 type RestaurantRow = Database["public"]["Tables"]["restaurants"]["Row"];
@@ -1495,9 +1495,13 @@ export function assignItineraryVenues(
  * Select venues for 3 distinct plan options, then fetch menus and build combos.
  * Wraps the pure `assignItineraryVenues` with DB I/O.
  *
- * RAG enhancement: when embeddings are available, uses semantic search to
- * pre-filter the venue pool to the most relevant candidates. Falls back to
- * the full pool if RAG fails.
+ * ponytail: no semantic pre-filter here — every input to this path (vibe,
+ * cuisine, activity, mealType) is a closed-vocabulary chip, so `rankFoodCandidates`
+ * matches those tags exactly and with the weights we actually tuned (+100 cuisine
+ * vs +40 vibe). Embedding them into a sentence only blurred that, and cost an
+ * `embed-query` round trip inside the 12s selection race in ai-planner. RAG still
+ * runs on the free-text surfaces (concierge, home feed, meal-finder) where it earns
+ * its keep. Revisit if this path ever takes free text.
  */
 export async function selectItineraryVenues(
   criteria: ItineraryCriteria,
@@ -1514,55 +1518,25 @@ export async function selectItineraryVenues(
     if (pinned.length >= 1) pool = pinned;
   }
 
-  // ── RAG-powered pool filtering ──────────────────────────────────────────────
-  // Use semantic search to narrow the pool to the most relevant venues for this
-  // plan request. Falls back to the full pool on any failure.
-  if (!criteria.pinnedVenueNames?.length) {
-    try {
-      const queryParts: string[] = [];
-      if (criteria.vibe) queryParts.push(criteria.vibe);
-      if (criteria.cuisines?.length) queryParts.push(criteria.cuisines.join(" "));
-      if (criteria.activities?.length) queryParts.push(criteria.activities.join(" "));
-      if (criteria.location && criteria.location.toLowerCase() !== "anywhere") {
-        queryParts.push(criteria.location);
-      }
-      if (criteria.budget) queryParts.push(`$${criteria.budget} per person`);
-      queryParts.push(criteria.mealType?.trim() || "dinner", "restaurant");
-
-      const searchQuery = queryParts.join(" ").trim();
-      if (searchQuery) {
-        const excluded = new Set(
-          (criteria.excludedVenueNames ?? []).map((n) => n.trim().toLowerCase()),
-        );
-        // Exclusions are names (not IDs), so filter results rather than pass excludeIds.
-        // assignItineraryVenues also excludes downstream; this keeps RAG's 30
-        // slots from being wasted on venues that will be dropped anyway.
-        const ragResults = (
-          await searchVenuesByIntent(searchQuery, { limit: 30, threshold: 0.2 })
-        ).filter((r) => !excluded.has(r.restaurantName.trim().toLowerCase()));
-
-        if (ragResults.length >= 6) {
-          // Map RAG results back to the full pool items (which have full RestaurantListItem data)
-          const ragIds = new Set(ragResults.map((r) => r.restaurantId));
-          const ragPool = pool.filter((r) => ragIds.has(r.id));
-
-          // Only use RAG pool if it has enough venues for a meaningful plan
-          if (ragPool.length >= 6) {
-            pool = ragPool;
-          }
-        }
-      }
-    } catch (err) {
-      // RAG failed — fall back to the full pool (existing behaviour)
-      console.warn("[restaurants] RAG pool filtering failed, using full pool", err);
-    }
-
-    // Location fallback: if RAG didn't narrow things, try the old location filter
-    if (criteria.location && criteria.location.trim() && criteria.location.toLowerCase() !== "anywhere") {
-      const loc = criteria.location.trim().toLowerCase();
-      const localPool = pool.filter((r) => r.location.toLowerCase().includes(loc));
-      if (localPool.length >= 2) pool = localPool;
-    }
+  // Suburb is a PREFERENCE, not a hard filter: narrow to it only when it holds
+  // enough venues to fill all 3 variants, otherwise plan city-wide. At >= 2 a
+  // thin suburb (2 venues in Avondale) starved the third variant entirely and
+  // the user saw 2 plans instead of 3 — venues never repeat across variants, so
+  // the pool must cover every slot. Same arithmetic as assignItineraryVenues's
+  // exclusion fallback, for the same reason.
+  //
+  // Everything else the user picked (vibe/cuisine/activity/mealType) is scored
+  // in rankFoodCandidates, which sees the whole pool — ~160 rows sorted in
+  // memory is not a bottleneck worth pre-filtering over the network.
+  if (
+    !criteria.pinnedVenueNames?.length &&
+    criteria.location?.trim() &&
+    criteria.location.toLowerCase() !== "anywhere"
+  ) {
+    const loc = criteria.location.trim().toLowerCase();
+    const localPool = pool.filter((r) => r.location.toLowerCase().includes(loc));
+    const minLocal = Math.max(1, Math.min(criteria.stops ?? 3, STOP_DEFS.length)) * 3;
+    if (localPool.length >= minLocal) pool = localPool;
   }
 
   let rawByVariant = assignItineraryVenues(pool, criteria);

@@ -29,8 +29,7 @@ interface SoftCardProps {
 
 /**
  * The signature "Golden Hour" surface: a rounded panel floating on a warm,
- * diffuse soft shadow. Pressable cards spring gently inward on touch — calm and
- * premium rather than the hard, tactile block-shift of {@link OffsetShadowCard}.
+ * diffuse soft shadow. Pressable cards spring gently inward on touch.
  */
 export function SoftCard({
   children,

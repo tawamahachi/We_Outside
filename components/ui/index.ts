@@ -1,13 +1,7 @@
 export { PressableScale } from "./PressableScale";
 export { BrandMark } from "./BrandMark";
-export { OffsetShadowCard } from "./OffsetShadowCard";
 export { SoftCard } from "./SoftCard";
 export { TiltCard } from "./TiltCard";
 export { ScanlineOverlay } from "./ScanlineOverlay";
-export { SectionLabel } from "./SectionLabel";
-export { ParallaxHero } from "./ParallaxHero";
-export { GlassPanel } from "./GlassPanel";
-export { Marquee } from "./Marquee";
-export { ExtrudedText } from "./ExtrudedText";
 export { RouteTimeline } from "./RouteTimeline";
 export { DesktopContainer } from "./DesktopContainer";

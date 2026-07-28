@@ -1,13 +1,10 @@
 import { Platform } from "react-native";
-import { Easing, type WithSpringConfig, type WithTimingConfig } from "react-native-reanimated";
+import { type WithSpringConfig } from "react-native-reanimated";
 
 /**
- * Elevated-brutalist design tokens.
- *
- * The app's identity is a terminal / monospace "WE OUTSIDE" system. This module
- * keeps that DNA (mono type, hard borders, uppercase) but layers on the depth
- * and motion language used across the revamped UI: solid offset shadows, spring
- * press feedback, parallax + pseudo-3D tilt, and animated section labels.
+ * "Golden Hour" design tokens: editorial serif + sans type, warm diffuse
+ * shadows, soft radii, and spring press feedback. The mono face survives from
+ * the original terminal-brutalist system for labels and numerics.
  */
 
 export const mono = Platform.select({
@@ -46,25 +43,6 @@ export const enterSpring: WithSpringConfig = {
   stiffness: 140,
   mass: 0.9,
 };
-
-export const smoothTiming: WithTimingConfig = {
-  duration: 480,
-  easing: Easing.bezier(0.22, 1, 0.36, 1),
-};
-
-/** Signature hard offset-shadow depth (neo-brutalist "block" shadow). */
-export const DEPTH = {
-  sm: 4,
-  md: 6,
-  lg: 9,
-} as const;
-
-/** Standard tracking for uppercase mono labels. */
-export const TRACK = {
-  tight: -1,
-  label: 2,
-  wide: 4,
-} as const;
 
 export const RADIUS = {
   none: 0,

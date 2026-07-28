@@ -59,7 +59,6 @@
         }
       ],
       "expo-web-browser",
-      "expo-video",
       "expo-secure-store"
     ],
     "experiments": {
