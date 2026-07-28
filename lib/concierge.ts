@@ -105,9 +105,20 @@ async function getCurrentCoords(): Promise<LatLng | null> {
   const { status } = await Location.requestForegroundPermissionsAsync();
   if (status !== "granted") return null;
 
-  const position = await Location.getCurrentPositionAsync({
-    accuracy: Location.Accuracy.Highest,
-  });
+  // Suburb-level inference doesn't need Highest accuracy, and a cold Highest
+  // fix can sit 10s+ indoors. Balanced, bounded at 5s (mirroring the web
+  // branch), falling back to the OS's cached last-known position.
+  const currentFix = Location.getCurrentPositionAsync({
+    accuracy: Location.Accuracy.Balanced,
+  }).catch(() => null);
+  let position = await Promise.race([
+    currentFix,
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000)),
+  ]);
+  if (!position) {
+    position = await Location.getLastKnownPositionAsync().catch(() => null);
+  }
+  if (!position) return null;
 
   return {
     latitude: position.coords.latitude,
@@ -496,7 +507,23 @@ async function buildVenueSnapshotRAG(
   }
 }
 
-export async function inferCurrentArea(): Promise<string> {
+// Every inference pays a GPS fix + two venue-feed downloads, and the home tab,
+// plan tab and every concierge turn all call it — cache one result briefly.
+// Caching the promise (not the value) also dedupes concurrent callers, e.g.
+// the home and plan tabs mounting together at app start.
+let _areaPromise: Promise<string> | null = null;
+let _areaPromiseAt = 0;
+const AREA_CACHE_TTL_MS = 5 * 60 * 1000;
+
+export function inferCurrentArea(): Promise<string> {
+  if (!_areaPromise || Date.now() - _areaPromiseAt >= AREA_CACHE_TTL_MS) {
+    _areaPromiseAt = Date.now();
+    _areaPromise = inferCurrentAreaUncached().catch(() => "");
+  }
+  return _areaPromise;
+}
+
+async function inferCurrentAreaUncached(): Promise<string> {
   const coords = await getCurrentCoords().catch(() => null);
   if (!coords) return "";
 
@@ -625,7 +652,8 @@ function fallbackConciergeResponse(
     {
       title: "Balanced local circuit",
       summary: `A steadier ${timeLabel} option with strong value per person and a little more breathing room.`,
-      budget: Math.max(20, Math.round(baseBudget * 0.85)),
+      // No hard floor — a $20 minimum used to blow past tighter stated budgets.
+      budget: Math.round(baseBudget * 0.85),
       vibe: vibe === "LIVELY" ? "COZY" : vibe,
       location,
       cuisine: cuisine || "Any",
@@ -638,7 +666,8 @@ function fallbackConciergeResponse(
     {
       title: "Wildcard move",
       summary: `A higher-variance route for when the group wants a stronger vibe shift instead of the safest pick.`,
-      budget: Math.round(baseBudget * 1.05),
+      // Stays inside the stated budget — the "stretch" is vibe, not spend.
+      budget: baseBudget,
       vibe: timeLabel === "evening" ? "UPSCALE" : "HIDDEN GEM",
       location,
       cuisine: cuisine || "Fusion",
@@ -714,10 +743,11 @@ function matchKnownVenue(name: string, knownVenues: Set<string>): string | null 
   return null;
 }
 
-function normalizeResponse(
+export function normalizeResponse(
   raw: any,
   knownVenues = new Set<string>(),
   venueActivities = new Map<string, string[]>(),
+  prior?: ConciergeUnderstanding,
 ): ConciergeResponse | null {
   // Valid as long as there's a reply OR some options — a gathering-phase turn
   // legitimately has zero options, so we no longer reject on that.
@@ -726,6 +756,19 @@ function normalizeResponse(
   const reply = toNullableString(raw.reply);
   const rawOptions = Array.isArray(raw.options) ? raw.options : [];
   if (!reply && rawOptions.length === 0) return null;
+
+  const understanding = normalizeUnderstanding(raw.understanding);
+  // The user's stated per-person budget is ground truth for every route. The
+  // model sometimes emits a venue's ~$/person price as the route budget (a
+  // "$15 each" ask became a "$20 total" plan), so pin options to what the
+  // user actually said, falling back to the understanding carried from
+  // earlier turns.
+  const statedBudget =
+    understanding.budget && understanding.budget > 0
+      ? understanding.budget
+      : prior?.budget && prior.budget > 0
+        ? prior.budget
+        : null;
 
   const options: ConciergeOption[] = rawOptions
     .slice(0, 3)
@@ -768,7 +811,7 @@ function normalizeResponse(
       return {
         title: String(option.title ?? `Option ${index + 1}`),
         summary: String(option.summary ?? ""),
-        budget: Number(option.budget ?? 50),
+        budget: statedBudget ?? Number(option.budget ?? 50),
         vibe: String(option.vibe ?? "COZY"),
         location: String(option.location ?? "Harare"),
         cuisine: String(option.cuisine ?? ""),
@@ -791,7 +834,7 @@ function normalizeResponse(
   return {
     phase,
     reply: reply ?? "Here are a few moves worth considering.",
-    understanding: normalizeUnderstanding(raw.understanding),
+    understanding,
     quick_replies: Array.isArray(raw.quick_replies)
       ? raw.quick_replies.slice(0, 4).map((item: unknown) => String(item)).filter(Boolean)
       : [],
@@ -818,8 +861,10 @@ export async function runConciergeChat(
   const latestUserMessage =
     [...turns].reverse().find((turn) => turn.role === "user")?.content ?? "";
 
-  const prefs = await loadStoredPrefs();
-  const area = await inferCurrentArea().catch(() => "");
+  const [prefs, area] = await Promise.all([
+    loadStoredPrefs(),
+    inferCurrentArea().catch(() => ""),
+  ]);
 
   // Use RAG-powered venue search: finds venues semantically matching the user's
   // intent instead of dumping the top 30 popular venues into every prompt.
@@ -856,6 +901,11 @@ export async function runConciergeChat(
     return fallbackConciergeResponse(turns, prefs, area, currentUnderstanding);
   }
 
-  const normalized = normalizeResponse(data?.data, snapshot.names, snapshot.venueActivities);
+  const normalized = normalizeResponse(
+    data?.data,
+    snapshot.names,
+    snapshot.venueActivities,
+    currentUnderstanding,
+  );
   return normalized ?? fallbackConciergeResponse(turns, prefs, area, currentUnderstanding);
 }

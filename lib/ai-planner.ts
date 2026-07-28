@@ -569,10 +569,11 @@ async function _selectAndCompose(
 
   let skeletons: ItineraryPlanSkeleton[] = [];
   let selectionTimedOut = false;
+  let selectionTimer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const selectionTimeout = new Promise<ItineraryPlanSkeleton[]>((resolve) =>
-      setTimeout(() => { selectionTimedOut = true; resolve([]); }, 12000),
-    );
+    const selectionTimeout = new Promise<ItineraryPlanSkeleton[]>((resolve) => {
+      selectionTimer = setTimeout(() => { selectionTimedOut = true; resolve([]); }, 12000);
+    });
     skeletons = await Promise.race([
       selectItineraryVenues({
         budget, vibe, cuisines, activities, people, stops, excludedVenueNames, location, pinnedVenueNames, mealType,
@@ -591,6 +592,8 @@ async function _selectAndCompose(
       throw new Error("CONNECTIVITY_NO_INTERNET");
     }
     warnPlannerOnce("selection-failed", "[ai-planner] venue selection failed", err);
+  } finally {
+    clearTimeout(selectionTimer);
   }
 
   if (!skeletons.length) {
@@ -609,24 +612,40 @@ async function _selectAndCompose(
     skeleton: ItineraryPlanSkeleton,
   ): Promise<AiComposeOption | null> => {
     try {
-      const { data, error } = await supabase.functions.invoke("curate-vibe", {
-        body: {
-          action: "composeItineraries",
-          people,
-          budget,
-          vibe,
-          cuisine: cuisine ?? "",
-          activity: activity ?? "",
-          location: location ?? "",
-          transport: transport ?? "",
-          occasion: context?.occasion ?? "",
-          dietary: context?.dietary ?? "",
-          notes: context?.notes ?? "",
-          mealType: mealType ?? "",
-          drinks: context?.drinks ?? "",
-          plans: [toEdgeSkeleton(skeleton)],
-        },
-      });
+      // Bound the edge call: curate-vibe's internal retries can ride toward its
+      // 150s wall clock — eventually give up and let the deterministic plan
+      // stand. Measured: a legit compose takes ~35-55s (worse cold), so 120s
+      // only cuts genuine hangs, never a slow-but-real generation.
+      let composeTimer: ReturnType<typeof setTimeout> | undefined;
+      const raced = await Promise.race([
+        supabase.functions.invoke("curate-vibe", {
+          body: {
+            action: "composeItineraries",
+            people,
+            budget,
+            vibe,
+            cuisine: cuisine ?? "",
+            activity: activity ?? "",
+            location: location ?? "",
+            transport: transport ?? "",
+            occasion: context?.occasion ?? "",
+            dietary: context?.dietary ?? "",
+            notes: context?.notes ?? "",
+            mealType: mealType ?? "",
+            drinks: context?.drinks ?? "",
+            plans: [toEdgeSkeleton(skeleton)],
+          },
+        }),
+        new Promise<null>((resolve) => {
+          composeTimer = setTimeout(() => resolve(null), 120000);
+        }),
+      ]);
+      clearTimeout(composeTimer);
+      if (!raced) {
+        warnPlannerOnce("compose-timeout", "[ai-planner] AI compose timed out, using deterministic plans");
+        return null;
+      }
+      const { data, error } = raced;
       const options = (data?.data as AIPlansResponse | undefined)?.options;
       if (!error && Array.isArray(options) && options.length) {
         return options[0] as AiComposeOption;
@@ -674,14 +693,18 @@ export async function generateAIPlans(
 ): Promise<AIPlan[]> {
   // ── Quota check ──────────────────────────────────────────────────────────
   let quotaSource = "free_quota";
+  let userId: string | undefined;
   try {
+    // getSession() is a local read; getUser() is a round trip to the auth
+    // server, and the RPCs only need the id.
     const {
-      data: { user },
-    } = await supabase.auth.getUser();
+      data: { session },
+    } = await supabase.auth.getSession();
+    userId = session?.user?.id;
 
-    if (user) {
+    if (userId) {
       const { data: quota } = await supabase.rpc("check_ai_plan_quota", {
-        p_user_id: user.id,
+        p_user_id: userId,
       });
 
       const q = quota as Record<string, unknown> | null;
@@ -713,18 +736,19 @@ export async function generateAIPlans(
   );
 
   // ── Increment usage after a successful generation ──
-  try {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (user) {
-      await supabase.rpc("increment_ai_plan_usage", {
-        p_user_id: user.id,
-        p_source: quotaSource === "subscription" ? "subscription" : quotaSource,
-      });
-    }
-  } catch {
-    // Non-critical — don't fail the plan generation
+  // Fire-and-forget: bookkeeping must not gate rendering the finished plans.
+  if (userId) {
+    const args = {
+      p_user_id: userId,
+      p_source: quotaSource === "subscription" ? "subscription" : quotaSource,
+    };
+    void (async () => {
+      try {
+        await supabase.rpc("increment_ai_plan_usage", args);
+      } catch {
+        // Non-critical — don't fail the plan generation
+      }
+    })();
   }
 
   return plans;
@@ -743,14 +767,18 @@ export async function generateAIPlansWithSkeletons(
   context?: PlanContext,
 ): Promise<{ plans: AIPlan[]; skeletons: ItineraryPlanSkeleton[] }> {
   let quotaSource = "free_quota";
+  let userId: string | undefined;
   try {
+    // getSession() is a local read; getUser() is a round trip to the auth
+    // server, and the RPCs only need the id.
     const {
-      data: { user },
-    } = await supabase.auth.getUser();
+      data: { session },
+    } = await supabase.auth.getSession();
+    userId = session?.user?.id;
 
-    if (user) {
+    if (userId) {
       const { data: quota } = await supabase.rpc("check_ai_plan_quota", {
-        p_user_id: user.id,
+        p_user_id: userId,
       });
 
       const q = quota as Record<string, unknown> | null;
@@ -780,18 +808,19 @@ export async function generateAIPlansWithSkeletons(
     budget, vibe, location, transport, people, stops, cuisine, activity, excludedVenueNames, undefined, context,
   );
 
-  try {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (user) {
-      await supabase.rpc("increment_ai_plan_usage", {
-        p_user_id: user.id,
-        p_source: quotaSource === "subscription" ? "subscription" : quotaSource,
-      });
-    }
-  } catch {
-    // Non-critical
+  // Fire-and-forget: bookkeeping must not gate rendering the finished plans.
+  if (userId) {
+    const args = {
+      p_user_id: userId,
+      p_source: quotaSource === "subscription" ? "subscription" : quotaSource,
+    };
+    void (async () => {
+      try {
+        await supabase.rpc("increment_ai_plan_usage", args);
+      } catch {
+        // Non-critical
+      }
+    })();
   }
 
   return result;

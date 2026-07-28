@@ -462,6 +462,9 @@ export function venueImageSource(image?: string | null): { uri: string } | numbe
 
 let _listCache: RestaurantListItem[] | null = null;
 let _listCacheTime = 0;
+// Menu-less pool (planner activity stops + concierge) — same feed, no menu filter.
+let _menulessCache: RestaurantListItem[] | null = null;
+let _menulessCacheTime = 0;
 const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 const LIST_CACHE_KEY = "@restaurant_list_cache_v5";
 
@@ -533,6 +536,8 @@ async function persistRestaurantList(
 export function invalidateCache(): void {
   _listCache = null;
   _listCacheTime = 0;
+  _menulessCache = null;
+  _menulessCacheTime = 0;
 }
 
 // ─── Public API ──────────────────────────────────────────────────────────────
@@ -605,14 +610,20 @@ export async function getAllRestaurants(
     ? new Set<string>()
     : new Set(await getExcludedRestaurantSlugs());
 
-  // The planner's activity stops need menu-less venues too. This pool is not
-  // cached (used occasionally) and skips the menu_item_count > 0 filter.
+  // The planner's activity stops need menu-less venues too. This pool skips the
+  // menu_item_count > 0 filter, so it gets its own cache — every plan generation
+  // hits it, and re-downloading the full feed each tap cost seconds.
   if (options.includeMenuless) {
+    if (_menulessCache && Date.now() - _menulessCacheTime < CACHE_TTL) {
+      return filterExcludedRestaurants(_menulessCache, excludedSlugs);
+    }
     const data = await getVenueFeed();
     if (!data.length) {
       return filterExcludedRestaurants(_listCache ?? [], excludedSlugs);
     }
     const items = data.map(mapListRow);
+    _menulessCache = items;
+    _menulessCacheTime = Date.now();
     return filterExcludedRestaurants(items, excludedSlugs);
   }
 
@@ -1700,8 +1711,18 @@ export async function selectItineraryVenues(
     Array.from(
       new Set(plans.flatMap((v) => v.stops.filter((s) => !s.isActivity).map((s) => s.restaurant.id))),
     );
+  const collectActivityIds = (plans: RawItineraryPlan[]) =>
+    Array.from(
+      new Set(plans.flatMap((v) => v.stops.filter((s) => s.isActivity).map((s) => s.restaurant.id))),
+    );
   const people = Math.max(1, criteria.people ?? 2);
-  const menus = await getMenuItemsForRestaurants(collectFoodIds(rawByVariant));
+  // Tickets don't depend on the feedability gate below (it never trims activity
+  // venues), so fetch them concurrently with the menus instead of after.
+  const initialActivityIds = collectActivityIds(rawByVariant);
+  const [menus, tickets] = await Promise.all([
+    getMenuItemsForRestaurants(collectFoodIds(rawByVariant)),
+    getActivityTicketItems(initialActivityIds),
+  ]);
 
   // ── Feedability gate: re-pick venues whose menus can't feed the party ────────
   // A café of $2 teas with one $18 pasta ranks well on cost but can't serve a
@@ -1711,9 +1732,7 @@ export async function selectItineraryVenues(
     // Never trim a venue that's also carrying an activity stop: dropping it from
     // the pool un-designates it on the retry pass, and the activity disappears
     // from the plan entirely.
-    const activityIds = new Set(
-      rawByVariant.flatMap((v) => v.stops.filter((s) => s.isActivity).map((s) => s.restaurant.id)),
-    );
+    const activityIds = new Set(initialActivityIds);
     const unfeedable = new Set<string>();
     for (const v of rawByVariant) {
       for (const s of v.stops) {
@@ -1738,11 +1757,16 @@ export async function selectItineraryVenues(
     }
   }
 
-  const tickets = await getActivityTicketItems(
-    Array.from(
-      new Set(rawByVariant.flatMap((v) => v.stops.filter((s) => s.isActivity).map((s) => s.restaurant.id))),
-    ),
+  // The retry pass can hand an activity stop to a different venue — top up
+  // tickets for any newcomer ids (usually a no-op).
+  const newActivityIds = collectActivityIds(rawByVariant).filter(
+    (id) => !initialActivityIds.includes(id),
   );
+  if (newActivityIds.length) {
+    for (const [id, items] of await getActivityTicketItems(newActivityIds)) {
+      tickets.set(id, items);
+    }
+  }
 
   const usedItemsByVenue = new Map<string, Set<string>>();
   const eveningMeal = /^(dinner|supper)$/.test(criteria.mealType?.trim().toLowerCase() ?? "");

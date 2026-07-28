@@ -922,6 +922,12 @@ Respond ONLY with valid JSON structure representing the plan.`;
           max_tokens: action === "conciergeChat" ? 3000 : 6000,
           temperature,
         }),
+        // A hung connection otherwise rides to the platform's 150s wall — abort
+        // so the client's deterministic fallback takes over. Calibrated against
+        // measured runs: a legit 2-stop compose takes ~35-50s warm (~26 tok/s
+        // in json mode), so 110s only ever kills true hangs, and the error
+        // still clears the wall clock.
+        signal: AbortSignal.timeout(110_000),
       });
 
       if (!response.ok) {
