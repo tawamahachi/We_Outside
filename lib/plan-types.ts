@@ -83,6 +83,9 @@ export interface ItineraryItem {
   over_budget?: boolean;
   /** Per-person budget allotted to this stop (for the budget meter). */
   stop_budget?: number;
+  /** Activity stops only: why there's no price ("Free with your visit" /
+   *  "Price at door"). Shown instead of a dollar figure. */
+  cost_note?: string;
 }
 
 export interface AIPlan {

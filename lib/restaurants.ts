@@ -1152,6 +1152,10 @@ export interface ItineraryStopPlan {
   stopBudget: number;
   restaurant: RestaurantListItem;
   isActivity: boolean;
+  /** Activity stops: the activity that matched (e.g. "roller skating"). */
+  activityKeyword?: string;
+  /** Activity stops with no usable ticket price ("Free with your visit" / "Price at door"). */
+  costNote?: string;
   /** Priced menu items (empty for a pure activity venue). */
   menuItems: PlanMenuItem[];
   /** Deterministic combos with is_extra already computed (AI-failure fallback). */
@@ -1222,6 +1226,92 @@ async function getMenuItemsForRestaurants(
     out.set(item.restaurant_id, bucket);
   }
   return out;
+}
+
+export interface ActivityTicketItem {
+  name: string;
+  price: number | null;
+  category: string | null;
+}
+
+/** Every activity venue in Harare also sells food, so the ticket line has to be
+ *  found by category, not by "has a menu". Unlike the food fetch this keeps
+ *  null-priced rows — a cinema whose ticket prices we don't have is a different
+ *  answer from a bar where the live music is free. */
+async function getActivityTicketItems(
+  ids: string[],
+): Promise<Map<string, ActivityTicketItem[]>> {
+  const out = new Map<string, ActivityTicketItem[]>();
+  if (ids.length === 0) return out;
+  const { data } = await supabase
+    .from("menu_items")
+    .select("restaurant_id, name, price, menu_categories(name)")
+    .in("restaurant_id", ids);
+  for (const item of data ?? []) {
+    const bucket = out.get(item.restaurant_id) ?? [];
+    const cat = item.menu_categories as { name?: string | null } | null;
+    bucket.push({ name: item.name, price: item.price, category: cat?.name ?? null });
+    out.set(item.restaurant_id, bucket);
+  }
+  return out;
+}
+
+/** Categories/items that price the activity itself rather than the food.
+ *  Word-bounded on purpose: bare /fee/ matches "Coffee" and bare /pass/ matches
+ *  "Passion Fruit", which is how a $2 espresso becomes a cinema ticket. */
+const TICKET_TEXT =
+  /\b(tickets?|admissions?|entrance|entry|fees?|price list|sessions?|hire|rentals?|passe?s?)\b|^activit/i;
+/** Rows inside a ticket category that aren't standard adult admission: concession
+ *  tiers, and add-ons that undercut the real ticket (Road House files $1 "3D
+ *  Glasses" under MOVIE TICKETS, which would otherwise win on price). */
+const NOT_ADMISSION_TEXT =
+  /kid|child|under|senior|toddler|glasses|combo|popcorn|refill|\b\d+\s*(?:-|to)\s*\d+\s*(?:yr|year)/i;
+
+/**
+ * Resolve what an activity stop actually costs from the venue's own ticket
+ * rows. Returns a one-line "Tickets" option priced for the whole party, or a
+ * note when the venue has no usable price.
+ *
+ * ponytail: keyword matching is literal — CycleHub's "cycling" doesn't match its
+ * "Bicycle Hire" category, so it falls through to the cheapest ticket. Add a
+ * keyword→synonym map only if the activity vocabulary grows.
+ */
+export function pickActivityTicket(
+  items: ActivityTicketItem[],
+  activityKeyword: string | undefined,
+  people: number,
+): { option: MealOption } | { note: string } {
+  // Activity chips are plural ("movies"), venue categories singular
+  // ("MOVIE TICKETS") — strip the trailing s so the two meet.
+  const kw = (activityKeyword?.trim().toLowerCase() ?? "").replace(/s$/, "");
+  const text = (it: ActivityTicketItem) => `${it.category ?? ""} ${it.name}`.toLowerCase();
+  const matchesKeyword = (it: ActivityTicketItem) => !!kw && text(it).includes(kw);
+
+  const tickets = items.filter(
+    (it) => TICKET_TEXT.test(it.category ?? "") || TICKET_TEXT.test(it.name) || matchesKeyword(it),
+  );
+  // No ticket category at all — a restaurant whose "activity" is live music or a
+  // playground you don't pay for.
+  if (!tickets.length) return { note: "Free with your visit" };
+
+  // "PRICE LIST" at Roller's holds skating, bowling, VR and PS gaming — the
+  // keyword is what picks the one the plan actually booked.
+  const onKeyword = tickets.filter(matchesKeyword);
+  const scoped = onKeyword.length ? onKeyword : tickets;
+
+  const adult = scoped.filter((it) => !NOT_ADMISSION_TEXT.test(it.name));
+  const priced = (adult.length ? adult : scoped).filter((it) => (it.price ?? 0) > 0);
+  // Ticket rows exist but carry no prices (Road House Cinema).
+  if (!priced.length) return { note: "Price at door" };
+
+  const cheapest = priced.reduce((a, b) => ((b.price ?? 0) < (a.price ?? 0) ? b : a));
+  const party = Array.from({ length: Math.max(1, people) }, () => ({
+    name: cheapest.name,
+    price: cheapest.price ?? 0,
+    type: "ticket",
+  }));
+  // Infinity: a ticket price is what it is — nothing to flag as over-budget.
+  return { option: toMealOption(party, Infinity, "Tickets") };
 }
 
 /** Convert a priced combo into a MealOption: duplicate portions collapse into
@@ -1357,6 +1447,8 @@ export interface RawItineraryStop {
   stopBudget: number;
   restaurant: RestaurantListItem;
   isActivity: boolean;
+  /** Activity stops: the activity that matched (e.g. "roller skating"). */
+  activityKeyword?: string;
   reused: boolean;
 }
 
@@ -1475,9 +1567,12 @@ export function assignItineraryVenues(
         stopsForVariant.push({
           role: "activity",
           roleLabel: `${ACTIVITY_EMOJI[matched ?? ""] ?? "🎟️"} ${(matched ?? "Activity").toUpperCase()}`,
-          stopBudget: Math.round(budget * 0.2),
+          // Resolved from the venue's own ticket rows in selectItineraryVenues —
+          // an activity costs what it costs, not a slice of the slider.
+          stopBudget: 0,
           restaurant: pick,
           isActivity: true,
+          activityKeyword: matched,
           reused: false,
         });
       }
@@ -1579,6 +1674,12 @@ export async function selectItineraryVenues(
     }
   }
 
+  const tickets = await getActivityTicketItems(
+    Array.from(
+      new Set(rawByVariant.flatMap((v) => v.stops.filter((s) => s.isActivity).map((s) => s.restaurant.id))),
+    ),
+  );
+
   const usedItemsByVenue = new Map<string, Set<string>>();
   const eveningMeal = /^(dinner|supper)$/.test(criteria.mealType?.trim().toLowerCase() ?? "");
 
@@ -1587,9 +1688,16 @@ export async function selectItineraryVenues(
     title: VARIANT_COPY[variant].title,
     tagline: VARIANT_COPY[variant].tagline,
     stops: rawStops.map((s): ItineraryStopPlan => {
+      if (s.isActivity) {
+        // menuItems stays empty — the AI must never see the venue's 130 burgers.
+        const ticket = pickActivityTicket(tickets.get(s.restaurant.id) ?? [], s.activityKeyword, people);
+        return "option" in ticket
+          ? { ...s, stopBudget: ticket.option.combo_total, menuItems: [], fallbackMealOptions: [ticket.option] }
+          : { ...s, costNote: ticket.note, menuItems: [], fallbackMealOptions: [] };
+      }
       // Shuffle the menu so the AI payload (and the deterministic fallback) see a
       // varied item order — a recurring venue then yields different combos too.
-      const items = s.isActivity ? [] : shuffled(menus.get(s.restaurant.id) ?? [], Math.random);
+      const items = shuffled(menus.get(s.restaurant.id) ?? [], Math.random);
       const usedItems = usedItemsByVenue.get(s.restaurant.id) ?? new Set<string>();
       usedItemsByVenue.set(s.restaurant.id, usedItems);
       // Evening plans never pour coffee/tea in the round — except at a
@@ -1598,7 +1706,7 @@ export async function selectItineraryVenues(
       return {
         ...s,
         menuItems: items,
-        fallbackMealOptions: s.isActivity ? [] : buildStopCombos(items, s.stopBudget, usedItems, Math.random, people, excludeHot),
+        fallbackMealOptions: buildStopCombos(items, s.stopBudget, usedItems, Math.random, people, excludeHot),
       };
     }),
   }));

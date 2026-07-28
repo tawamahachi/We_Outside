@@ -863,11 +863,14 @@ function skeletonToPlan(skeleton: ItineraryPlanSkeleton, mealType?: string | nul
         ? `${s.roleLabel} at ${s.restaurant.name}`
         : `Dine at ${s.restaurant.name} (${s.roleLabel})`,
       location: `${s.restaurant.name} · ${s.restaurant.location}`,
-      estimated_cost_usd: s.isActivity ? s.stopBudget : Math.round(cheapest),
+      // Activity stops price off their ticket option too; with no ticket the
+      // stopBudget is 0, so an unpriced activity adds nothing to the total.
+      estimated_cost_usd: Math.round(cheapest),
       meal_options: s.fallbackMealOptions,
       is_activity: s.isActivity,
       over_budget: overBudget,
       stop_budget: s.stopBudget,
+      cost_note: s.costNote,
     };
   });
   const total = itinerary.reduce((sum, it) => sum + (it.estimated_cost_usd ?? 0), 0);
@@ -894,7 +897,11 @@ function toEdgeSkeleton(skeleton: ItineraryPlanSkeleton) {
       venue: s.restaurant.name,
       location: s.restaurant.location,
       stopBudget: s.stopBudget,
-      items: s.menuItems.slice(0, 14).map((it) => ({ name: it.name, price: it.price, type: it.type })),
+      // Activity stops send their ticket line (never the venue's food menu) so
+      // the model's one-line copy can't contradict the price we display.
+      items: s.isActivity
+        ? s.fallbackMealOptions.flatMap((c) => c.items).map((it) => ({ name: it.dish, price: it.price, type: "ticket" }))
+        : s.menuItems.slice(0, 14).map((it) => ({ name: it.name, price: it.price, type: it.type })),
     })),
   };
 }
@@ -1070,7 +1077,8 @@ function sanitiseAIPlans(plans: AIPlan[]): AIPlan[] {
     const cleanedItinerary: ItineraryItem[] = [];
 
     for (const stop of plan.itinerary ?? []) {
-      // Activity stops (cinema, bowling, …) carry no meal combos — keep as-is.
+      // Activity stops (cinema, bowling, …) carry a code-owned ticket option, not
+      // model output — keep as-is, the food filters below would strip it.
       if (stop.is_activity) {
         cleanedItinerary.push(stop);
         continue;

@@ -176,23 +176,26 @@ export function RouteTimeline({ stops, onSave, onShare, saving, saved }: RouteTi
                   </Text>
                 </View>
 
-                {/* budget meter */}
+                {/* cost: a fixed ticket price for activities, a budget meter for food */}
                 <View style={{ paddingHorizontal: 16, marginTop: 14 }}>
                   <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 6 }}>
                     <Text style={{ fontFamily: sans, fontSize: 11, color: colors.textSecondary }}>
                       {isActivity ? "Est. cost" : over ? "Over budget" : "Within budget"}
                     </Text>
                     <Text style={{ fontFamily: sans, fontSize: 12, fontWeight: "700", color: over ? OVER : colors.accent }}>
-                      ${spend} / ${Math.round(stopBudget)}
+                      {isActivity ? (stop.cost_note ?? `$${spend}`) : `$${spend} / $${Math.round(stopBudget)}`}
                     </Text>
                   </View>
-                  <View style={{ height: 8, borderRadius: 999, backgroundColor: colors.background, overflow: "hidden" }}>
-                    <View style={{ width: `${ratio * 100}%`, height: "100%", borderRadius: 999, backgroundColor: over ? OVER : WITHIN }} />
-                  </View>
+                  {/* no meter on an activity — a ticket price isn't spend against a budget */}
+                  {isActivity ? null : (
+                    <View style={{ height: 8, borderRadius: 999, backgroundColor: colors.background, overflow: "hidden" }}>
+                      <View style={{ width: `${ratio * 100}%`, height: "100%", borderRadius: 999, backgroundColor: over ? OVER : WITHIN }} />
+                    </View>
+                  )}
                 </View>
 
-                {/* meal combos (food stops only) */}
-                {!isActivity && stop.meal_options.length > 0 ? (
+                {/* meal combos, or the activity's ticket line */}
+                {stop.meal_options.length > 0 ? (
                   <View style={{ padding: 16, gap: 10 }}>
                     {stop.meal_options.map((combo, ci) => (
                       <View
