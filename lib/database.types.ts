@@ -1,4 +1,4 @@
-export type Json =
+﻿export type Json =
   | string
   | number
   | boolean
@@ -490,6 +490,70 @@ export type Database = {
           },
         ]
       }
+      payment_exceptions: {
+        Row: {
+          created_at: string
+          detail: Json
+          id: string
+          notified_at: string | null
+          payment_id: string | null
+          pending_id: string | null
+          reason: string
+          resolved_at: string | null
+          resolved_by: string | null
+          status: string
+          submission_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          detail?: Json
+          id?: string
+          notified_at?: string | null
+          payment_id?: string | null
+          pending_id?: string | null
+          reason: string
+          resolved_at?: string | null
+          resolved_by?: string | null
+          status?: string
+          submission_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          detail?: Json
+          id?: string
+          notified_at?: string | null
+          payment_id?: string | null
+          pending_id?: string | null
+          reason?: string
+          resolved_at?: string | null
+          resolved_by?: string | null
+          status?: string
+          submission_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payment_exceptions_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: false
+            referencedRelation: "payments_received"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_exceptions_pending_id_fkey"
+            columns: ["pending_id"]
+            isOneToOne: false
+            referencedRelation: "pending_payments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_exceptions_submission_id_fkey"
+            columns: ["submission_id"]
+            isOneToOne: false
+            referencedRelation: "payment_submissions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       payment_submissions: {
         Row: {
           admin_note: string | null
@@ -543,6 +607,98 @@ export type Database = {
           user_id?: string | null
         }
         Relationships: []
+      }
+      payments_received: {
+        Row: {
+          amount: number | null
+          consumed: boolean
+          created_at: string
+          currency: string
+          external_ref: string | null
+          id: string
+          parsed_ok: boolean
+          raw_sms: string | null
+          received_at: string
+          sender_name: string | null
+          source: string
+        }
+        Insert: {
+          amount?: number | null
+          consumed?: boolean
+          created_at?: string
+          currency?: string
+          external_ref?: string | null
+          id?: string
+          parsed_ok?: boolean
+          raw_sms?: string | null
+          received_at?: string
+          sender_name?: string | null
+          source?: string
+        }
+        Update: {
+          amount?: number | null
+          consumed?: boolean
+          created_at?: string
+          currency?: string
+          external_ref?: string | null
+          id?: string
+          parsed_ok?: boolean
+          raw_sms?: string | null
+          received_at?: string
+          sender_name?: string | null
+          source?: string
+        }
+        Relationships: []
+      }
+      pending_payments: {
+        Row: {
+          billing_cycle: string
+          created_at: string
+          currency: string
+          expected_amount: number
+          expires_at: string
+          id: string
+          matched_payment_id: string | null
+          payer_name: string
+          status: string
+          tier: string
+          user_id: string
+        }
+        Insert: {
+          billing_cycle: string
+          created_at?: string
+          currency?: string
+          expected_amount: number
+          expires_at: string
+          id?: string
+          matched_payment_id?: string | null
+          payer_name: string
+          status?: string
+          tier: string
+          user_id: string
+        }
+        Update: {
+          billing_cycle?: string
+          created_at?: string
+          currency?: string
+          expected_amount?: number
+          expires_at?: string
+          id?: string
+          matched_payment_id?: string | null
+          payer_name?: string
+          status?: string
+          tier?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pending_payments_matched_payment_id_fkey"
+            columns: ["matched_payment_id"]
+            isOneToOne: false
+            referencedRelation: "payments_received"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       plan_poll_votes: {
         Row: {
@@ -758,6 +914,7 @@ export type Database = {
       restaurants: {
         Row: {
           activities: string[]
+          city: string
           country: string | null
           created_at: string | null
           cuisines: string[]
@@ -774,6 +931,7 @@ export type Database = {
         }
         Insert: {
           activities?: string[]
+          city?: string
           country?: string | null
           created_at?: string | null
           cuisines?: string[]
@@ -790,6 +948,7 @@ export type Database = {
         }
         Update: {
           activities?: string[]
+          city?: string
           country?: string | null
           created_at?: string | null
           cuisines?: string[]
@@ -950,6 +1109,24 @@ export type Database = {
           source?: string | null
           status?: string | null
           submitted_at?: string | null
+        }
+        Relationships: []
+      }
+      test_unlimited_accounts: {
+        Row: {
+          created_at: string
+          email: string
+          note: string | null
+        }
+        Insert: {
+          created_at?: string
+          email: string
+          note?: string | null
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          note?: string | null
         }
         Relationships: []
       }
@@ -1301,6 +1478,126 @@ export type Database = {
           },
         ]
       }
+      venue_owners: {
+        Row: {
+          contact_name: string | null
+          contact_phone: string | null
+          created_at: string
+          id: string
+          moderated_at: string | null
+          moderated_by: string | null
+          note: string | null
+          restaurant_id: string
+          status: string
+          user_id: string
+        }
+        Insert: {
+          contact_name?: string | null
+          contact_phone?: string | null
+          created_at?: string
+          id?: string
+          moderated_at?: string | null
+          moderated_by?: string | null
+          note?: string | null
+          restaurant_id: string
+          status?: string
+          user_id: string
+        }
+        Update: {
+          contact_name?: string | null
+          contact_phone?: string | null
+          created_at?: string
+          id?: string
+          moderated_at?: string | null
+          moderated_by?: string | null
+          note?: string | null
+          restaurant_id?: string
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "venue_owners_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurant_list_view"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "venue_owners_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      venue_promos: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          days_of_week: number[] | null
+          details: string | null
+          end_time: string | null
+          ends_at: string
+          id: string
+          moderated_at: string | null
+          moderated_by: string | null
+          restaurant_id: string
+          start_time: string | null
+          starts_at: string
+          status: string
+          title: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          days_of_week?: number[] | null
+          details?: string | null
+          end_time?: string | null
+          ends_at: string
+          id?: string
+          moderated_at?: string | null
+          moderated_by?: string | null
+          restaurant_id: string
+          start_time?: string | null
+          starts_at?: string
+          status?: string
+          title: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          days_of_week?: number[] | null
+          details?: string | null
+          end_time?: string | null
+          ends_at?: string
+          id?: string
+          moderated_at?: string | null
+          moderated_by?: string | null
+          restaurant_id?: string
+          start_time?: string | null
+          starts_at?: string
+          status?: string
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "venue_promos_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurant_list_view"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "venue_promos_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       venue_subscriptions: {
         Row: {
           amount_usd: number
@@ -1414,6 +1711,19 @@ export type Database = {
     }
     Functions: {
       admin_dashboard_metrics: { Args: never; Returns: Json }
+      admin_list_users: {
+        Args: never
+        Returns: {
+          billing_cycle: string
+          current_period_end: string
+          email: string
+          payment_count: number
+          plan_count: number
+          status: string
+          tier: string
+          user_id: string
+        }[]
+      }
       admin_remove_admin: { Args: { p_user_id: string }; Returns: boolean }
       admin_review_payment: {
         Args: { p_decision: string; p_note?: string; p_submission_id: string }
@@ -1471,6 +1781,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      approve_submission_with_payment: {
+        Args: { p_payment_id: string; p_submission_id: string }
+        Returns: Json
+      }
       cast_poll_vote: {
         Args: {
           p_option_index: number
@@ -1505,6 +1819,58 @@ export type Database = {
           request_count: number
           reset_at: string
         }[]
+      }
+      create_pending_payment: {
+        Args: { p_billing_cycle: string; p_payer_name: string; p_tier: string }
+        Returns: {
+          billing_cycle: string
+          created_at: string
+          currency: string
+          expected_amount: number
+          expires_at: string
+          id: string
+          matched_payment_id: string | null
+          payer_name: string
+          status: string
+          tier: string
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "pending_payments"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      enforce_feed_budget: { Args: never; Returns: undefined }
+      get_live_promos: {
+        Args: never
+        Returns: {
+          details: string
+          ends_at: string
+          restaurant_id: string
+          title: string
+        }[]
+      }
+      get_map_feed: {
+        Args: { p_after?: string; p_limit?: number }
+        Returns: {
+          category: string | null
+          id: string | null
+          latitude: number | null
+          longitude: number | null
+          price_level: string | null
+          restaurant_name: string | null
+          review_rating: number | null
+          slug: string | null
+          title: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "map_locations_view"
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
       get_monthly_leaderboard: {
         Args: { limit_count?: number }
@@ -1567,6 +1933,71 @@ export type Database = {
         }
       }
       get_user_subscription: { Args: { p_user_id: string }; Returns: Json }
+      get_venue_feed: {
+        Args: { p_after?: string; p_limit?: number }
+        Returns: {
+          about: Json | null
+          activities: string[] | null
+          category: string | null
+          cost_per_person: number | null
+          country: string | null
+          created_at: string | null
+          cuisines: string[] | null
+          description: string | null
+          id: string | null
+          image: string | null
+          latitude: number | null
+          location: string | null
+          longitude: number | null
+          menu_item_count: number | null
+          name: string | null
+          price_level: string | null
+          price_range: string | null
+          rating: number | null
+          review_count: number | null
+          slug: string | null
+          trending: boolean | null
+          updated_at: string | null
+          vibes: string[] | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "restaurant_list_view"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      grant_subscription: {
+        Args: {
+          p_billing_cycle: string
+          p_period_days: number
+          p_source?: Json
+          p_tier: string
+          p_user_id: string
+        }
+        Returns: {
+          amount_usd: number
+          billing_cycle: string
+          cancelled_at: string | null
+          created_at: string | null
+          currency: string
+          current_period_end: string | null
+          id: string
+          metadata: Json | null
+          payment_method: string | null
+          started_at: string
+          status: string
+          tier: string
+          updated_at: string | null
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "user_subscriptions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       increment_ai_plan_usage: {
         Args: { p_source?: string; p_user_id: string }
         Returns: undefined
@@ -1591,6 +2022,10 @@ export type Database = {
         Returns: string
       }
       mark_admin_password_set: { Args: never; Returns: boolean }
+      match_received_payment: {
+        Args: { p_payment_id: string }
+        Returns: undefined
+      }
       match_venues: {
         Args: {
           filter_location?: string
@@ -1616,7 +2051,16 @@ export type Database = {
           vibes: string[]
         }[]
       }
+      normalize_sender_name: { Args: { p_raw: string }; Returns: string }
+      owns_venue: { Args: { rid: string }; Returns: boolean }
       random_share_token: { Args: never; Returns: string }
+      rematch_unconsumed_payments: { Args: never; Returns: undefined }
+      resolve_payment_exception: {
+        Args: { p_decision: string; p_exception_id: string }
+        Returns: Json
+      }
+      send_daily_payment_summary: { Args: never; Returns: undefined }
+      sender_names_match: { Args: { a: string; b: string }; Returns: boolean }
       submit_popularity_report: {
         Args: {
           busyness_pct_input: number
