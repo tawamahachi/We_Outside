@@ -4,7 +4,7 @@ import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { X } from "lucide-react-native";
+import { Tag, X } from "lucide-react-native";
 import Animated, {
   useSharedValue,
   useAnimatedScrollHandler,
@@ -14,6 +14,7 @@ import { getAllRestaurants, venueImageSource, type RestaurantListItem } from "@/
 import { useAuth } from "@/context/AuthContext";
 import { generateRestaurantCombos, type MealOption } from "@/lib/ai-planner";
 import { getMapPopularitySnapshot, type PopularityMapSpot } from "@/lib/occupancy";
+import { formatPromoLine, getLivePromos, type LivePromo } from "@/lib/promos";
 import { searchVenuesByIntent } from "@/lib/venue-search";
 import { ShimmerSkeleton } from "@/components/ShimmerSkeleton";
 import { SignInPrompt } from "@/components/SignInPrompt";
@@ -74,6 +75,7 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [restaurants, setRestaurants] = useState<RestaurantListItem[]>([]);
   const [popularityMap, setPopularityMap] = useState<Record<string, PopularityMapSpot>>({});
+  const [promoMap, setPromoMap] = useState<Map<string, LivePromo>>(new Map());
   const [activeFilter, setActiveFilter] = useState<FilterKey>("for-tonight");
   const [budgetAmount, setBudgetAmount] = useState(50);
   const [peopleCount, setPeopleCount] = useState(2);
@@ -102,11 +104,12 @@ export default function HomeScreen() {
     if (refresh) setRefreshing(true);
     else setLoading(true);
     try {
-      const [prefs, area, data, spots] = await Promise.all([
+      const [prefs, area, data, spots, promos] = await Promise.all([
         loadStoredPrefs(),
         inferCurrentArea().catch(() => "Harare"),
         getAllRestaurants(),
         getMapPopularitySnapshot().catch(() => [] as PopularityMapSpot[]),
+        getLivePromos(),
       ]);
 
       setBudgetAmount(prefs.budget ?? 50);
@@ -115,6 +118,7 @@ export default function HomeScreen() {
       const map: Record<string, PopularityMapSpot> = {};
       spots.forEach((s) => { map[s.restaurantName] = s; });
       setPopularityMap(map);
+      setPromoMap(promos);
 
       // ── RAG-powered personalized suggestions ─────────────────────────────
       // Try semantic search using user's vibe prefs + time of day + area.
@@ -299,6 +303,7 @@ export default function HomeScreen() {
               {displayList.map((r, i) => {
                 const spot = popularityMap[r.name];
                 const status = spot?.currentLabel ?? null;
+                const promo = formatPromoLine(promoMap.get(r.id));
                 const topVibe = r.vibes?.[0] ? titleCase(r.vibes[0]) : (r.cuisines?.[0] ? titleCase(r.cuisines[0]) : "Restaurant");
                 return (
                   <Animated.View key={r.id} entering={FadeInDown.delay(i * 80).springify()} style={colWidth ? { width: colWidth } : undefined}>
@@ -332,6 +337,25 @@ export default function HomeScreen() {
                           }}>
                             <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: statusDotColor(status) }} />
                             <Text style={{ fontFamily: sans, fontSize: 11.5, fontWeight: "600", color: colors.textPrimary }}>{status}</Text>
+                          </View>
+                        ) : null}
+                        {/* Promo sits opposite the live-pulse pill so the two never collide. */}
+                        {promo ? (
+                          <View style={{
+                            position: "absolute", top: 12, left: 12, maxWidth: "58%",
+                            flexDirection: "row", alignItems: "center", gap: 5,
+                            backgroundColor: colors.accent,
+                            borderRadius: RADIUS.pill,
+                            paddingHorizontal: 10, paddingVertical: 5,
+                            ...SOFT_SHADOW_SM,
+                          }}>
+                            <Tag size={11} color="#FFFFFF" />
+                            <Text
+                              style={{ fontFamily: sans, fontSize: 11.5, fontWeight: "700", color: "#FFFFFF", flexShrink: 1 }}
+                              numberOfLines={1}
+                            >
+                              {promo}
+                            </Text>
                           </View>
                         ) : null}
                         <View style={{ position: "absolute", bottom: 14, left: 16, right: 16 }}>

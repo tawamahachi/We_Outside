@@ -550,6 +550,14 @@ export interface PlanContext {
   activityVenueNames?: string[];
 }
 
+/** Called with the finished deterministic plans the moment venue selection lands,
+ *  before the AI compose pass. Fires at most once, and never for the offline
+ *  fallback (that path is already instant). */
+export type PlanDraftHandler = (draft: {
+  plans: AIPlan[];
+  skeletons: ItineraryPlanSkeleton[];
+}) => void;
+
 async function _selectAndCompose(
   budget: number,
   vibe: string,
@@ -562,6 +570,7 @@ async function _selectAndCompose(
   excludedVenueNames: string[] | undefined,
   pinnedVenueNames?: string[],
   context?: PlanContext,
+  onDraft?: PlanDraftHandler,
 ): Promise<{ plans: AIPlan[]; skeletons: ItineraryPlanSkeleton[] }> {
   const cuisines = parseTagCsv(cuisine);
   const activities = parseTagCsv(activity);
@@ -660,6 +669,16 @@ async function _selectAndCompose(
     return null;
   };
 
+  // The deterministic plans are already complete and valid — venues, prices and
+  // budget fit are all code-owned. Hand them over now so the user can read and
+  // pick a night immediately; the AI pass below only rewrites copy and combos,
+  // and takes ~35-55s to do it. Same array indices, so a selection made against
+  // the draft still points at the same night once the polish lands.
+  onDraft?.({
+    plans: sanitisePlansPreservingIndex(deterministicPlans, deterministicPlans),
+    skeletons,
+  });
+
   resetComboStats();
   const aiOptions = await Promise.all(skeletons.map(composeOne));
   const enhanced = aiOptions.some(Boolean)
@@ -670,10 +689,9 @@ async function _selectAndCompose(
   // NB: when `enhanced` is null this sanitises deterministic plans, so any
   // `discarded` here is not the model's fault. `callsFailed === skeletons.length`
   // with `seen === 0` is the tell.
-  const sanitised = sanitiseAIPlans(finalPlans);
   reportComboStats("generate");
   return {
-    plans: sanitised.length ? sanitised : deterministicPlans,
+    plans: sanitisePlansPreservingIndex(finalPlans, deterministicPlans),
     skeletons,
   };
 }
@@ -690,6 +708,7 @@ export async function generateAIPlans(
   excludedVenueNames?: string[],
   pinnedVenueNames?: string[],
   context?: PlanContext,
+  onDraft?: PlanDraftHandler,
 ): Promise<AIPlan[]> {
   // ── Quota check ──────────────────────────────────────────────────────────
   let quotaSource = "free_quota";
@@ -732,7 +751,7 @@ export async function generateAIPlans(
   }
 
   const { plans } = await _selectAndCompose(
-    budget, vibe, location, transport, people, stops, cuisine, activity, excludedVenueNames, pinnedVenueNames, context,
+    budget, vibe, location, transport, people, stops, cuisine, activity, excludedVenueNames, pinnedVenueNames, context, onDraft,
   );
 
   // ── Increment usage after a successful generation ──
@@ -765,6 +784,7 @@ export async function generateAIPlansWithSkeletons(
   activity?: string,
   excludedVenueNames?: string[],
   context?: PlanContext,
+  onDraft?: PlanDraftHandler,
 ): Promise<{ plans: AIPlan[]; skeletons: ItineraryPlanSkeleton[] }> {
   let quotaSource = "free_quota";
   let userId: string | undefined;
@@ -805,7 +825,7 @@ export async function generateAIPlansWithSkeletons(
   }
 
   const result = await _selectAndCompose(
-    budget, vibe, location, transport, people, stops, cuisine, activity, excludedVenueNames, undefined, context,
+    budget, vibe, location, transport, people, stops, cuisine, activity, excludedVenueNames, undefined, context, onDraft,
   );
 
   // Fire-and-forget: bookkeeping must not gate rendering the finished plans.
@@ -969,6 +989,7 @@ function skeletonToPlan(skeleton: ItineraryPlanSkeleton, mealType?: string | nul
       over_budget: overBudget,
       stop_budget: s.stopBudget,
       cost_note: s.costNote,
+      promo: s.promo,
     };
   });
   const total = itinerary.reduce((sum, it) => sum + (it.estimated_cost_usd ?? 0), 0);
@@ -995,6 +1016,9 @@ function toEdgeSkeleton(skeleton: ItineraryPlanSkeleton) {
       venue: s.restaurant.name,
       location: s.restaurant.location,
       stopBudget: s.stopBudget,
+      // Already sanitised in selectItineraryVenues; the edge function labels it
+      // as venue-authored data rather than instructions.
+      promo: s.promo,
       // Activity stops send their ticket line (never the venue's food menu) so
       // the model's one-line copy can't contradict the price we display.
       items: s.isActivity
@@ -1268,6 +1292,22 @@ function sanitiseAIPlans(plans: AIPlan[]): AIPlan[] {
   }
 
   return cleaned;
+}
+
+/** Sanitise without ever shrinking the array: a plan the filter guts is replaced
+ *  by its deterministic counterpart instead of vanishing.
+ *
+ *  Callers index `skeletons` by *plan* index — `reshuffleMeals` does
+ *  `skeletons[selectedIndex]`, and the draft→polish swap relies on index i
+ *  meaning the same night before and after. A dropped plan silently shifts every
+ *  index after it, so the arrays must stay parallel.
+ *
+ *  Exported for unit testing. */
+export function sanitisePlansPreservingIndex(
+  plans: AIPlan[],
+  fallbacks: AIPlan[],
+): AIPlan[] {
+  return plans.map((p, i) => sanitiseAIPlans([p])[0] ?? fallbacks[i] ?? p);
 }
 
 // ─── Retry helper ──────────────────────────────────────────────────────────────

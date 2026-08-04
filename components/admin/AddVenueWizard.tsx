@@ -684,9 +684,6 @@ interface AddVenueWizardProps {
   onComplete: (newRestaurantId: string) => void;
 }
 
-// Required by expo-router (file is in app/); actual usage is via named export below.
-export default function AddVenueWizardRoute() { return null; }
-
 export function AddVenueWizard({ visible, onClose, onComplete }: AddVenueWizardProps) {
   const { colors } = useAdminTheme();
   const webFileRef = useRef<HTMLInputElement | null>(null);

@@ -211,7 +211,7 @@ The application operates on a **freemium/quota model** for users, while monetiza
 | Vercel / EAS hosting | Fixed-ish; low |
 | Data freshness (ETL + admin curation) | Human-in-loop; the real ongoing operational cost |
 
-**Unit Economics:** The clearest unit metric is **cost-per-active-user-per-month**, dominated by inference — which the credit cap strictly bounds. At current API pricing, one $50/month venue partnership (for premium placement) covers the inference and database costs of approximately 1,500 active free users. When the CCE open-weight model roadmap (§3.3) is complete, this margin improves significantly.
+**Unit Economics:** The clearest unit metric is **cost-per-active-user-per-month**, dominated by inference — which the credit cap strictly bounds. At current API pricing, one $20/month venue partnership (for featured placement) covers the inference and database costs of 500 active free users. When the CCE open-weight model roadmap (§3.3) is complete, this margin improves significantly.
 
 ### 5.4 Team & ownership
 

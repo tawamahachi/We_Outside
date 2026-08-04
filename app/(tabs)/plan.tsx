@@ -170,6 +170,11 @@ export default function PlanScreen() {
   const [skeletons, setSkeletons] = useState<ItineraryPlanSkeleton[]>([]);
   const [reshuffling, setReshuffling] = useState(false);
   const [confettiKey, setConfettiKey] = useState(0);
+  // True between the deterministic draft landing and the AI copy pass finishing.
+  const [polishing, setPolishing] = useState(false);
+  // Bumped per generate() call so a stale run's draft/result can't overwrite a
+  // newer one — the polish pass outlives a "regenerate" tap by ~a minute.
+  const runIdRef = useRef(0);
   // Setup state (initial discovery view before generation)
   const [showSetup, setShowSetup] = useState(() => !params.budget && !params.vibe && !params.location);
   const [setupBudget, setSetupBudget] = useState(budget);
@@ -244,7 +249,11 @@ export default function PlanScreen() {
     const exclusions = [...seenVenueNames, ...currentVenueNames];
     if (currentVenueNames.length) setSeenVenueNames(exclusions);
 
+    const runId = ++runIdRef.current;
+    let drafted = false;
+
     setScreenState("generating");
+    setPolishing(true);
     setError("");
     setSelectedIndex(null);
     setSavedPlan(null);
@@ -270,10 +279,23 @@ export default function PlanScreen() {
         p.activity,
         exclusions.length ? exclusions : undefined,
         { mealType: p.mealType || "dinner" },
+        // Draft: venues, times, prices and budget fit are already final here.
+        // Reveal them now rather than holding the screen for the ~35-55s copy
+        // pass — indices match the final array, so a pick made against the
+        // draft still points at the same night once the polish swaps in.
+        ({ plans: draftPlans, skeletons: draftSkeletons }) => {
+          if (runId !== runIdRef.current) return;
+          drafted = true;
+          setPlans(draftPlans);
+          setSkeletons(draftSkeletons);
+          setConfettiKey(Date.now());
+          successHaptic().catch(() => {});
+          setScreenState("picking");
+        },
       );
+      if (runId !== runIdRef.current) return;
       setPlans(nextPlans);
       setSkeletons(nextSkeletons);
-      setConfettiKey(Date.now());
       trackEvent("plan_generation_completed", {
         result_count: nextPlans.length,
         contains_offline_mode: nextPlans.some(
@@ -283,9 +305,14 @@ export default function PlanScreen() {
         people: p.people,
         stops: p.stops,
       }).catch(() => {});
-      successHaptic().catch(() => {});
+      // The offline fallback never drafts — it's instant, so celebrate here.
+      if (!drafted) {
+        setConfettiKey(Date.now());
+        successHaptic().catch(() => {});
+      }
       setScreenState("picking");
     } catch (err: any) {
+      if (runId !== runIdRef.current) return;
       trackEvent("plan_generation_failed", {
         message: err?.message ?? "unknown",
         budget: p.budget,
@@ -300,6 +327,8 @@ export default function PlanScreen() {
         setShowCreditsModal(true);
       }
       setScreenState("error");
+    } finally {
+      if (runId === runIdRef.current) setPolishing(false);
     }
   }
 
@@ -817,6 +846,11 @@ export default function PlanScreen() {
               <Text style={{ fontFamily: sans, fontSize: 12, color: colors.textSecondary, marginTop: 2 }}>
                 ${lastGenParamsRef.current.budget} · {lastGenParamsRef.current.people === 1 ? "1 person" : `${lastGenParamsRef.current.people} people`} · {lastGenParamsRef.current.stops === 1 ? "1 stop" : `${lastGenParamsRef.current.stops} stops`}
               </Text>
+              {polishing ? (
+                <Text style={{ fontFamily: sans, fontSize: 11.5, color: colors.textSecondary, marginTop: 3, opacity: 0.75 }}>
+                  Venues are locked in — still writing the meals
+                </Text>
+              ) : null}
             </View>
             <Pressable onPress={() => generate()} style={circleBtn}>
               <RefreshCw size={16} color={colors.textPrimary} />
@@ -831,7 +865,9 @@ export default function PlanScreen() {
 
           {plans.map((plan, index) => (
             <AnimatedPressable
-              key={`${plan.plan_title}-${index}`}
+              // Index, not title: the polish pass rewrites plan_title, and a
+              // changing key would remount the card and replay its entrance.
+              key={`plan-${index}`}
               entering={FadeInDown.delay(index * 120).springify()}
               onPress={() => {
                 trackEvent("plan_option_selected", {

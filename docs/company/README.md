@@ -29,7 +29,8 @@ yellow** inside each document.
 | 11 | Terms-of-Service | Refreshed, names the real company |
 | 12 | Privacy-Policy | Refreshed, accurate processors + deletion wording |
 | 13 | Pitch-Deck.pptx | Investor brief (slides) |
-| 14 | Financial-Model.xlsx | 3-year model; edit the blue cells on the Assumptions tab |
+| 14 | Financial-Model.xlsx | 3-year model with a Zimbabwe-grounded base case + Conservative/Base/Optimistic revenue scenarios; edit the blue cells on the Assumptions tab |
+| 15 | Venue-Economics | Pilot-month run rate (itemised per vendor), 10-venue pricing at $20/mo + break-even ladder |
 
 ## Key details to fill in
 

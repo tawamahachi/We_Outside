@@ -9,7 +9,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Circle, Defs, G, LinearGradient as SvgGradient, Path, Stop } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
-import { AlertCircle, Inbox } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
+import { AlertCircle, ChevronLeft, Inbox } from 'lucide-react-native';
 import { BrandMark, PressableScale } from '@/components/ui';
 import { serif, sans, mono, RADIUS, pressSpring } from '@/lib/design';
 
@@ -449,6 +450,42 @@ export function Btn({ label, onPress, kind = 'primary', icon, loading, disabled,
           {label}
         </Text>
       ) : null}
+    </PressableScale>
+  );
+}
+
+/**
+ * Back control for detail screens — always goes to the declared parent.
+ *
+ * ponytail: hierarchy, not history. `router.back()` inside the admin Tabs
+ * navigator returns to the last *tab* visited (Dashboard → Users → a venue →
+ * back landed on Users), and `canGoBack()` is true after any tab switch, so the
+ * old `canGoBack() ? back() : push(parent)` idiom almost never took the
+ * fallback. `replace` swaps the detail out so the browser back button also
+ * behaves.
+ */
+export function BackBtn({ to, style }: { to: string; style?: StyleProp<ViewStyle> }) {
+  const router = useRouter();
+  return (
+    <PressableScale
+      onPress={() => router.replace(to as any)}
+      scaleTo={0.94}
+      style={[
+        {
+          padding: 8,
+          borderRadius: RADIUS.pill,
+          borderWidth: 1,
+          borderColor: PORTAL.borderStrong,
+          backgroundColor: PORTAL.surfaceRaised,
+          alignItems: 'center',
+          justifyContent: 'center',
+        },
+        style,
+      ]}
+    >
+      <View style={{ pointerEvents: 'none' }}>
+        <ChevronLeft size={20} color={PORTAL.textPrimary} />
+      </View>
     </PressableScale>
   );
 }

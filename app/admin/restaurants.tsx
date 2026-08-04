@@ -13,7 +13,7 @@ import {
 import { vibeLabel } from '@/lib/vibes';
 import { serif, sans, SOFT_SHADOW_SM } from '@/lib/design';
 import { Chip, EmptyState, useAdminTheme } from '@/components/admin/ui';
-import { AddVenueWizard } from './add-venue-wizard';
+import { AddVenueWizard } from '@/components/admin/AddVenueWizard';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 

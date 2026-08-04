@@ -15,6 +15,7 @@ import {
   RefreshCw, CreditCard, DollarSign, Users, TrendingUp,
   Activity, Building2, ChevronRight, Image as ImageIcon,
   Sparkles, CalendarClock, Trophy, Filter,
+  Archive, ChevronDown, ChevronUp,
 } from 'lucide-react-native';
 
 const TIER_LABEL: Record<string, string> = {
@@ -85,6 +86,7 @@ export default function AdminDashboard() {
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [legacyOpen, setLegacyOpen] = useState(false);
 
   const fetchMetrics = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -127,7 +129,9 @@ export default function AdminDashboard() {
   const signups14d = signups.reduce((s, d) => s + d.count, 0);
 
   const aiGen = metrics.ai_generations_daily ?? [];
+  const aiGen14d = aiGen.reduce((s, d) => s + d.count, 0);
   const activeUsers = metrics.active_users_daily ?? [];
+  const activeUsers14d = activeUsers.reduce((s, d) => s + d.count, 0);
   const savedPlansDaily = metrics.saved_plans_daily ?? [];
 
   const tierEntries = Object.entries(subscribers.by_tier ?? {})
@@ -179,32 +183,36 @@ export default function AdminDashboard() {
           </Reveal>
 
           {/* ── Hero KPIs ── */}
+          {/* The app is free (paid model archived 2026-07-07), so the headline
+              numbers are usage and catalog health. Revenue/subscriber metrics
+              still exist under "Legacy (dormant)" at the bottom. */}
           <Reveal index={1}>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
               <StatCard
-                label="Revenue (this month)"
-                value={money(revenue.approved_mtd)}
-                color={admin.gold}
-                delta={delta?.text}
-                deltaPositive={delta?.positive}
-                hint={`${money(revenue.approved_total)} all-time · ${money(revenue.pending_value)} pending`}
+                label="Active users (14 days)"
+                value={String(activeUsers14d)}
+                color={admin.info}
+                spark={activeUsers.map((d) => d.count)}
+                hint={`${usersTotal} registered · ${signups14d} new in 14 days`}
               />
               <StatCard
-                label="Active paid subs"
-                value={String(subscribers.active_paid)}
+                label="AI plans (this month)"
+                value={String(engagement.ai_plans_mtd)}
                 color={admin.green}
-                hint={`${usersTotal} registered users`}
+                spark={aiGen.map((d) => d.count)}
+                hint={`${aiGen14d} generations in 14 days`}
               />
               <StatCard
-                label="New subs (this month)"
-                value={String(subscribers.new_mtd)}
-                hint={subscribers.cancelled_mtd > 0 ? `${subscribers.cancelled_mtd} cancelled` : 'no cancellations'}
+                label="Plans saved (7 days)"
+                value={String(engagement.saved_plans_7d)}
+                color={admin.gold}
+                hint={`${engagement.saved_plans_total} all-time · ${engagement.completed_plans} completed`}
               />
               <StatCard
-                label="Paid conversion"
-                value={`${conversion}%`}
-                color={conversion >= 10 ? admin.ok : admin.warn}
-                hint={arppu != null ? `ARPPU ${money(arppu)}` : 'active paid / registered users'}
+                label="Venues live"
+                value={String(catalog.venues - catalog.venues_hidden)}
+                color={catalog.venues_no_menu > 0 ? admin.warn : admin.ok}
+                hint={`${catalog.venues} total · ${catalog.venues_no_menu} without a menu`}
               />
             </View>
           </Reveal>
@@ -284,30 +292,6 @@ export default function AdminDashboard() {
             )}
           </Reveal>
 
-          {/* ── Revenue trend ── */}
-          <Reveal index={3}>
-            <SectionHeading
-              icon={<TrendingUp size={15} color={admin.gold} />}
-              right={<Text style={{ fontFamily: mono, color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>{money(revenue30dTotal)} / 30d</Text>}
-            >
-              Revenue · last {revenueDays.length || 30} days
-            </SectionHeading>
-            <AdminCard>
-              <AreaChart
-                data={revenueDays.map((d) => d.amount)}
-                color={admin.gold}
-                emptyLabel="No approved revenue yet."
-              />
-              {revenueDays.length > 0 && peakDay > 0 && (
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
-                  <Text style={{ fontFamily: mono, color: colors.textSemi, fontSize: 10 }}>{revenueDays[0]?.day.slice(5)}</Text>
-                  <Text style={{ fontFamily: mono, color: colors.textSecondary, fontSize: 10, fontWeight: '700' }}>peak {money(peakDay)}/day</Text>
-                  <Text style={{ fontFamily: mono, color: colors.textSemi, fontSize: 10 }}>{revenueDays[revenueDays.length - 1]?.day.slice(5)}</Text>
-                </View>
-              )}
-            </AdminCard>
-          </Reveal>
-
           {/* ── Growth ── */}
           {signups.length > 0 && (
             <Reveal index={4}>
@@ -343,83 +327,6 @@ export default function AdminDashboard() {
               <DailyBars title="Saved itineraries" icon={<Users size={15} color={admin.gold} />} points={savedPlansDaily} colors={colors} />
             </Reveal>
           )}
-
-          {/* ── Conversion funnel ── */}
-          {everPaid !== undefined && (
-            <Reveal index={5}>
-              <SectionHeading icon={<Filter size={15} color={admin.info} />}>Conversion funnel</SectionHeading>
-              <AdminCard style={{ gap: 12 }}>
-                <BarMeter label="Registered users" value={usersTotal} max={usersTotal} color={admin.info} />
-                <BarMeter
-                  label="Ever paid"
-                  value={everPaid}
-                  max={usersTotal}
-                  display={`${everPaid}${usersTotal > 0 ? ` · ${Math.round((everPaid / usersTotal) * 100)}%` : ''}`}
-                  color={admin.gold}
-                />
-                <BarMeter
-                  label="Currently paying"
-                  value={subscribers.active_paid}
-                  max={usersTotal}
-                  display={`${subscribers.active_paid}${usersTotal > 0 ? ` · ${conversion}%` : ''}`}
-                  color={admin.green}
-                />
-              </AdminCard>
-            </Reveal>
-          )}
-
-          {/* ── Subscribers by tier + revenue by method ── */}
-          <Reveal index={6}>
-            <SectionHeading icon={<Users size={15} color={admin.green} />}>Subscribers by tier</SectionHeading>
-            <AdminCard>
-              {tierEntries.length === 0 ? (
-                <Text style={{ fontFamily: sans, color: colors.textSemi, fontSize: 13, textAlign: 'center', paddingVertical: 12 }}>
-                  No active subscriptions yet.
-                </Text>
-              ) : (
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 20 }}>
-                  <DonutChart
-                    segments={tierEntries.map(([tier, count]) => ({
-                      value: Number(count),
-                      color: tierColor[tier] ?? colors.textSecondary,
-                      label: TIER_LABEL[tier] ?? tier,
-                    }))}
-                    centerValue={String(tierTotal)}
-                    centerLabel="SUBS"
-                  />
-                  <View style={{ flex: 1, minWidth: 220, gap: 12 }}>
-                    {tierEntries.map(([tier, count]) => (
-                      <BarMeter
-                        key={tier}
-                        label={TIER_LABEL[tier] ?? tier}
-                        value={Number(count)}
-                        max={tierTotal}
-                        color={tierColor[tier] ?? colors.textSecondary}
-                      />
-                    ))}
-                  </View>
-                </View>
-              )}
-            </AdminCard>
-
-            {methodEntries.length > 0 && (
-              <>
-                <SectionHeading icon={<DollarSign size={15} color={admin.gold} />}>Revenue by payment method</SectionHeading>
-                <AdminCard style={{ gap: 12 }}>
-                  {methodEntries.map(([method, amount]) => (
-                    <BarMeter
-                      key={method}
-                      label={METHOD_LABEL[method] ?? method}
-                      value={Number(amount)}
-                      max={maxMethod}
-                      display={money(Number(amount))}
-                      color={admin.gold}
-                    />
-                  ))}
-                </AdminCard>
-              </>
-            )}
-          </Reveal>
 
           {/* ── Top venues ── */}
           {topVenues.length > 0 && (
@@ -482,34 +389,193 @@ export default function AdminDashboard() {
             </AdminCard>
           </Reveal>
 
-          {/* ── Recent payments ── */}
-          {(metrics.recent_payments ?? []).length > 0 && (
-            <Reveal index={6}>
-              <SectionHeading icon={<CreditCard size={15} color={colors.textSecondary} />}>Recent payments</SectionHeading>
-              <AdminCard style={{ gap: 12 }}>
-                {metrics.recent_payments.map((p) => (
-                  <View key={p.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ fontFamily: sans, color: colors.textPrimary, fontSize: 13, fontWeight: '700' }} numberOfLines={1}>
-                        {p.user_email ?? 'Unknown user'}
-                      </Text>
-                      <Text style={{ fontFamily: sans, color: colors.textSemi, fontSize: 11, marginTop: 1 }}>
-                        {TIER_LABEL[p.tier ?? ''] ?? p.tier ?? '—'} · {new Date(p.created_at).toLocaleDateString()}
-                      </Text>
+          {/* ── Legacy (dormant) ────────────────────────────────────────────
+              Subscriptions were archived on 2026-07-07 (legacy/paid-subscriptions).
+              The tables are still deployed, so the historical numbers stay
+              reachable — just not competing with live usage for the fold. */}
+          <Reveal index={6}>
+            <SectionHeading
+              icon={<Archive size={15} color={colors.textSemi} />}
+              right={
+                <Btn
+                  label={legacyOpen ? 'Hide' : 'Show'}
+                  kind="ghost"
+                  small
+                  onPress={() => setLegacyOpen((v) => !v)}
+                  icon={legacyOpen
+                    ? <ChevronUp size={14} color={colors.textPrimary} />
+                    : <ChevronDown size={14} color={colors.textPrimary} />}
+                />
+              }
+            >
+              Legacy (dormant)
+            </SectionHeading>
+
+            {!legacyOpen ? (
+              <Text style={{ fontFamily: sans, color: colors.textSemi, fontSize: 12, lineHeight: 18 }}>
+                Revenue, subscribers and payment history from the paid model. The app has
+                been free since 7 July 2026 — these numbers no longer move.
+              </Text>
+            ) : (
+              <>
+                {/* Revenue trend */}
+                <SectionHeading
+                  icon={<TrendingUp size={15} color={admin.gold} />}
+                  right={<Text style={{ fontFamily: mono, color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>{money(revenue30dTotal)} / 30d</Text>}
+                >
+                  Revenue · last {revenueDays.length || 30} days
+                </SectionHeading>
+                <AdminCard>
+                  <AreaChart
+                    data={revenueDays.map((d) => d.amount)}
+                    color={admin.gold}
+                    emptyLabel="No approved revenue yet."
+                  />
+                  {revenueDays.length > 0 && peakDay > 0 && (
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
+                      <Text style={{ fontFamily: mono, color: colors.textSemi, fontSize: 10 }}>{revenueDays[0]?.day.slice(5)}</Text>
+                      <Text style={{ fontFamily: mono, color: colors.textSecondary, fontSize: 10, fontWeight: '700' }}>peak {money(peakDay)}/day</Text>
+                      <Text style={{ fontFamily: mono, color: colors.textSemi, fontSize: 10 }}>{revenueDays[revenueDays.length - 1]?.day.slice(5)}</Text>
                     </View>
-                    <Text style={{ fontFamily: mono, color: admin.gold, fontSize: 14, fontWeight: '700' }}>
-                      {money(p.amount_usd)}
+                  )}
+                </AdminCard>
+
+                {/* Headline paid KPIs */}
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 12 }}>
+                  <StatCard
+                    label="Revenue (this month)"
+                    value={money(revenue.approved_mtd)}
+                    color={admin.gold}
+                    delta={delta?.text}
+                    deltaPositive={delta?.positive}
+                    hint={`${money(revenue.approved_total)} all-time · ${money(revenue.pending_value)} pending`}
+                  />
+                  <StatCard
+                    label="Active paid subs"
+                    value={String(subscribers.active_paid)}
+                    color={admin.green}
+                    hint={`${usersTotal} registered users`}
+                  />
+                  <StatCard
+                    label="New subs (this month)"
+                    value={String(subscribers.new_mtd)}
+                    hint={subscribers.cancelled_mtd > 0 ? `${subscribers.cancelled_mtd} cancelled` : 'no cancellations'}
+                  />
+                  <StatCard
+                    label="Paid conversion"
+                    value={`${conversion}%`}
+                    color={conversion >= 10 ? admin.ok : admin.warn}
+                    hint={arppu != null ? `ARPPU ${money(arppu)}` : 'active paid / registered users'}
+                  />
+                </View>
+
+                {/* Conversion funnel */}
+                {everPaid !== undefined && (
+                  <>
+                    <SectionHeading icon={<Filter size={15} color={admin.info} />}>Conversion funnel</SectionHeading>
+                    <AdminCard style={{ gap: 12 }}>
+                      <BarMeter label="Registered users" value={usersTotal} max={usersTotal} color={admin.info} />
+                      <BarMeter
+                        label="Ever paid"
+                        value={everPaid}
+                        max={usersTotal}
+                        display={`${everPaid}${usersTotal > 0 ? ` · ${Math.round((everPaid / usersTotal) * 100)}%` : ''}`}
+                        color={admin.gold}
+                      />
+                      <BarMeter
+                        label="Currently paying"
+                        value={subscribers.active_paid}
+                        max={usersTotal}
+                        display={`${subscribers.active_paid}${usersTotal > 0 ? ` · ${conversion}%` : ''}`}
+                        color={admin.green}
+                      />
+                    </AdminCard>
+                  </>
+                )}
+
+                {/* Subscribers by tier */}
+                <SectionHeading icon={<Users size={15} color={admin.green} />}>Subscribers by tier</SectionHeading>
+                <AdminCard>
+                  {tierEntries.length === 0 ? (
+                    <Text style={{ fontFamily: sans, color: colors.textSemi, fontSize: 13, textAlign: 'center', paddingVertical: 12 }}>
+                      No active subscriptions yet.
                     </Text>
-                    <Badge
-                      label={p.status}
-                      tone={p.status === 'approved' ? 'ok' : p.status === 'pending' ? 'warn' : 'danger'}
-                    />
-                  </View>
-                ))}
-                <Btn label="Review payments" kind="ghost" small onPress={() => router.push('/admin/payments' as any)} />
-              </AdminCard>
-            </Reveal>
-          )}
+                  ) : (
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 20 }}>
+                      <DonutChart
+                        segments={tierEntries.map(([tier, count]) => ({
+                          value: Number(count),
+                          color: tierColor[tier] ?? colors.textSecondary,
+                          label: TIER_LABEL[tier] ?? tier,
+                        }))}
+                        centerValue={String(tierTotal)}
+                        centerLabel="SUBS"
+                      />
+                      <View style={{ flex: 1, minWidth: 220, gap: 12 }}>
+                        {tierEntries.map(([tier, count]) => (
+                          <BarMeter
+                            key={tier}
+                            label={TIER_LABEL[tier] ?? tier}
+                            value={Number(count)}
+                            max={tierTotal}
+                            color={tierColor[tier] ?? colors.textSecondary}
+                          />
+                        ))}
+                      </View>
+                    </View>
+                  )}
+                </AdminCard>
+
+                {/* Revenue by payment method */}
+                {methodEntries.length > 0 && (
+                  <>
+                    <SectionHeading icon={<DollarSign size={15} color={admin.gold} />}>Revenue by payment method</SectionHeading>
+                    <AdminCard style={{ gap: 12 }}>
+                      {methodEntries.map(([method, amount]) => (
+                        <BarMeter
+                          key={method}
+                          label={METHOD_LABEL[method] ?? method}
+                          value={Number(amount)}
+                          max={maxMethod}
+                          display={money(Number(amount))}
+                          color={admin.gold}
+                        />
+                      ))}
+                    </AdminCard>
+                  </>
+                )}
+
+                {/* Recent payments */}
+                {(metrics.recent_payments ?? []).length > 0 && (
+                  <>
+                    <SectionHeading icon={<CreditCard size={15} color={colors.textSecondary} />}>Recent payments</SectionHeading>
+                    <AdminCard style={{ gap: 12 }}>
+                      {metrics.recent_payments.map((p) => (
+                        <View key={p.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={{ fontFamily: sans, color: colors.textPrimary, fontSize: 13, fontWeight: '700' }} numberOfLines={1}>
+                              {p.user_email ?? 'Unknown user'}
+                            </Text>
+                            <Text style={{ fontFamily: sans, color: colors.textSemi, fontSize: 11, marginTop: 1 }}>
+                              {TIER_LABEL[p.tier ?? ''] ?? p.tier ?? '—'} · {new Date(p.created_at).toLocaleDateString()}
+                            </Text>
+                          </View>
+                          <Text style={{ fontFamily: mono, color: admin.gold, fontSize: 14, fontWeight: '700' }}>
+                            {money(p.amount_usd)}
+                          </Text>
+                          <Badge
+                            label={p.status}
+                            tone={p.status === 'approved' ? 'ok' : p.status === 'pending' ? 'warn' : 'danger'}
+                          />
+                        </View>
+                      ))}
+                      <Btn label="Review payments" kind="ghost" small onPress={() => router.push('/admin/payments' as any)} />
+                    </AdminCard>
+                  </>
+                )}
+              </>
+            )}
+          </Reveal>
 
         </AdminColumn>
       </ScrollView>

@@ -17,8 +17,10 @@ import {
   LogIn,
   Users,
   UserPlus,
+  UserCheck,
+  TicketPercent,
   LayoutDashboard,
-  ChevronLeft,
+  LogOut,
 } from "lucide-react-native";
 
 const EMPTY_ADMIN_SELF: AdminSelf = { isAdmin: false, mustSetPassword: false, role: null };
@@ -101,7 +103,7 @@ export default function AdminLayout() {
   const { colors } = admin;
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const { user, authLoading, signInWithAdminPassword } = useAuth();
+  const { user, authLoading, signInWithAdminPassword, signOut } = useAuth();
   const [checkingAdmin, setCheckingAdmin] = useState(true);
   const [adminSelf, setAdminSelf] = useState<AdminSelf>(EMPTY_ADMIN_SELF);
 
@@ -179,6 +181,15 @@ export default function AdminLayout() {
       router.replace("/set-admin-password" as any);
     }
   }, [user, adminSelf.isAdmin, adminSelf.mustSetPassword, router]);
+
+  async function handleSignOut() {
+    // Drop the cached admin verdict first — signOut nulls `user`, which makes
+    // checkAccess clear it too, but an explicit clear means the 30-minute
+    // sessionStorage entry can never outlive the session on a shared machine.
+    clearAdminCache();
+    verifiedUserIdRef.current = null;
+    await signOut();
+  }
 
   async function handleSignIn() {
     setFormError(null);
@@ -374,22 +385,36 @@ export default function AdminLayout() {
         headerShadowVisible: false,
         headerTintColor: colors.textPrimary,
         headerTitleStyle: { fontFamily: serif, fontWeight: "700", fontSize: 19 },
-        headerLeft: () => (
-          <TouchableOpacity
-            onPress={() => router.canGoBack() ? router.back() : router.push('/admin/restaurants' as any)}
-            style={{
-              marginLeft: 16,
-              padding: 6,
-              borderRadius: 8,
-              borderWidth: 1,
-              borderColor: colors.border,
-              backgroundColor: colors.surface,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <ChevronLeft size={20} color={colors.textPrimary} />
-          </TouchableOpacity>
+        // No headerLeft: every screen here is a top-level tab. Detail screens
+        // (restaurant/[id]) hide this header and render their own <BackBtn />,
+        // which navigates to its parent rather than through history.
+        headerRight: () => (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginRight: 16 }}>
+            {width >= 700 && user?.email ? (
+              <Text style={{ fontFamily: sans, color: colors.textSemi, fontSize: 12 }} numberOfLines={1}>
+                {user.email}
+              </Text>
+            ) : null}
+            <TouchableOpacity
+              onPress={handleSignOut}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 6,
+                paddingHorizontal: 11,
+                paddingVertical: 7,
+                borderRadius: 999,
+                borderWidth: 1,
+                borderColor: colors.borderStrong,
+                backgroundColor: colors.surfaceRaised,
+              }}
+            >
+              <View style={{ pointerEvents: "none" }}><LogOut size={15} color={colors.textSecondary} /></View>
+              <Text style={{ fontFamily: sans, color: colors.textSecondary, fontSize: 12.5, fontWeight: "700" }}>
+                Sign out
+              </Text>
+            </TouchableOpacity>
+          </View>
         ),
         tabBarPosition: sidebar ? "left" : "bottom",
         tabBarVariant: sidebar ? "material" : "uikit",
@@ -461,18 +486,27 @@ export default function AdminLayout() {
         }}
       />
       <Tabs.Screen
+        name="promos"
+        options={{
+          title: "Promos",
+          tabBarIcon: ({ color, size }) => <TicketPercent size={size} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="owners"
+        options={{
+          title: "Claims",
+          tabBarIcon: ({ color, size }) => <UserCheck size={size} color={color} />,
+        }}
+      />
+      <Tabs.Screen
         name="team"
         options={{
           title: "Team",
           tabBarIcon: ({ color, size }) => <UserPlus size={size} color={color} />,
         }}
       />
-      {/* Hidden routes — accessible via navigation, not tab bar */}
-      <Tabs.Screen name="venues"     options={{ href: null }} />
-      <Tabs.Screen name="locations"  options={{ href: null }} />
-      <Tabs.Screen name="menus"      options={{ href: null }} />
-      <Tabs.Screen name="popularity" options={{ href: null }} />
-      <Tabs.Screen name="add-venue-wizard" options={{ href: null }} />
+      {/* Detail screen — reached from Restaurants, renders its own header */}
       <Tabs.Screen
         name="restaurant/[id]"
         options={{

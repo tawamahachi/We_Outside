@@ -6,7 +6,7 @@
  * Why this exists:
  *  - `restaurants.vibes text[]` (migration 20260415000000_restaurant_tags) stores
  *    these keys per venue.
- *  - The admin venue editor (`app/admin/venues.tsx`) lets an admin quick-select
+ *  - The admin venue editor (`app/admin/restaurant/[id].tsx`, INFO section) lets an admin quick-select
  *    any of these via chips, grouped by `category`, to hand-tag a venue. A venue
  *    can carry several vibes (it's an array).
  *  - The home "Choose the Vibe" filter (`app/(tabs)/index.tsx`) surfaces the

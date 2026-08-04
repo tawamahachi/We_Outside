@@ -10,6 +10,7 @@
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { Database } from "./database.types";
+import { formatPromoLine, getLivePromos } from "./promos";
 import {
   DEFAULT_CITY_NAME,
   DEFAULT_MAP_REGION,
@@ -1167,6 +1168,9 @@ export interface ItineraryStopPlan {
   activityKeyword?: string;
   /** Activity stops with no usable ticket price ("Free with your visit" / "Price at door"). */
   costNote?: string;
+  /** Live promo line for this venue, already sanitised (see lib/promos.ts).
+   *  Undefined when the venue has nothing running right now. */
+  promo?: string;
   /** Priced menu items (empty for a pure activity venue). */
   menuItems: PlanMenuItem[];
   /** Deterministic combos with is_extra already computed (AI-failure fallback). */
@@ -1205,6 +1209,9 @@ export interface ItineraryCriteria {
   /** Meal being planned ("breakfast" | "brunch" | "lunch" | "dinner" | "supper" | ...).
    *  Venues that don't serve it are effectively never picked. */
   mealType?: string;
+  /** Ids of venues running a live promo right now — a small ranking nudge in
+   *  `rankFoodCandidates`. `selectItineraryVenues` fills this; callers don't. */
+  livePromoIds?: Set<string>;
 }
 
 const ACTIVITY_EMOJI: Record<string, string> = {
@@ -1399,6 +1406,14 @@ export function buildStopCombos(
  */
 const RELEVANCE_BAND = 80;
 
+/**
+ * Nudge for a venue running a live promo tonight. Deliberately small: below the
+ * vibe match (+40) and far below cuisine (+100), so it separates venues that
+ * were already comparable and can never pull an off-cuisine or wrong-meal venue
+ * into the plan. A promo is a tiebreaker, not a bid.
+ */
+const PROMO_BOOST = 25;
+
 interface ScoredVenue {
   venue: RestaurantListItem;
   score: number;
@@ -1414,9 +1429,10 @@ function rankFoodCandidates(
     variant: ItineraryVariant;
     chosen: Set<string>;
     mealType?: string;
+    livePromoIds?: Set<string>;
   },
 ): ScoredVenue[] {
-  const { vibe, cuisines, stopBudget, variant, chosen, mealType } = opts;
+  const { vibe, cuisines, stopBudget, variant, chosen, mealType, livePromoIds } = opts;
   // vibe may arrive as "COZY", "cozy,quick grab", or "cozy | free text" — fold to
   // canonical lowercase keys once so the +40 boost survives casing + multi-select.
   const wantVibes = vibe
@@ -1430,6 +1446,7 @@ function rankFoodCandidates(
     if (mealType && r.mealTypes.length && !r.mealTypes.includes(mealType)) s -= 500;
     if (cuisines.length && r.cuisines.some((c) => cuisines.includes(c))) s += 100;
     if (wantVibes.length && r.vibes.some((rv) => wantVibes.includes(rv))) s += 40;
+    if (livePromoIds?.has(r.id)) s += PROMO_BOOST;
     const fits = r.costPerPerson <= stopBudget;
     if (variant === "budget") s += (fits ? 50 : -20) + Math.max(0, 30 - r.costPerPerson);
     else if (variant === "experience") s += r.rating * 8 + (fits ? 10 : 0);
@@ -1577,6 +1594,7 @@ export function assignItineraryVenues(
         variant,
         chosen,
         mealType,
+        livePromoIds: criteria.livePromoIds,
       });
       // Sample from the top of the ranked list instead of always taking #1, so
       // repeat prompts surface different (still on-cuisine, on-budget) venues.
@@ -1670,7 +1688,18 @@ export function assignItineraryVenues(
 export async function selectItineraryVenues(
   criteria: ItineraryCriteria,
 ): Promise<ItineraryPlanSkeleton[]> {
-  let pool = await getAllRestaurants({ includeMenuless: true });
+  // Promos ride along with the pool fetch: they nudge ranking (PROMO_BOOST) AND
+  // get carried onto the chosen stops, so both the prompt and the UI describe
+  // the same offer the selector scored on. getLivePromos never throws.
+  const [pool0, livePromos] = await Promise.all([
+    getAllRestaurants({ includeMenuless: true }),
+    getLivePromos(),
+  ]);
+  const promoCriteria: ItineraryCriteria = {
+    ...criteria,
+    livePromoIds: new Set(livePromos.keys()),
+  };
+  let pool = pool0;
 
   // When the concierge has already committed to specific venues, pin them.
   // Fuzzy match — an exact compare silently dropped model name variants and
@@ -1703,7 +1732,7 @@ export async function selectItineraryVenues(
     if (localPool.length >= minLocal) pool = localPool;
   }
 
-  let rawByVariant = assignItineraryVenues(pool, criteria);
+  let rawByVariant = assignItineraryVenues(pool, promoCriteria);
   if (rawByVariant.length === 0) return [];
 
   // ── Batch-fetch menus, then build combos with cross-variant different-dish tracking ──
@@ -1744,7 +1773,7 @@ export async function selectItineraryVenues(
     }
     if (unfeedable.size) {
       const trimmed = pool.filter((r) => !unfeedable.has(r.id));
-      const retry = assignItineraryVenues(trimmed, criteria);
+      const retry = assignItineraryVenues(trimmed, promoCriteria);
       if (retry.length) {
         const missing = collectFoodIds(retry).filter((id) => !menus.has(id));
         if (missing.length) {
@@ -1776,12 +1805,15 @@ export async function selectItineraryVenues(
     title: VARIANT_COPY[variant].title,
     tagline: VARIANT_COPY[variant].tagline,
     stops: rawStops.map((s): ItineraryStopPlan => {
+      // Sanitised here, once, so no downstream consumer (prompt, timeline chip)
+      // has to remember that this string was written by venue staff.
+      const promo = formatPromoLine(livePromos.get(s.restaurant.id)) || undefined;
       if (s.isActivity) {
         // menuItems stays empty — the AI must never see the venue's 130 burgers.
         const ticket = pickActivityTicket(tickets.get(s.restaurant.id) ?? [], s.activityKeyword, people);
         return "option" in ticket
-          ? { ...s, stopBudget: ticket.option.combo_total, menuItems: [], fallbackMealOptions: [ticket.option] }
-          : { ...s, costNote: ticket.note, menuItems: [], fallbackMealOptions: [] };
+          ? { ...s, promo, stopBudget: ticket.option.combo_total, menuItems: [], fallbackMealOptions: [ticket.option] }
+          : { ...s, promo, costNote: ticket.note, menuItems: [], fallbackMealOptions: [] };
       }
       // Shuffle the menu so the AI payload (and the deterministic fallback) see a
       // varied item order — a recurring venue then yields different combos too.
@@ -1793,6 +1825,7 @@ export async function selectItineraryVenues(
       const excludeHot = eveningMeal && s.role !== "dessert" && s.role !== "cafe";
       return {
         ...s,
+        promo,
         menuItems: items,
         fallbackMealOptions: buildStopCombos(items, s.stopBudget, usedItems, Math.random, people, excludeHot),
       };

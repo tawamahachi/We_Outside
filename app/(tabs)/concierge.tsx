@@ -56,6 +56,9 @@ type ChatMessage = {
   options?: ConciergeOption[];
   followUp?: string[];
   plans?: AIPlan[];
+  /** Plans on this message are the deterministic draft; the AI copy pass is
+   *  still running and will swap them in place. */
+  polishing?: boolean;
 };
 
 type Pending = "chat" | "plan" | null;
@@ -375,6 +378,13 @@ export default function ConciergeScreen() {
     const people = Math.max(1, option.people);
     const totalBudget = Math.max(1, option.budget) * people;
 
+    // Stable id so the draft message can be found and upgraded in place when the
+    // AI copy pass lands. Two drill-downs can overlap; keying by id means each
+    // one only ever rewrites its own message.
+    const planMessageId = `assistant-${Date.now()}`;
+    const introText = `${option.title} — ${option.people} ${option.people === 1 ? "person" : "people"}, $${totalBudget} total (~$${option.budget}/head), ${option.stops} ${option.stops === 1 ? "stop" : "stops"} around ${option.location}. Here's how it plays out:`;
+    let drafted = false;
+
     try {
       const generated = await generateAIPlans(
         totalBudget,
@@ -397,22 +407,60 @@ export default function ConciergeScreen() {
           mealType,
           activityVenueNames: option.activityVenues,
         },
+        // Draft: the route, its venues and the budget fit are already final.
+        // Post the breakdown now instead of holding the chat for the ~35-55s
+        // copy pass, and drop the skeleton so the composer unlocks.
+        ({ plans: draftPlans }) => {
+          drafted = true;
+          successHaptic().catch(() => {});
+          setPending(null);
+          setMessages((current) => [
+            ...current,
+            {
+              id: planMessageId,
+              role: "assistant",
+              text: introText,
+              plans: draftPlans.slice(0, 1),
+              polishing: true,
+              followUp: ["Show me another route", "Make it cheaper", "Somewhere more romantic"],
+            },
+          ]);
+        },
       );
       const topPlan = generated.slice(0, 1);
-      successHaptic().catch(() => {});
-      setMessages((current) => [
-        ...current,
-        {
-          id: `assistant-${Date.now()}`,
-          role: "assistant",
-          text: `${option.title} — ${option.people} ${option.people === 1 ? "person" : "people"}, $${totalBudget} total (~$${option.budget}/head), ${option.stops} ${option.stops === 1 ? "stop" : "stops"} around ${option.location}. Here's how it plays out:`,
-          plans: topPlan,
-          followUp: ["Show me another route", "Make it cheaper", "Somewhere more romantic"],
-        },
-      ]);
+      if (drafted) {
+        // Swap the polished copy into the message already on screen.
+        setMessages((current) =>
+          current.map((m) =>
+            m.id === planMessageId ? { ...m, plans: topPlan, polishing: false } : m,
+          ),
+        );
+      } else {
+        // Offline fallback never drafts — it's instant, so post it here.
+        successHaptic().catch(() => {});
+        setMessages((current) => [
+          ...current,
+          {
+            id: planMessageId,
+            role: "assistant",
+            text: introText,
+            plans: topPlan,
+            followUp: ["Show me another route", "Make it cheaper", "Somewhere more romantic"],
+          },
+        ]);
+      }
     } catch (error: any) {
       const msg = String(error?.message ?? "");
       trackEvent("concierge_plan_gen_failed", { message: msg || "unknown" }).catch(() => {});
+      // Everything after the draft is caught internally, so this is unreachable
+      // today — but a stuck "still writing" line would outlive the failure, and
+      // the draft on screen is a complete, valid plan. Settle it and say nothing.
+      if (drafted) {
+        setMessages((current) =>
+          current.map((m) => (m.id === planMessageId ? { ...m, polishing: false } : m)),
+        );
+        return;
+      }
       // Tell the user WHAT went wrong — a generic "snag" hides out-of-credits
       // and connectivity behind the same shrug.
       let text =
@@ -727,6 +775,11 @@ export default function ConciergeScreen() {
               {/* Itinerary plans */}
               {message.plans?.length ? (
                 <View style={{ width: "100%", marginTop: 12, gap: 12 }}>
+                  {message.polishing ? (
+                    <Text style={{ fontFamily: sans, fontSize: 11.5, color: colors.textSecondary, opacity: 0.75 }}>
+                      Venues are locked in — still writing the meals
+                    </Text>
+                  ) : null}
                   {message.plans.map((plan, idx) => (
                     <SoftCard key={`${message.id}-plan-${idx}`} contentStyle={{ padding: 16 }}>
                       <Text style={{ fontFamily: serif, fontSize: 16, fontWeight: "600", color: colors.textPrimary }}>

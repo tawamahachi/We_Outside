@@ -10,7 +10,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { supabase } from '@/lib/supabase';
-import { useAdminTheme } from '@/components/admin/ui';
+import { BackBtn, useAdminTheme } from '@/components/admin/ui';
 import {
   moderateRestaurantPhoto, adminUploadRestaurantPhoto, deleteRestaurantPhoto,
   type RestaurantPhoto,
@@ -21,7 +21,7 @@ import { TagPicker } from '@/components/admin/TagPicker';
 import { fetchCustomTags, type CustomTag } from '@/lib/custom-tags';
 import { WebSafeSlider } from '@/components/WebSafeSlider';
 import {
-  ChevronLeft, Plus, Pencil, Trash2, X, Check,
+  Plus, Pencil, Trash2, X, Check,
   Save, MapPin, Flame, ChevronDown, ChevronUp,
   Eye, EyeOff, Upload, Download, AlertCircle, FileSpreadsheet,
 } from 'lucide-react-native';
@@ -277,8 +277,8 @@ export default function AdminRestaurantDetail() {
     return (
       <View style={{ flex: 1, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
         <Text style={{ color: colors.textPrimary, fontSize: 18, fontWeight: '700' }}>Restaurant not found</Text>
-        <TouchableOpacity onPress={() => router.back()} style={{ marginTop: 16 }}>
-          <Text style={{ color: colors.accent, fontWeight: '700' }}>← Go Back</Text>
+        <TouchableOpacity onPress={() => router.replace('/admin/restaurants' as any)} style={{ marginTop: 16 }}>
+          <Text style={{ color: colors.accent, fontWeight: '700' }}>← All restaurants</Text>
         </TouchableOpacity>
       </View>
     );
@@ -639,9 +639,7 @@ export default function AdminRestaurantDetail() {
 
       {/* Header */}
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.surface }}>
-        <TouchableOpacity onPress={() => router.canGoBack() ? router.back() : router.push('/admin/restaurants' as any)} style={{ marginRight: 12, padding: 6, borderWidth: 1, borderColor: colors.border, borderRadius: 8 }}>
-          <ChevronLeft size={20} color={colors.textPrimary} />
-        </TouchableOpacity>
+        <BackBtn to="/admin/restaurants" style={{ marginRight: 12 }} />
         {thumbnail ? (
           <Image source={{ uri: thumbnail }} style={{ width: 36, height: 36, borderRadius: 8, marginRight: 10 }} contentFit="cover" />
         ) : (

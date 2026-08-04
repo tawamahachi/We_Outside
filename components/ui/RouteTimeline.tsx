@@ -1,5 +1,5 @@
 import { View, Text } from "react-native";
-import { Bookmark, BookmarkCheck, MapPin, Share2 } from "lucide-react-native";
+import { Bookmark, BookmarkCheck, MapPin, Share2, Tag } from "lucide-react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { useTheme } from "@/context/ThemeContext";
 import { serif, sans, RADIUS } from "@/lib/design";
@@ -174,6 +174,25 @@ export function RouteTimeline({ stops, onSave, onShare, saving, saved }: RouteTi
                   <Text style={{ fontFamily: sans, fontSize: 13, color: colors.textSecondary, lineHeight: 19, marginTop: 8 }}>
                     {stop.activity}
                   </Text>
+                  {stop.promo ? (
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "flex-start",
+                        gap: 6,
+                        marginTop: 10,
+                        borderRadius: RADIUS.soft,
+                        backgroundColor: colors.accent + "14",
+                        paddingHorizontal: 10,
+                        paddingVertical: 7,
+                      }}
+                    >
+                      <Tag size={11} color={colors.accent} style={{ marginTop: 2 }} />
+                      <Text style={{ fontFamily: sans, fontSize: 12, color: colors.accent, flex: 1, lineHeight: 17 }}>
+                        {stop.promo}
+                      </Text>
+                    </View>
+                  ) : null}
                 </View>
 
                 {/* cost: a fixed ticket price for activities, a budget meter for food */}
