@@ -358,6 +358,28 @@ export default function AdminLayout() {
                   admin role. Ask an existing admin to invite this account from the
                   Team tab, or add it directly in Supabase.
                 </Text>
+                {/* A signed-in non-admin who reached the portal is almost always a
+                    venue owner following the link we gave them, not a stray. Send
+                    them on rather than dead-ending — this reuses the admin check
+                    that already ran (and its 30-min cache) instead of resolving
+                    the role a second time up in the root layout. */}
+                <Text
+                  style={{
+                    fontFamily: sans,
+                    color: colors.textSecondary,
+                    fontSize: 13,
+                    textAlign: "center",
+                    lineHeight: 20,
+                    marginTop: 16,
+                  }}
+                >
+                  Here to manage a venue?
+                </Text>
+                <Btn
+                  label="Go to the venue portal"
+                  onPress={() => router.replace("/venue" as any)}
+                  style={{ marginTop: 10 }}
+                />
               </View>
             </GlassCard>
           </Reveal>

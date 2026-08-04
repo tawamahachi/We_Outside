@@ -40,7 +40,11 @@ function RootNavigator() {
   useEffect(() => {
     if (!isAdminPortal) return;
     const first = (segments as string[])[0];
-    if (first === 'admin' || first === 'set-admin-password') return;
+    // 'venue' rides the same pass-through: the portal host serves the venue-owner
+    // portal too, and without this every /venue URL is yanked back to /admin.
+    // Non-admins who land on /admin are forwarded to /venue by admin/_layout,
+    // which has already resolved the role.
+    if (first === 'admin' || first === 'set-admin-password' || first === 'venue') return;
     router.replace('/admin' as any);
   }, [isAdminPortal, segments, router]);
 

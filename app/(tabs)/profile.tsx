@@ -16,6 +16,7 @@ import {
   RefreshCw,
   CheckCircle2,
   LogOut,
+  Store,
 } from "lucide-react-native";
 import { useState, useEffect, useCallback } from "react";
 import { Image } from "expo-image";
@@ -553,6 +554,21 @@ export default function ProfileScreen() {
                 </View>
               )}
             </View>
+
+            {/* Venue portal. Shown to everyone, not just confirmed owners: this
+                is the only in-app door to the claim flow, so gating it on
+                already having a claim would hide it from exactly the people who
+                need it. Nothing leaks — /venue lists only venues owns_venue()
+                grants, so a diner who taps through sees an empty state. */}
+            <Pressable
+              onPress={() => { tapHaptic().catch(() => {}); router.push("/venue" as any); }}
+              style={{ borderRadius: RADIUS.soft, borderWidth: 1, borderColor: colors.border, paddingVertical: 12, alignItems: "center", flexDirection: "row", justifyContent: "center", gap: 8 }}
+            >
+              <Store size={14} color={colors.textSecondary} />
+              <Text style={{ fontFamily: sans, fontSize: 12, fontWeight: "600", color: colors.textSecondary }}>
+                Own a venue? Manage it here
+              </Text>
+            </Pressable>
 
             {/* Sign out */}
             <Pressable
