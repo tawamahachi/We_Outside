@@ -583,10 +583,12 @@ export default function AdminLayout() {
           tabBarIcon: ({ color, size }) => <Users size={size} color={color} />,
         }}
       />
+      {/* ponytail: hidden from nav (href: null) — routes still work if linked directly.
+          Restore by swapping href back to `adminOnly` / removing it. */}
       <Tabs.Screen
         name="payments"
         options={{
-          href: adminOnly,
+          href: null,
           title: "Payments",
           tabBarIcon: ({ color, size }) => <CreditCard size={size} color={color} />,
         }}
@@ -594,6 +596,7 @@ export default function AdminLayout() {
       <Tabs.Screen
         name="photos"
         options={{
+          href: null,
           title: "Photos",
           tabBarIcon: ({ color, size }) => <ImageIcon size={size} color={color} />,
         }}
@@ -601,6 +604,7 @@ export default function AdminLayout() {
       <Tabs.Screen
         name="promos"
         options={{
+          href: null,
           title: "Promos",
           tabBarIcon: ({ color, size }) => <TicketPercent size={size} color={color} />,
         }}
@@ -608,7 +612,7 @@ export default function AdminLayout() {
       <Tabs.Screen
         name="owners"
         options={{
-          href: adminOnly,
+          href: null,
           title: "Claims",
           tabBarIcon: ({ color, size }) => <UserCheck size={size} color={color} />,
         }}
