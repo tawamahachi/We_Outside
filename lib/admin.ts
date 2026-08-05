@@ -55,6 +55,18 @@ export async function listAdmins(): Promise<AdminRosterEntry[]> {
   return (data ?? []) as AdminRosterEntry[];
 }
 
+/**
+ * Promotes/demotes an existing member. Server-side: full admins only, and never
+ * your own row (you'd lose the Team tab and couldn't undo it).
+ */
+export async function setAdminRole(userId: string, role: AdminRole): Promise<void> {
+  const { error } = await (supabase as any).rpc("admin_set_admin_role", {
+    p_user_id: userId,
+    p_role: role,
+  });
+  if (error) throw error;
+}
+
 /** Revokes an admin's role. Does not touch their underlying auth.users account. */
 export async function removeAdmin(userId: string): Promise<void> {
   const { error } = await (supabase as any).rpc("admin_remove_admin", {

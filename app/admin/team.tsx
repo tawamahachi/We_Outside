@@ -12,6 +12,7 @@ import {
 import {
   listAdmins,
   removeAdmin,
+  setAdminRole,
   grantAdmin,
   type AdminRosterEntry,
 } from '@/lib/admin';
@@ -27,6 +28,8 @@ export default function AdminTeam() {
 
   const [loading, setLoading] = useState(true);
   const [admins, setAdmins] = useState<AdminRosterEntry[]>([]);
+  /** user_id whose role is mid-flight, so the row spins and the rest lock. */
+  const [changingRole, setChangingRole] = useState<string | null>(null);
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [email, setEmail] = useState('');
@@ -104,6 +107,22 @@ export default function AdminTeam() {
     }
   }
 
+  async function handleToggleRole(adminEntry: AdminRosterEntry) {
+    const next: Role = adminEntry.role === 'admin' ? 'editor' : 'admin';
+    setChangingRole(adminEntry.user_id);
+    try {
+      await setAdminRole(adminEntry.user_id, next);
+      setAdmins((prev) =>
+        prev.map((a) => (a.user_id === adminEntry.user_id ? { ...a, role: next } : a)),
+      );
+    } catch (e: any) {
+      if (Platform.OS === 'web') window.alert('Error: ' + e.message);
+      else Alert.alert('Error', e.message);
+    } finally {
+      setChangingRole(null);
+    }
+  }
+
   const renderAdmin = ({ item: a }: { item: AdminRosterEntry }) => {
     const isSelf = a.user_id === user?.id;
     return (
@@ -124,10 +143,22 @@ export default function AdminTeam() {
             </Text>
           )}
         </View>
+        {/* Your own row has no controls: the server refuses self role changes
+            and self-removal, since either would lock you out of this tab. */}
         {!isSelf && (
-          <TouchableOpacity onPress={() => handleRemove(a)} style={{ padding: 8 }}>
-            <Trash2 size={18} color={admin.danger} />
-          </TouchableOpacity>
+          <>
+            <Btn
+              label={a.role === 'admin' ? 'Make editor' : 'Make admin'}
+              kind="ghost"
+              small
+              loading={changingRole === a.user_id}
+              disabled={changingRole !== null}
+              onPress={() => handleToggleRole(a)}
+            />
+            <TouchableOpacity onPress={() => handleRemove(a)} style={{ padding: 8 }}>
+              <Trash2 size={18} color={admin.danger} />
+            </TouchableOpacity>
+          </>
         )}
       </AdminCard>
     );
