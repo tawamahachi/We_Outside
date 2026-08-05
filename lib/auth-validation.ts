@@ -13,6 +13,7 @@ export type AuthErrorCode =
   | "expired_otp"
   | "invalid_credentials"
   | "weak_password"
+  | "same_password"
   | "network"
   | "cancelled"
   | "unknown";
@@ -30,6 +31,7 @@ export const AUTH_ERROR_MESSAGES: Record<AuthErrorCode, string> = {
   expired_otp: "That code has expired. Request a new one.",
   invalid_credentials: "Email/username or password is incorrect.",
   weak_password: "Password must be at least 8 characters.",
+  same_password: "That's already your password. Choose a different one.",
   network: "Network error. Check your connection and try again.",
   cancelled: "Sign-in was cancelled.",
   unknown: "Something went wrong. Please try again.",
@@ -93,6 +95,22 @@ interface SupabaseLikeError {
 }
 
 /**
+ * True when GoTrue rejected an `updateUser({password})` because the new password
+ * matches the one already on the account (422 `same_password`). The message
+ * fallback covers older GoTrue builds that omit the `code` field.
+ */
+export function isSamePasswordError(error: unknown): boolean {
+  if (!error) return false;
+  const e = error as SupabaseLikeError;
+  return (
+    (e.code ?? "").toLowerCase() === "same_password" ||
+    (e.message ?? "")
+      .toLowerCase()
+      .includes("should be different from the old password")
+  );
+}
+
+/**
  * Map a thrown error / Supabase `AuthError` to a typed {@link AuthResult} so the
  * UI can branch on `code` instead of string-matching messages at the call site.
  */
@@ -122,6 +140,21 @@ export function mapAuthError(error: unknown): AuthResult {
     message.includes("rate limit")
   ) {
     return authFailure("rate_limited");
+  }
+
+  // Password-policy rejections from updateUser (invited-admin setup). GoTrue's
+  // own copy names the actual rule broken — min length, required character
+  // classes, or leaked-password protection — and the client can't know the
+  // project's policy, so pass it straight through. Must sit above the
+  // "invalid"/422-email branches, which would otherwise swallow these.
+  if (isSamePasswordError(e)) {
+    return authFailure("same_password");
+  }
+  if (
+    code === "weak_password" ||
+    (status === 422 && message.includes("password"))
+  ) {
+    return authFailure("weak_password", e.message || undefined);
   }
 
   // Check "expired" before generic "invalid": Supabase's combined message is

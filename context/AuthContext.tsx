@@ -17,7 +17,12 @@ import {
 import { syncLocalSavedToRemote } from "@/lib/favourites";
 import { syncUserProfile } from "@/lib/gamification";
 import { supabase } from "@/lib/supabase";
-import { authFailure, mapAuthError, type AuthResult } from "@/lib/auth-validation";
+import {
+  authFailure,
+  isSamePasswordError,
+  mapAuthError,
+  type AuthResult,
+} from "@/lib/auth-validation";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -247,7 +252,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function setNewPassword(password: string): Promise<AuthResult> {
     try {
       const { error } = await supabase.auth.updateUser({ password });
-      if (error) return mapAuthError(error);
+
+      // `same_password` = they typed the password already on the account. This
+      // flow is reached from an emailed invite/recovery link, so the session is
+      // already proof of ownership and their password works as-is — finish setup
+      // instead of dead-ending them into "pick a different one".
+      if (error && !isSamePasswordError(error)) {
+        // GoTrue's own code/message, kept out of the UI but visible in the
+        // console — the generic "unknown" copy is otherwise undebuggable.
+        console.warn("setNewPassword failed:", error.code ?? error.status, error.message);
+        return mapAuthError(error);
+      }
 
       // Best-effort: app/admin/_layout.tsx's mustSetPassword check (re-read from
       // app_admins on next load) is the durable fallback if this one call fails.

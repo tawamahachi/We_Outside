@@ -8,6 +8,7 @@ import {
   normalizeOtp,
   isCompleteOtp,
   mapAuthError,
+  isSamePasswordError,
   isPublicRoute,
 } from "../../lib/auth-validation";
 
@@ -95,6 +96,23 @@ describe("isCompleteOtp", () => {
   });
 });
 
+describe("isSamePasswordError", () => {
+  it("detects the code and the code-less message form", () => {
+    expect(isSamePasswordError({ status: 422, code: "same_password" })).toBe(true);
+    expect(
+      isSamePasswordError({
+        status: 422,
+        message: "New password should be different from the old password.",
+      }),
+    ).toBe(true);
+  });
+
+  it("ignores other password errors", () => {
+    expect(isSamePasswordError({ status: 422, code: "weak_password" })).toBe(false);
+    expect(isSamePasswordError(null)).toBe(false);
+  });
+});
+
 describe("mapAuthError", () => {
   it("maps rate limiting (429 / code)", () => {
     expect(mapAuthError({ status: 429, message: "Too many" })).toEqual({
@@ -130,6 +148,31 @@ describe("mapAuthError", () => {
         code: string;
       }).code,
     ).toBe("invalid_credentials");
+  });
+
+  it("maps password-policy rejections and surfaces GoTrue's reason", () => {
+    const weak = mapAuthError({
+      status: 422,
+      code: "weak_password",
+      message: "Password is known to be weak and easy to guess, please choose a different one.",
+    }) as { code: string; message: string };
+    expect(weak.code).toBe("weak_password");
+    expect(weak.message).toContain("weak and easy to guess");
+
+    // No code field (older GoTrue): still not "unknown".
+    expect(
+      (mapAuthError({ status: 422, message: "Password should be at least 12 characters." }) as {
+        code: string;
+      }).code,
+    ).toBe("weak_password");
+
+    expect(
+      (mapAuthError({
+        status: 422,
+        code: "same_password",
+        message: "New password should be different from the old password.",
+      }) as { code: string }).code,
+    ).toBe("same_password");
   });
 
   it("maps network failures (no status)", () => {

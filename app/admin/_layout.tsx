@@ -60,6 +60,10 @@ function readAdminCache(userId: string): AdminSelf | null {
 
 function writeAdminCache(userId: string, adminSelf: AdminSelf) {
   if (Platform.OS !== "web" || typeof sessionStorage === "undefined") return;
+  // Never cache the mid-setup state: it flips to false as soon as the invited
+  // admin sets their password, and a stale `true` here bounces them straight
+  // back to /set-admin-password for the rest of the TTL.
+  if (adminSelf.mustSetPassword) return;
   try {
     const entry: AdminCacheEntry = { userId, adminSelf, cachedAt: Date.now() };
     sessionStorage.setItem(ADMIN_CACHE_KEY, JSON.stringify(entry));
