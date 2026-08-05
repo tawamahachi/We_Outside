@@ -3,7 +3,13 @@ import { useEffect, useRef, useState } from "react";
 import { Platform, Text, View, TouchableOpacity, useWindowDimensions } from "react-native";
 import { BlurView } from "expo-blur";
 import { useAuth } from "@/context/AuthContext";
-import { getAdminSelf, type AdminSelf } from "@/lib/admin";
+import { isCurrentUserAdmin } from "@/lib/admin";
+import {
+  isCompleteOtp,
+  isValidEmail,
+  normalizeEmail,
+  normalizeOtp,
+} from "@/lib/auth-validation";
 import { serif, sans, RADIUS } from "@/lib/design";
 import { TiltCard } from "@/components/ui";
 import {
@@ -23,8 +29,6 @@ import {
   LogOut,
 } from "lucide-react-native";
 
-const EMPTY_ADMIN_SELF: AdminSelf = { isAdmin: false, mustSetPassword: false, role: null };
-
 // ── Admin-session cache (web only) ────────────────────────────────────────────
 // When an admin navigates to another browser tab/window and returns, Supabase
 // fires a token-refresh event that re-triggers the checkAccess effect. Without
@@ -35,13 +39,15 @@ const EMPTY_ADMIN_SELF: AdminSelf = { isAdmin: false, mustSetPassword: false, ro
 const ADMIN_CACHE_KEY = "we_outside_admin_self_cache";
 const ADMIN_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
 
+const RESEND_COOLDOWN = 60;
+
 interface AdminCacheEntry {
   userId: string;
-  adminSelf: AdminSelf;
+  isAdmin: boolean;
   cachedAt: number;
 }
 
-function readAdminCache(userId: string): AdminSelf | null {
+function readAdminCache(userId: string): boolean | null {
   if (Platform.OS !== "web" || typeof sessionStorage === "undefined") return null;
   try {
     const raw = sessionStorage.getItem(ADMIN_CACHE_KEY);
@@ -52,20 +58,16 @@ function readAdminCache(userId: string): AdminSelf | null {
       sessionStorage.removeItem(ADMIN_CACHE_KEY);
       return null; // Expired.
     }
-    return entry.adminSelf;
+    return entry.isAdmin;
   } catch {
     return null;
   }
 }
 
-function writeAdminCache(userId: string, adminSelf: AdminSelf) {
+function writeAdminCache(userId: string, isAdmin: boolean) {
   if (Platform.OS !== "web" || typeof sessionStorage === "undefined") return;
-  // Never cache the mid-setup state: it flips to false as soon as the invited
-  // admin sets their password, and a stale `true` here bounces them straight
-  // back to /set-admin-password for the rest of the TTL.
-  if (adminSelf.mustSetPassword) return;
   try {
-    const entry: AdminCacheEntry = { userId, adminSelf, cachedAt: Date.now() };
+    const entry: AdminCacheEntry = { userId, isAdmin, cachedAt: Date.now() };
     sessionStorage.setItem(ADMIN_CACHE_KEY, JSON.stringify(entry));
   } catch {
     // sessionStorage not available — silently skip.
@@ -107,13 +109,16 @@ export default function AdminLayout() {
   const { colors } = admin;
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const { user, authLoading, signInWithAdminPassword, signOut } = useAuth();
+  const { user, authLoading, signInWithEmailOtp, verifyEmailOtp, signOut } = useAuth();
   const [checkingAdmin, setCheckingAdmin] = useState(true);
-  const [adminSelf, setAdminSelf] = useState<AdminSelf>(EMPTY_ADMIN_SELF);
+  const [isAdmin, setIsAdmin] = useState(false);
 
-  const [identifier, setIdentifier] = useState("");
-  const [password, setPassword] = useState("");
+  // Email-OTP sign-in — the same two steps the app uses, in portal skin.
+  const [step, setStep] = useState<"email" | "code">("email");
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
   const [signingIn, setSigningIn] = useState(false);
+  const [resendIn, setResendIn] = useState(0);
   const [formError, setFormError] = useState<string | null>(null);
 
   // Track the last verified user ID so token-refreshes for the same account
@@ -131,7 +136,7 @@ export default function AdminLayout() {
         if (mounted) {
           verifiedUserIdRef.current = null;
           clearAdminCache();
-          setAdminSelf(EMPTY_ADMIN_SELF);
+          setIsAdmin(false);
           setCheckingAdmin(false);
         }
         return;
@@ -149,11 +154,11 @@ export default function AdminLayout() {
       }
 
       const cached = readAdminCache(user.id);
-      if (cached) {
+      if (cached !== null) {
         // Different React mount cycle (e.g. hard reload) but cache is fresh.
         if (mounted) {
           verifiedUserIdRef.current = user.id;
-          setAdminSelf(cached);
+          setIsAdmin(cached);
           setCheckingAdmin(false);
         }
         return;
@@ -161,11 +166,11 @@ export default function AdminLayout() {
 
       // ── Full server check (cold load or expired cache) ─────────────────────
       setCheckingAdmin(true);
-      const self = await getAdminSelf();
+      const verdict = await isCurrentUserAdmin();
       if (mounted) {
         verifiedUserIdRef.current = user.id;
-        writeAdminCache(user.id, self);
-        setAdminSelf(self);
+        writeAdminCache(user.id, verdict);
+        setIsAdmin(verdict);
         setCheckingAdmin(false);
       }
     }
@@ -177,14 +182,12 @@ export default function AdminLayout() {
     };
   }, [user]);
 
-  // Durable fallback: catches an invited admin who has an app_admins row but
-  // never finished setting a password (e.g. closed the tab mid-setup),
-  // regardless of how their current session was established.
+  // Resend cooldown, only while the code step is up.
   useEffect(() => {
-    if (user && adminSelf.isAdmin && adminSelf.mustSetPassword) {
-      router.replace("/set-admin-password" as any);
-    }
-  }, [user, adminSelf.isAdmin, adminSelf.mustSetPassword, router]);
+    if (step !== "code" || resendIn <= 0) return;
+    const t = setTimeout(() => setResendIn((s) => s - 1), 1000);
+    return () => clearTimeout(t);
+  }, [step, resendIn]);
 
   async function handleSignOut() {
     // Drop the cached admin verdict first — signOut nulls `user`, which makes
@@ -195,14 +198,39 @@ export default function AdminLayout() {
     await signOut();
   }
 
-  async function handleSignIn() {
+  async function handleSendCode() {
+    if (signingIn) return;
     setFormError(null);
+    const normalized = normalizeEmail(email);
+    if (!isValidEmail(normalized)) {
+      setFormError("Enter a valid email address.");
+      return;
+    }
     setSigningIn(true);
-    const result = await signInWithAdminPassword(identifier, password);
+    const result = await signInWithEmailOtp(normalized);
     setSigningIn(false);
     if (!result.ok) {
       setFormError(result.message);
+      return;
     }
+    setEmail(normalized);
+    setCode("");
+    setResendIn(RESEND_COOLDOWN);
+    setStep("code");
+  }
+
+  async function handleVerify() {
+    if (signingIn) return;
+    setFormError(null);
+    if (!isCompleteOtp(code)) {
+      setFormError("Enter the 6-digit code.");
+      return;
+    }
+    setSigningIn(true);
+    const result = await verifyEmailOtp(email, normalizeOtp(code));
+    setSigningIn(false);
+    // Success flows through onAuthStateChange → checkAccess.
+    if (!result.ok) setFormError(result.message);
   }
 
   if (authLoading || checkingAdmin) {
@@ -228,7 +256,7 @@ export default function AdminLayout() {
                   marginBottom: 4,
                 }}
               >
-                Sign in
+                {step === "email" ? "Sign in" : "Check your email"}
               </Text>
               <Text
                 style={{
@@ -239,30 +267,43 @@ export default function AdminLayout() {
                   marginBottom: 18,
                 }}
               >
-                Use your admin email or username and password.
+                {step === "email"
+                  ? "Enter your admin email and we'll send you a 6-digit code."
+                  : `We sent a 6-digit code to ${email}.`}
               </Text>
 
-              <Field
-                label="Email or username"
-                value={identifier}
-                onChangeText={setIdentifier}
-                placeholder="you@weoutside.co.zw"
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="email-address"
-                editable={!signingIn}
-                containerStyle={{ marginBottom: 14 }}
-              />
-              <Field
-                label="Password"
-                value={password}
-                onChangeText={setPassword}
-                placeholder="••••••••"
-                secureTextEntry
-                editable={!signingIn}
-                onSubmitEditing={identifier && password ? handleSignIn : undefined}
-                containerStyle={{ marginBottom: 16 }}
-              />
+              {step === "email" ? (
+                <Field
+                  label="Email"
+                  value={email}
+                  onChangeText={setEmail}
+                  placeholder="you@weoutside.co.zw"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="email"
+                  keyboardType="email-address"
+                  returnKeyType="go"
+                  editable={!signingIn}
+                  onSubmitEditing={handleSendCode}
+                  containerStyle={{ marginBottom: 16 }}
+                />
+              ) : (
+                <Field
+                  label="6-digit code"
+                  value={code}
+                  onChangeText={(t) => setCode(normalizeOtp(t))}
+                  placeholder="••••••"
+                  keyboardType="number-pad"
+                  autoComplete="one-time-code"
+                  textContentType="oneTimeCode"
+                  maxLength={6}
+                  autoFocus
+                  editable={!signingIn}
+                  onSubmitEditing={handleVerify}
+                  style={{ fontSize: 22, letterSpacing: 8, textAlign: "center" }}
+                  containerStyle={{ marginBottom: 16 }}
+                />
+              )}
 
               {formError && (
                 <View
@@ -282,13 +323,41 @@ export default function AdminLayout() {
                 </View>
               )}
 
-              <Btn
-                label="Sign in"
-                onPress={handleSignIn}
-                loading={signingIn}
-                disabled={!identifier || !password}
-                icon={<LogIn size={16} color={colors.background} />}
-              />
+              {step === "email" ? (
+                <Btn
+                  label="Send code"
+                  onPress={handleSendCode}
+                  loading={signingIn}
+                  disabled={!email}
+                  icon={<LogIn size={16} color={colors.background} />}
+                />
+              ) : (
+                <>
+                  <Btn
+                    label="Verify & continue"
+                    onPress={handleVerify}
+                    loading={signingIn}
+                    disabled={!code}
+                    icon={<LogIn size={16} color={colors.background} />}
+                  />
+                  <Btn
+                    label={resendIn > 0 ? `Resend code in ${resendIn}s` : "Resend code"}
+                    kind="ghost"
+                    onPress={handleSendCode}
+                    disabled={resendIn > 0 || signingIn}
+                    style={{ marginTop: 10 }}
+                  />
+                  <Btn
+                    label="← Use a different email"
+                    kind="ghost"
+                    onPress={() => {
+                      setStep("email");
+                      setFormError(null);
+                    }}
+                    style={{ marginTop: 10 }}
+                  />
+                </>
+              )}
             </GlassCard>
           </Reveal>
 
@@ -304,8 +373,8 @@ export default function AdminLayout() {
                 paddingHorizontal: 12,
               }}
             >
-              New admins are added by an existing admin from the Team tab — there's
-              no self-service sign-up here.
+              Same sign-in as the app. Admin access itself is granted by an existing
+              admin from the Team tab — signing in here doesn't grant it.
             </Text>
           </Reveal>
         </View>
@@ -313,7 +382,7 @@ export default function AdminLayout() {
     );
   }
 
-  if (!adminSelf.isAdmin) {
+  if (!isAdmin) {
     return (
       <AuroraBackground>
         <View style={{ width: "100%", maxWidth: 430 }}>
@@ -390,12 +459,6 @@ export default function AdminLayout() {
         </View>
       </AuroraBackground>
     );
-  }
-
-  if (adminSelf.mustSetPassword) {
-    // The redirect effect above sends this to /set-admin-password; render a
-    // loader for the one frame before that navigation lands.
-    return <LoadingState label="Opening password setup…" />;
   }
 
   return (

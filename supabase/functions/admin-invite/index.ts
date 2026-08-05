@@ -1,17 +1,14 @@
-// Invites a new portal admin. Callable only by an existing admin (verified
-// below via is_app_admin(), not just "any authenticated user" — that's the one
-// check this function exists to enforce). Two outcomes depending on whether
-// the target email already has an auth.users row:
-//  - brand new email  -> Supabase's own inviteUserByEmail (sends its built-in
-//    invite template).
-//  - existing email (e.g. a consumer OTP/Google account being promoted) ->
-//    inviteUserByEmail errors "already registered", so we fall back to
-//    generateLink({type:'recovery'}) and send our own email via Resend, reusing
-//    the send-welcome-email template style.
-// Either path upserts public.app_admins with must_set_password = true; a
-// re-invite of an already-set-up admin (role/username change) must not regress
-// that flag back to true, so conflicts are handled as an explicit
-// select-then-update rather than a blind upsert.
+// Grants portal admin rights to an email address. Callable only by an existing
+// admin (verified below via is_app_admin(), not just "any authenticated user" —
+// that's the one check this function exists to enforce).
+//
+// There is no password and no invite token: the new admin signs in at the
+// portal with the same email OTP the consumer app uses, so all this does is
+//   1. resolve (or create) the auth.users row for that email,
+//   2. upsert public.app_admins,
+//   3. email them that they're an admin, with a link to the portal sign-in.
+// Re-submitting the same email is therefore a role change + a resend, not a
+// second invite.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 
@@ -47,11 +44,9 @@ const WELCOME_EMAIL_FROM =
   Deno.env.get("WELCOME_EMAIL_FROM") ?? "We Outside <hello@weoutside.co.zw>";
 const PORTAL_URL = Deno.env.get("PORTAL_URL") ?? "https://portal.weoutside.co.zw";
 
-// Mirrors lib/auth-validation.ts's EMAIL_RE / username CHECK constraint
-// (migration 20260701010000). Keep in sync if either changes — Deno edge
-// functions can't share code with the RN app's lib/ directly.
+// Mirrors lib/auth-validation.ts's EMAIL_RE. Keep in sync — Deno edge functions
+// can't share code with the RN app's lib/ directly.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const USERNAME_RE = /^[a-z0-9_.]{3,32}$/;
 
 function getServiceClient() {
   if (!supabaseUrl || !supabaseServiceRoleKey) {
@@ -108,7 +103,7 @@ function escapeHtml(value: string): string {
   );
 }
 
-function renderAdminInviteHtml(actionLink: string): string {
+function renderAdminGrantedHtml(portalUrl: string, role: string): string {
   return `<!doctype html>
 <html>
   <body style="margin:0;padding:0;background:#F4F1EA;">
@@ -119,14 +114,16 @@ function renderAdminInviteHtml(actionLink: string): string {
             <div style="font-family:Georgia,'Times New Roman',serif;color:#F4F1EA;font-size:26px;font-weight:700;letter-spacing:1px;">WE OUTSIDE</div>
           </td></tr>
           <tr><td style="padding:32px;font-family:-apple-system,'Segoe UI',Roboto,sans-serif;color:#2E2A24;">
-            <p style="font-size:18px;font-weight:700;margin:0 0 12px;">You've been added as an admin</p>
+            <p style="font-size:18px;font-weight:700;margin:0 0 12px;">You're now a We Outside ${escapeHtml(role)}</p>
             <p style="font-size:15px;line-height:22px;color:#4a443c;margin:0 0 20px;">
-              You now have access to the We Outside admin portal. Set a password
-              to finish activating your account.
+              Your account has been given access to the We Outside admin portal.
+              There's no separate password — sign in with this email address and
+              we'll send you a 6-digit code, exactly like the app.
             </p>
-            <a href="${escapeHtml(actionLink)}" style="display:inline-block;background:#C96E3F;color:#ffffff;text-decoration:none;font-family:-apple-system,'Segoe UI',Roboto,sans-serif;font-size:15px;font-weight:700;padding:13px 26px;border-radius:14px;">Set your password &rarr;</a>
+            <a href="${escapeHtml(portalUrl)}" style="display:inline-block;background:#C96E3F;color:#ffffff;text-decoration:none;font-family:-apple-system,'Segoe UI',Roboto,sans-serif;font-size:15px;font-weight:700;padding:13px 26px;border-radius:14px;">Open the admin portal &rarr;</a>
             <p style="font-size:13px;line-height:20px;color:#6A6258;margin:26px 0 0;">
-              If you weren't expecting this, you can ignore this email.
+              If you weren't expecting this, you can ignore this email — nothing
+              on your account changed.
             </p>
           </td></tr>
           <tr><td style="padding:18px 32px;border-top:1px solid #E4DAC8;font-family:-apple-system,'Segoe UI',Roboto,sans-serif;font-size:11px;color:#9a9080;">
@@ -153,126 +150,80 @@ Deno.serve(async (req) => {
 
     const body = await req.json().catch(() => ({}));
     const email = String(body?.email ?? "").trim().toLowerCase();
-    const username = String(body?.username ?? "").trim().toLowerCase();
     const role = String(body?.role ?? "admin") === "editor" ? "editor" : "admin";
 
     if (!EMAIL_RE.test(email)) {
       throw new Error("Enter a valid email address.");
     }
-    if (!USERNAME_RE.test(username)) {
-      throw new Error(
-        "Username must be 3-32 characters: letters, numbers, underscore, or period.",
-      );
+    if (!RESEND_API_KEY) {
+      throw new Error("Email service is not configured.");
     }
 
     const serviceClient = getServiceClient();
 
-    const { data: usernameOwner } = await serviceClient
-      .from("app_admins")
-      .select("user_id")
-      .eq("username", username)
-      .maybeSingle();
-
-    if (usernameOwner) {
-      const { data: ownerData } = await serviceClient.auth.admin.getUserById(
-        usernameOwner.user_id,
-      );
-      if ((ownerData?.user?.email ?? "").toLowerCase() !== email) {
-        throw new Error("That username is already taken.");
-      }
+    const { data: existingUserId, error: lookupError } = await serviceClient.rpc(
+      "admin_user_id_by_email",
+      { p_email: email },
+    );
+    if (lookupError) {
+      console.error("admin-invite lookup error:", lookupError.message);
+      throw new Error("Failed to add admin.");
     }
 
-    const redirectTo = `${PORTAL_URL}/set-admin-password`;
+    let targetUserId = existingUserId as string | null;
+    const path: "granted_new" | "granted_existing" = targetUserId
+      ? "granted_existing"
+      : "granted_new";
 
-    let targetUserId: string;
-    let path: "invited_new" | "invited_existing";
-
-    const { data: inviteData, error: inviteError } =
-      await serviceClient.auth.admin.inviteUserByEmail(email, { redirectTo });
-
-    if (!inviteError && inviteData?.user) {
-      targetUserId = inviteData.user.id;
-      path = "invited_new";
-    } else {
-      const alreadyExists =
-        (inviteError as { code?: string } | null)?.code === "email_exists" ||
-        inviteError?.status === 422 ||
-        (inviteError?.message ?? "").toLowerCase().includes("already");
-
-      if (!alreadyExists) {
-        console.error("admin-invite inviteUserByEmail error:", inviteError?.message);
-        throw new Error("Failed to send invite.");
-      }
-
-      const { data: linkData, error: linkError } =
-        await serviceClient.auth.admin.generateLink({
-          type: "recovery",
+    if (!targetUserId) {
+      // Confirmed with no password: OTP sign-in works immediately, and the
+      // handle_new_user() trigger still lays down their profile row.
+      const { data: created, error: createError } =
+        await serviceClient.auth.admin.createUser({
           email,
-          options: { redirectTo },
+          email_confirm: true,
         });
-
-      if (linkError || !linkData?.user || !linkData?.properties?.action_link) {
-        console.error("admin-invite generateLink error:", linkError?.message);
-        throw new Error("Failed to send invite.");
+      if (createError || !created?.user) {
+        console.error("admin-invite createUser error:", createError?.message);
+        throw new Error("Failed to add admin.");
       }
-
-      targetUserId = linkData.user.id;
-      path = "invited_existing";
-
-      if (!RESEND_API_KEY) {
-        throw new Error("Email service is not configured.");
-      }
-
-      const res = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${RESEND_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          from: WELCOME_EMAIL_FROM,
-          to: email,
-          subject: "You've been added as a We Outside admin",
-          html: renderAdminInviteHtml(linkData.properties.action_link),
-        }),
-      });
-
-      if (!res.ok) {
-        const detail = await res.text().catch(() => "");
-        console.error("admin-invite Resend error:", res.status, detail);
-        throw new Error("Failed to send invite.");
-      }
+      targetUserId = created.user.id;
     }
 
-    const invitedAt = new Date().toISOString();
-    const { data: existingRow } = await serviceClient
-      .from("app_admins")
-      .select("user_id")
-      .eq("user_id", targetUserId)
-      .maybeSingle();
-
-    if (existingRow) {
-      const { error: updateError } = await serviceClient
-        .from("app_admins")
-        .update({ role, username, invited_by: caller.id, invited_at: invitedAt })
-        .eq("user_id", targetUserId);
-      if (updateError) {
-        console.error("admin-invite app_admins update error:", updateError.message);
-        throw new Error("Failed to send invite.");
-      }
-    } else {
-      const { error: insertError } = await serviceClient.from("app_admins").insert({
+    const { error: upsertError } = await serviceClient.from("app_admins").upsert(
+      {
         user_id: targetUserId,
         role,
-        username,
-        must_set_password: true,
         invited_by: caller.id,
-        invited_at: invitedAt,
-      });
-      if (insertError) {
-        console.error("admin-invite app_admins insert error:", insertError.message);
-        throw new Error("Failed to send invite.");
-      }
+        invited_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id" },
+    );
+    if (upsertError) {
+      console.error("admin-invite app_admins upsert error:", upsertError.message);
+      throw new Error("Failed to add admin.");
+    }
+
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${RESEND_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: WELCOME_EMAIL_FROM,
+        to: email,
+        subject: "You've been added as a We Outside admin",
+        html: renderAdminGrantedHtml(PORTAL_URL, role),
+      }),
+    });
+
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      console.error("admin-invite Resend error:", res.status, detail);
+      // The role is already granted — say so rather than implying nothing
+      // happened, or the caller re-submits chasing a successful email.
+      throw new Error("Admin access granted, but the email failed to send.");
     }
 
     return new Response(
@@ -290,9 +241,8 @@ Deno.serve(async (req) => {
       "Sign in as an admin to continue.",
       "Admin privileges required.",
       "Enter a valid email address.",
-      "Username must be 3-32 characters: letters, numbers, underscore, or period.",
-      "That username is already taken.",
-      "Failed to send invite.",
+      "Failed to add admin.",
+      "Admin access granted, but the email failed to send.",
       "Email service is not configured.",
     ]);
     const clientMessage = safeMessages.has(rawMessage)

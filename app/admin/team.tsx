@@ -12,10 +12,10 @@ import {
 import {
   listAdmins,
   removeAdmin,
-  inviteAdmin,
+  grantAdmin,
   type AdminRosterEntry,
 } from '@/lib/admin';
-import { isValidEmail, isValidUsername } from '@/lib/auth-validation';
+import { isValidEmail } from '@/lib/auth-validation';
 import { UserPlus, X, Shield, Trash2 } from 'lucide-react-native';
 
 type Role = 'admin' | 'editor';
@@ -30,7 +30,6 @@ export default function AdminTeam() {
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [email, setEmail] = useState('');
-  const [username, setUsername] = useState('');
   const [role, setRole] = useState<Role>('admin');
   const [inviting, setInviting] = useState(false);
   const [inviteError, setInviteError] = useState<string | null>(null);
@@ -53,7 +52,6 @@ export default function AdminTeam() {
 
   function openInvite() {
     setEmail('');
-    setUsername('');
     setRole('admin');
     setInviteError(null);
     setInviteSuccess(null);
@@ -68,29 +66,25 @@ export default function AdminTeam() {
       setInviteError('Enter a valid email address.');
       return;
     }
-    if (!isValidUsername(username)) {
-      setInviteError('Username must be 3-32 characters: letters, numbers, underscore, or period.');
-      return;
-    }
 
     setInviting(true);
     try {
-      const result = await inviteAdmin({ email, username, role });
+      const result = await grantAdmin({ email, role });
       setInviteSuccess(
-        result.path === 'invited_new'
-          ? 'Invite sent — they’ll get an email to set their password.'
-          : 'This email already has an account — sent them a link to set an admin password.',
+        result.path === 'granted_new'
+          ? 'Admin added — we emailed them a link to the portal. They sign in with a code, same as the app.'
+          : 'This email already has an account — it now has admin access, and we emailed them about it.',
       );
       await fetchAdmins();
     } catch (e: any) {
-      setInviteError(e?.message ?? 'Failed to send invite.');
+      setInviteError(e?.message ?? 'Failed to add admin.');
     } finally {
       setInviting(false);
     }
   }
 
   async function handleRemove(adminEntry: AdminRosterEntry) {
-    const confirmMessage = `Remove admin access for ${adminEntry.email ?? adminEntry.username ?? adminEntry.user_id}?`;
+    const confirmMessage = `Remove admin access for ${adminEntry.email ?? adminEntry.user_id}?`;
     const confirmed = Platform.OS === 'web'
       ? window.confirm(confirmMessage)
       : await new Promise<boolean>((resolve) => {
@@ -110,8 +104,6 @@ export default function AdminTeam() {
     }
   }
 
-  const pendingCount = admins.filter((a) => a.must_set_password).length;
-
   const renderAdmin = ({ item: a }: { item: AdminRosterEntry }) => {
     const isSelf = a.user_id === user?.id;
     return (
@@ -125,10 +117,6 @@ export default function AdminTeam() {
           </Text>
           <View style={{ flexDirection: 'row', gap: 6, marginTop: 5, flexWrap: 'wrap', alignItems: 'center' }}>
             <Badge label={a.role} tone={a.role === 'admin' ? 'green' : 'info'} />
-            {a.username && (
-              <Text style={{ fontFamily: sans, color: colors.textSecondary, fontSize: 12 }}>@{a.username}</Text>
-            )}
-            {a.must_set_password && <Badge label="Invite pending" tone="warn" />}
           </View>
           {a.invited_by_email && (
             <Text style={{ fontFamily: sans, color: colors.textSemi, fontSize: 11, marginTop: 4 }}>
@@ -156,7 +144,7 @@ export default function AdminTeam() {
             subtitle="Who can sign in to the Operator Portal."
             right={
               <Btn
-                label="Invite"
+                label="Add admin"
                 small
                 onPress={openInvite}
                 icon={<UserPlus size={15} color="#0B100D" />}
@@ -167,9 +155,8 @@ export default function AdminTeam() {
           <View style={{ flexDirection: 'row', gap: 10, marginBottom: 14 }}>
             <StatCard label="Total admins" value={String(admins.length)} style={{ minWidth: 0 }} />
             <StatCard
-              label="Invite pending"
-              value={String(pendingCount)}
-              color={pendingCount > 0 ? admin.warn : undefined}
+              label="Editors"
+              value={String(admins.filter((a) => a.role === 'editor').length)}
               style={{ minWidth: 0 }}
             />
           </View>
@@ -189,7 +176,7 @@ export default function AdminTeam() {
         <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(30, 22, 15, 0.5)' }}>
           <View style={{ backgroundColor: colors.background, borderTopLeftRadius: 28, borderTopRightRadius: 28, maxHeight: '90%', width: '100%', maxWidth: 560, alignSelf: 'center' }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 20, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-              <Text style={{ fontFamily: serif, color: colors.textPrimary, fontSize: 19, fontWeight: '700' }}>Invite admin</Text>
+              <Text style={{ fontFamily: serif, color: colors.textPrimary, fontSize: 19, fontWeight: '700' }}>Add admin</Text>
               <TouchableOpacity onPress={() => setInviteOpen(false)} style={{ padding: 6 }}>
                 <X size={22} color={colors.textSecondary} />
               </TouchableOpacity>
@@ -205,16 +192,6 @@ export default function AdminTeam() {
                 keyboardType="email-address"
                 editable={!inviting}
                 placeholder="admin@example.com"
-                containerStyle={{ marginBottom: 16 }}
-              />
-              <Field
-                label="Username"
-                value={username}
-                onChangeText={setUsername}
-                autoCapitalize="none"
-                autoCorrect={false}
-                editable={!inviting}
-                placeholder="jsmith"
                 containerStyle={{ marginBottom: 16 }}
               />
 
@@ -235,13 +212,15 @@ export default function AdminTeam() {
               )}
 
               <Btn
-                label="Send invite"
+                label="Grant access"
                 onPress={submitInvite}
                 loading={inviting}
-                disabled={!email || !username}
+                disabled={!email}
               />
               <Text style={{ fontFamily: sans, color: colors.textSemi, fontSize: 12, marginTop: 12 }}>
-                Re-inviting the same email resends the setup link — useful if it expired.
+                No password is created — they sign in at the portal with a 6-digit
+                email code, exactly like the app. Submitting the same email again
+                changes their role and resends the notice.
               </Text>
             </ScrollView>
           </View>

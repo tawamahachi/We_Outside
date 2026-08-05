@@ -40,7 +40,7 @@ File-based routing via expo-router:
 - `app/restaurant/[slug].tsx` — venue detail page with AI combo generation and photo uploads
 - `app/plan.tsx` — AI date plan builder
 - `app/concierge.tsx` — AI concierge chat
-- `app/admin/` — admin panel (venues, menus, locations, photos, payments, popularity); gated behind admin role
+- `app/admin/` — admin panel (venues, menus, locations, photos, payments, popularity); gated behind admin role. Sign-in is the **same email OTP as the app** (no admin password/username); admin rights are granted by an existing admin from the Team tab, which calls the `admin-invite` edge function
 
 ### Design System — "Elevated Brutalist" (`components/ui/`, `lib/design.ts`)
 The app's visual identity is a terminal / monospace "WE OUTSIDE" system. The revamp keeps that DNA (mono type, hard borders, uppercase, `[01]` section indices) but layers on depth + motion. Reuse these primitives instead of re-implementing bordered boxes:
@@ -72,6 +72,7 @@ All Supabase queries live in `lib/restaurants.ts`. Key exported types: `Restaura
 ### Supabase Edge Functions (`supabase/functions/`)
 - `curate-vibe/` — main AI function: rate-limits per subject (150/day authed, stricter anon), builds LLM prompt with live venue data, returns `AIPlan[]`; called by `lib/ai-planner.ts`
 - `account-center/` — account deletion and data export
+- `admin-invite/` — grants portal admin rights to an email (caller must already be an admin), creating the auth user if new, and emails them a link to the portal. No password/token — they sign in with an email OTP
 - `send-welcome-email/` — sends the one-time welcome email via Resend. **Not JWT-gated** (`verify_jwt = false`); called server-to-server by the `handle_new_user()` trigger over `pg_net` and authorised by a constant-time `x-welcome-secret` check. New-user side effects (profile row + welcome email) live in migration `20260630120000_welcome_email_and_profile_trigger.sql`; the client `syncUserProfile` is now just a profile backfill
 - `test-ping/` — health check
 

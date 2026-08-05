@@ -30,21 +30,16 @@ function RootNavigator() {
     );
   }, []);
 
-  // Admin portal (web): route straight to the self-gated admin panel — except
-  // for /set-admin-password. The invite link lands there carrying the recovery
-  // token in the URL hash; replacing the route drops the hash before
-  // supabase-js can read it, so the session never establishes and the invitee
-  // is stranded on the sign-in screen with no password to sign in with.
-  // (admin/_layout also routes back here when must_set_password is set, so an
-  // unconditional replace ping-pongs.)
+  // Admin portal (web): route straight to the self-gated admin panel, which
+  // owns its own (email-OTP) sign-in card.
   useEffect(() => {
     if (!isAdminPortal) return;
     const first = (segments as string[])[0];
-    // 'venue' rides the same pass-through: the portal host serves the venue-owner
+    // 'venue' is the one pass-through: the portal host serves the venue-owner
     // portal too, and without this every /venue URL is yanked back to /admin.
     // Non-admins who land on /admin are forwarded to /venue by admin/_layout,
     // which has already resolved the role.
-    if (first === 'admin' || first === 'set-admin-password' || first === 'venue') return;
+    if (first === 'admin' || first === 'venue') return;
     router.replace('/admin' as any);
   }, [isAdminPortal, segments, router]);
 

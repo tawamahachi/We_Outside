@@ -19,7 +19,6 @@ import { syncUserProfile } from "@/lib/gamification";
 import { supabase } from "@/lib/supabase";
 import {
   authFailure,
-  isSamePasswordError,
   mapAuthError,
   type AuthResult,
 } from "@/lib/auth-validation";
@@ -36,10 +35,6 @@ interface AuthContextValue {
   signInWithEmailOtp: (email: string) => Promise<AuthResult>;
   /** Verify the 6-digit code; success establishes the session via onAuthStateChange. */
   verifyEmailOtp: (email: string, token: string) => Promise<AuthResult>;
-  /** Admin portal only: email-or-username + password. No self-registration. */
-  signInWithAdminPassword: (identifier: string, password: string) => Promise<AuthResult>;
-  /** Sets a password on the current session (invited-admin setup flow). */
-  setNewPassword: (password: string) => Promise<AuthResult>;
   signOut: () => Promise<void>;
 }
 
@@ -50,8 +45,6 @@ const AuthContext = createContext<AuthContextValue>({
   signInWithGoogle: async () => ({ ok: true }),
   signInWithEmailOtp: async () => ({ ok: true }),
   verifyEmailOtp: async () => ({ ok: true }),
-  signInWithAdminPassword: async () => ({ ok: true }),
-  setNewPassword: async () => ({ ok: true }),
   signOut: async () => {},
 });
 
@@ -225,58 +218,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  async function signInWithAdminPassword(
-    identifier: string,
-    password: string,
-  ): Promise<AuthResult> {
-    try {
-      const { data: email, error: lookupError } = await supabase.rpc(
-        "lookup_admin_email_by_identifier" as any,
-        { p_identifier: identifier } as any,
-      );
-      if (lookupError || !email) return authFailure("invalid_credentials");
-
-      const { error } = await supabase.auth.signInWithPassword({
-        email: email as unknown as string,
-        password,
-      });
-      if (error) return mapAuthError(error);
-
-      trackEvent("auth_sign_in", { method: "admin_password" }).catch(() => {});
-      return { ok: true };
-    } catch (e) {
-      return mapAuthError(e);
-    }
-  }
-
-  async function setNewPassword(password: string): Promise<AuthResult> {
-    try {
-      const { error } = await supabase.auth.updateUser({ password });
-
-      // `same_password` = they typed the password already on the account. This
-      // flow is reached from an emailed invite/recovery link, so the session is
-      // already proof of ownership and their password works as-is — finish setup
-      // instead of dead-ending them into "pick a different one".
-      if (error && !isSamePasswordError(error)) {
-        // GoTrue's own code/message, kept out of the UI but visible in the
-        // console — the generic "unknown" copy is otherwise undebuggable.
-        console.warn("setNewPassword failed:", error.code ?? error.status, error.message);
-        return mapAuthError(error);
-      }
-
-      // Best-effort: app/admin/_layout.tsx's mustSetPassword check (re-read from
-      // app_admins on next load) is the durable fallback if this one call fails.
-      const { error: markError } = await supabase.rpc(
-        "mark_admin_password_set" as any,
-      );
-      if (markError) console.warn("mark_admin_password_set failed:", markError.message);
-
-      return { ok: true };
-    } catch (e) {
-      return mapAuthError(e);
-    }
-  }
-
   async function signOut() {
     setAuthLoading(true);
     trackEvent("auth_sign_out").catch(() => {});
@@ -295,8 +236,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signInWithGoogle,
         signInWithEmailOtp,
         verifyEmailOtp,
-        signInWithAdminPassword,
-        setNewPassword,
         signOut,
       }}
     >

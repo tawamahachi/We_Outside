@@ -2,13 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   isValidEmail,
   normalizeEmail,
-  normalizeUsername,
-  isValidUsername,
-  isValidNewPassword,
   normalizeOtp,
   isCompleteOtp,
   mapAuthError,
-  isSamePasswordError,
   isPublicRoute,
 } from "../../lib/auth-validation";
 
@@ -40,42 +36,6 @@ describe("isValidEmail", () => {
   });
 });
 
-describe("normalizeUsername", () => {
-  it("trims and lowercases", () => {
-    expect(normalizeUsername("  JSmith ")).toBe("jsmith");
-  });
-  it("handles empty/nullish input", () => {
-    expect(normalizeUsername("")).toBe("");
-    expect(normalizeUsername(undefined as unknown as string)).toBe("");
-  });
-});
-
-describe("isValidUsername", () => {
-  it("accepts 3-32 chars of letters, numbers, underscore, period", () => {
-    expect(isValidUsername("jsmith")).toBe(true);
-    expect(isValidUsername("j.smith_02")).toBe(true);
-    expect(isValidUsername("  MixedCase ")).toBe(true); // normalized first
-  });
-  it("rejects out-of-range or invalid characters", () => {
-    expect(isValidUsername("ab")).toBe(false); // too short
-    expect(isValidUsername("a".repeat(33))).toBe(false); // too long
-    expect(isValidUsername("has space")).toBe(false);
-    expect(isValidUsername("has@symbol")).toBe(false);
-    expect(isValidUsername("")).toBe(false);
-  });
-});
-
-describe("isValidNewPassword", () => {
-  it("requires at least 8 characters", () => {
-    expect(isValidNewPassword("12345678")).toBe(true);
-    expect(isValidNewPassword("1234567")).toBe(false);
-    expect(isValidNewPassword("")).toBe(false);
-  });
-  it("handles non-string input", () => {
-    expect(isValidNewPassword(undefined as unknown as string)).toBe(false);
-  });
-});
-
 describe("normalizeOtp", () => {
   it("strips non-digits and clamps to 6", () => {
     expect(normalizeOtp("12-34 56")).toBe("123456");
@@ -93,23 +53,6 @@ describe("isCompleteOtp", () => {
     expect(isCompleteOtp("1234")).toBe(false);
     expect(isCompleteOtp("12a4b6")).toBe(false);
     expect(isCompleteOtp("1234567")).toBe(true); // clamps then checks length
-  });
-});
-
-describe("isSamePasswordError", () => {
-  it("detects the code and the code-less message form", () => {
-    expect(isSamePasswordError({ status: 422, code: "same_password" })).toBe(true);
-    expect(
-      isSamePasswordError({
-        status: 422,
-        message: "New password should be different from the old password.",
-      }),
-    ).toBe(true);
-  });
-
-  it("ignores other password errors", () => {
-    expect(isSamePasswordError({ status: 422, code: "weak_password" })).toBe(false);
-    expect(isSamePasswordError(null)).toBe(false);
   });
 });
 
@@ -142,39 +85,6 @@ describe("mapAuthError", () => {
     ).toBe("invalid_otp");
   });
 
-  it("maps password-grant failures to invalid_credentials, not invalid_otp", () => {
-    expect(
-      (mapAuthError({ code: "invalid_credentials", message: "Invalid login credentials" }) as {
-        code: string;
-      }).code,
-    ).toBe("invalid_credentials");
-  });
-
-  it("maps password-policy rejections and surfaces GoTrue's reason", () => {
-    const weak = mapAuthError({
-      status: 422,
-      code: "weak_password",
-      message: "Password is known to be weak and easy to guess, please choose a different one.",
-    }) as { code: string; message: string };
-    expect(weak.code).toBe("weak_password");
-    expect(weak.message).toContain("weak and easy to guess");
-
-    // No code field (older GoTrue): still not "unknown".
-    expect(
-      (mapAuthError({ status: 422, message: "Password should be at least 12 characters." }) as {
-        code: string;
-      }).code,
-    ).toBe("weak_password");
-
-    expect(
-      (mapAuthError({
-        status: 422,
-        code: "same_password",
-        message: "New password should be different from the old password.",
-      }) as { code: string }).code,
-    ).toBe("same_password");
-  });
-
   it("maps network failures (no status)", () => {
     expect(
       (mapAuthError({ name: "AuthRetryableFetchError", message: "Failed to fetch" }) as {
@@ -203,7 +113,6 @@ describe("isPublicRoute", () => {
     expect(isPublicRoute(["shared-plan", "[token]"])).toBe(true);
     expect(isPublicRoute(["poll", "[token]"])).toBe(true);
     expect(isPublicRoute(["legal", "privacy"])).toBe(true);
-    expect(isPublicRoute(["set-admin-password"])).toBe(true);
   });
   it("treats guest-browsable surfaces as public", () => {
     expect(isPublicRoute(["(tabs)"])).toBe(true);

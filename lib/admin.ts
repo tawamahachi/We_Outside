@@ -1,5 +1,6 @@
 import { supabase } from "./supabase";
 
+/** True when the signed-in account has a public.app_admins row. */
 export async function isCurrentUserAdmin(): Promise<boolean> {
   const {
     data: { user },
@@ -15,41 +16,10 @@ export async function isCurrentUserAdmin(): Promise<boolean> {
   return Boolean(data);
 }
 
-export interface AdminSelf {
-  isAdmin: boolean;
-  mustSetPassword: boolean;
-  role: "admin" | "editor" | null;
-}
-
-/** Admin status + password-setup state for the current session, in one read. */
-export async function getAdminSelf(): Promise<AdminSelf> {
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) return { isAdmin: false, mustSetPassword: false, role: null };
-
-  const { data, error } = await supabase
-    .from("app_admins")
-    .select("role, must_set_password")
-    .eq("user_id", user.id)
-    .maybeSingle();
-
-  if (error || !data) return { isAdmin: false, mustSetPassword: false, role: null };
-
-  return {
-    isAdmin: true,
-    mustSetPassword: Boolean((data as any).must_set_password),
-    role: (data as any).role,
-  };
-}
-
 export interface AdminRosterEntry {
   user_id: string;
   email: string | null;
-  username: string | null;
   role: "admin" | "editor";
-  must_set_password: boolean;
   created_at: string;
   invited_at: string | null;
   invited_by_email: string | null;
@@ -70,18 +40,20 @@ export async function removeAdmin(userId: string): Promise<void> {
   if (error) throw error;
 }
 
-export interface InviteAdminInput {
+export interface GrantAdminInput {
   email: string;
-  username: string;
   role: "admin" | "editor";
 }
 
-export type InviteAdminPath = "invited_new" | "invited_existing";
+export type GrantAdminPath = "granted_new" | "granted_existing";
 
-/** Invites a new admin (or re-invites/resends by submitting the same email again). */
-export async function inviteAdmin(
-  input: InviteAdminInput,
-): Promise<{ userId: string; path: InviteAdminPath }> {
+/**
+ * Grants admin rights to an email and emails them about it. Re-submitting the
+ * same email changes their role and resends the notice.
+ */
+export async function grantAdmin(
+  input: GrantAdminInput,
+): Promise<{ userId: string; path: GrantAdminPath }> {
   const { data, error } = await supabase.functions.invoke("admin-invite", {
     body: input,
   });
@@ -90,7 +62,7 @@ export async function inviteAdmin(
     // function's actual safe error message lives in the response body.
     const context = (error as { context?: Response }).context;
     const body = await context?.json().catch(() => null);
-    throw new Error(body?.error ?? error.message ?? "Failed to send invite.");
+    throw new Error(body?.error ?? error.message ?? "Failed to add admin.");
   }
   return { userId: data.userId, path: data.path };
 }

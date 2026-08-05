@@ -11,9 +11,6 @@ export type AuthErrorCode =
   | "rate_limited"
   | "invalid_otp"
   | "expired_otp"
-  | "invalid_credentials"
-  | "weak_password"
-  | "same_password"
   | "network"
   | "cancelled"
   | "unknown";
@@ -29,9 +26,6 @@ export const AUTH_ERROR_MESSAGES: Record<AuthErrorCode, string> = {
   rate_limited: "Too many attempts. Wait a minute, then try again.",
   invalid_otp: "That code isn't right. Check it and try again.",
   expired_otp: "That code has expired. Request a new one.",
-  invalid_credentials: "Email/username or password is incorrect.",
-  weak_password: "Password must be at least 8 characters.",
-  same_password: "That's already your password. Choose a different one.",
   network: "Network error. Check your connection and try again.",
   cancelled: "Sign-in was cancelled.",
   unknown: "Something went wrong. Please try again.",
@@ -55,25 +49,6 @@ export function isValidEmail(raw: string): boolean {
   return email.length > 0 && email.length <= 254 && EMAIL_RE.test(email);
 }
 
-// ── Admin username (portal login only) ───────────────────────────────────────
-
-// Mirrors the CHECK constraint on public.app_admins.username (migration
-// 20260701010000_admin_password_auth.sql) — keep in sync.
-const USERNAME_RE = /^[a-z0-9_.]{3,32}$/;
-
-export function normalizeUsername(raw: string): string {
-  return (raw ?? "").trim().toLowerCase();
-}
-
-export function isValidUsername(raw: string): boolean {
-  return USERNAME_RE.test(normalizeUsername(raw));
-}
-
-/** Length-only on purpose — matches this file's pragmatic EMAIL_RE stance. */
-export function isValidNewPassword(raw: string): boolean {
-  return typeof raw === "string" && raw.length >= 8;
-}
-
 // ── OTP code ──────────────────────────────────────────────────────────────────
 
 /** Strip everything but digits and clamp to the 6-digit OTP length. */
@@ -92,22 +67,6 @@ interface SupabaseLikeError {
   code?: string;
   message?: string;
   name?: string;
-}
-
-/**
- * True when GoTrue rejected an `updateUser({password})` because the new password
- * matches the one already on the account (422 `same_password`). The message
- * fallback covers older GoTrue builds that omit the `code` field.
- */
-export function isSamePasswordError(error: unknown): boolean {
-  if (!error) return false;
-  const e = error as SupabaseLikeError;
-  return (
-    (e.code ?? "").toLowerCase() === "same_password" ||
-    (e.message ?? "")
-      .toLowerCase()
-      .includes("should be different from the old password")
-  );
 }
 
 /**
@@ -142,32 +101,10 @@ export function mapAuthError(error: unknown): AuthResult {
     return authFailure("rate_limited");
   }
 
-  // Password-policy rejections from updateUser (invited-admin setup). GoTrue's
-  // own copy names the actual rule broken — min length, required character
-  // classes, or leaked-password protection — and the client can't know the
-  // project's policy, so pass it straight through. Must sit above the
-  // "invalid"/422-email branches, which would otherwise swallow these.
-  if (isSamePasswordError(e)) {
-    return authFailure("same_password");
-  }
-  if (
-    code === "weak_password" ||
-    (status === 422 && message.includes("password"))
-  ) {
-    return authFailure("weak_password", e.message || undefined);
-  }
-
   // Check "expired" before generic "invalid": Supabase's combined message is
   // "Token has expired or is invalid" — treat an explicit expiry as expired.
   if (code === "otp_expired" || message.includes("expired")) {
     return authFailure("expired_otp");
-  }
-
-  // Password-grant failures (portal sign-in) carry this exact code — must be
-  // split out before the OTP fallback below, which would otherwise map it to
-  // OTP's "that code isn't right" copy.
-  if (code === "invalid_credentials") {
-    return authFailure("invalid_credentials");
   }
 
   if (status === 403 || code === "otp_disabled" || message.includes("invalid")) {
@@ -189,8 +126,6 @@ export function mapAuthError(error: unknown): AuthResult {
  *  - `shared-plan` — public token-shared plans (`app/shared-plan/[token].tsx`)
  *  - `poll`        — public token-shared polls (`app/poll/[token].tsx`)
  *  - `legal`       — privacy / terms, linked from the sign-in footer
- *  - `set-admin-password` — invited-admin password setup, reached via an
- *    emailed link before any normal session/onboarding state is resolved
  *  - `(tabs)`      — guest browsing: tab screens gate their own premium
  *    actions (AI combos/plans, full menus, concierge send) via SignInPrompt
  *  - `onboarding`  — first-run flow runs before any session exists (the
@@ -204,7 +139,6 @@ const PUBLIC_ROOT_SEGMENTS = new Set([
   "shared-plan",
   "poll",
   "legal",
-  "set-admin-password",
   "(tabs)",
   "onboarding",
 ]);
