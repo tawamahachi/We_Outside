@@ -40,7 +40,7 @@ File-based routing via expo-router:
 - `app/restaurant/[slug].tsx` — venue detail page with AI combo generation and photo uploads
 - `app/plan.tsx` — AI date plan builder
 - `app/concierge.tsx` — AI concierge chat
-- `app/admin/` — admin panel (venues, menus, locations, photos, payments, popularity); gated behind admin role. Sign-in is the **same email OTP as the app** (no admin password/username); admin rights are granted by an existing admin from the Team tab, which calls the `admin-invite` edge function
+- `app/admin/` — admin panel (venues, menus, locations, photos, payments, popularity); gated behind admin role. Sign-in is the **same email OTP as the app** (no admin password/username); admin rights are granted by a full admin from the Team tab, which calls the `admin-invite` edge function. Two roles (`app_admins.role`): `admin` = everything; `editor` = content only (venues, menus, photos, promos, dashboard) — the Users/Payments/Claims/Team tabs are hidden **and** refused server-side by `is_full_admin()` (migration `20260805010000`). `is_app_admin()` still means "may use the portal at all" and gates all the content RLS both roles need
 
 ### Design System — "Elevated Brutalist" (`components/ui/`, `lib/design.ts`)
 The app's visual identity is a terminal / monospace "WE OUTSIDE" system. The revamp keeps that DNA (mono type, hard borders, uppercase, `[01]` section indices) but layers on depth + motion. Reuse these primitives instead of re-implementing bordered boxes:

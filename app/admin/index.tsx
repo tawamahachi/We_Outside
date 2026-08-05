@@ -3,7 +3,8 @@ import { View, Text, ScrollView } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { sans, mono } from '@/lib/design';
 import {
-  getAdminDashboardMetrics, type DashboardMetrics, type SignupDailyPoint,
+  getAdminDashboardMetrics,
+  type DashboardMetrics, type RevenueMetrics, type SignupDailyPoint,
 } from '@/lib/admin-analytics';
 import {
   AdminCard, AdminColumn, AreaChart, BarMeter, Btn, DonutChart, ErrorState,
@@ -11,6 +12,7 @@ import {
   useAdminTheme,
 } from '@/components/admin/ui';
 import { PressableScale } from '@/components/ui';
+import { useAdminRole } from '@/lib/admin';
 import {
   RefreshCw, CreditCard, DollarSign, Users, TrendingUp,
   Activity, Building2, ChevronRight, Image as ImageIcon,
@@ -82,6 +84,7 @@ export default function AdminDashboard() {
   const admin = useAdminTheme();
   const { colors } = admin;
   const router = useRouter();
+  const fullAdmin = useAdminRole() === 'admin';
 
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
   const [loading, setLoading] = useState(true);
@@ -108,7 +111,17 @@ export default function AdminDashboard() {
     return <ErrorState message={error ?? 'No dashboard metrics returned.'} onRetry={() => fetchMetrics()} />;
   }
 
-  const { revenue, subscribers, engagement, pending, catalog } = metrics;
+  const { subscribers, engagement, pending, catalog } = metrics;
+
+  // Editors get a payload with the money stripped out (migration 20260805020000).
+  // Everything derived from `revenue` below feeds admin-only UI; the zeros just
+  // keep the derivations total instead of scattering `?.` through them.
+  const revenue: RevenueMetrics = metrics.revenue ?? {
+    approved_total: 0,
+    approved_mtd: 0,
+    approved_30d: 0,
+    pending_value: 0,
+  };
 
   // ─── Derived ───────────────────────────────────────────────────────────────
 
@@ -221,6 +234,7 @@ export default function AdminDashboard() {
           <Reveal index={2}>
             <SectionHeading icon={<Activity size={15} color={admin.warn} />}>Needs attention</SectionHeading>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+              {fullAdmin && (
               <AdminCard
                 onPress={() => router.push('/admin/payments' as any)}
                 stripe={pending.payments > 0 ? admin.warn : undefined}
@@ -238,6 +252,7 @@ export default function AdminDashboard() {
                   <Text style={{ fontFamily: sans, color: colors.textSemi, fontSize: 10, marginTop: 2 }}>{money(revenue.pending_value)} pending value</Text>
                 )}
               </AdminCard>
+              )}
 
               <AdminCard
                 onPress={() => router.push('/admin/photos' as any)}
@@ -254,7 +269,7 @@ export default function AdminDashboard() {
                 <Text style={{ fontFamily: sans, color: colors.textSecondary, fontSize: 12, fontWeight: '600' }}>Photos to moderate</Text>
               </AdminCard>
 
-              {subscribers.expiring_7d !== undefined && (
+              {fullAdmin && subscribers.expiring_7d !== undefined && (
                 <AdminCard
                   onPress={() => router.push('/admin/users' as any)}
                   stripe={subscribers.expiring_7d > 0 ? admin.danger : undefined}
@@ -272,8 +287,8 @@ export default function AdminDashboard() {
               )}
             </View>
 
-            {/* Renewal risk list */}
-            {expiring.length > 0 && (
+            {/* Renewal risk list — payer emails, so admins only */}
+            {fullAdmin && expiring.length > 0 && (
               <AdminCard style={{ marginTop: 10, gap: 10 }}>
                 {expiring.map((e, i) => (
                   <View key={`${e.email ?? 'user'}-${i}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -393,6 +408,9 @@ export default function AdminDashboard() {
               Subscriptions were archived on 2026-07-07 (legacy/paid-subscriptions).
               The tables are still deployed, so the historical numbers stay
               reachable — just not competing with live usage for the fold. */}
+          {/* Revenue, subscribers and payer history — admins only. The server
+              strips these keys for editors too (migration 20260805020000). */}
+          {fullAdmin && (
           <Reveal index={6}>
             <SectionHeading
               icon={<Archive size={15} color={colors.textSemi} />}
@@ -550,7 +568,7 @@ export default function AdminDashboard() {
                   <>
                     <SectionHeading icon={<CreditCard size={15} color={colors.textSecondary} />}>Recent payments</SectionHeading>
                     <AdminCard style={{ gap: 12 }}>
-                      {metrics.recent_payments.map((p) => (
+                      {(metrics.recent_payments ?? []).map((p) => (
                         <View key={p.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                           <View style={{ flex: 1 }}>
                             <Text style={{ fontFamily: sans, color: colors.textPrimary, fontSize: 13, fontWeight: '700' }} numberOfLines={1}>
@@ -576,6 +594,7 @@ export default function AdminDashboard() {
               </>
             )}
           </Reveal>
+          )}
 
         </AdminColumn>
       </ScrollView>

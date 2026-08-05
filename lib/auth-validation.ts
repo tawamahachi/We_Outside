@@ -144,6 +144,31 @@ const PUBLIC_ROOT_SEGMENTS = new Set([
 ]);
 
 /**
+ * Portal roles (public.app_admins.role). `admin` is everything; `editor` is
+ * content only. Lives here, not in `lib/admin.ts`, so the gating predicate
+ * below stays importable from the Node test environment.
+ */
+export type AdminRole = "admin" | "editor";
+
+/**
+ * Portal tabs an `editor` may not open: they hand out access (team, claims) or
+ * expose personal/payment data (users, payments). The server is what actually
+ * enforces this — see migration 20260805010000 — this only drives the tab bar
+ * and the direct-URL redirect in `app/admin/_layout.tsx`.
+ */
+const ADMIN_ONLY_TABS = new Set(["users", "payments", "owners", "team"]);
+
+/** `tab` is the segment after "admin" (undefined on the dashboard itself). */
+export function canOpenAdminTab(
+  role: AdminRole | null,
+  tab: string | undefined,
+): boolean {
+  if (!role) return false;
+  if (role === "admin") return true;
+  return !tab || !ADMIN_ONLY_TABS.has(tab);
+}
+
+/**
  * True when the current expo-router segments point at a route that does not
  * require a session. An empty segment array (the app root "/") is public — it
  * renders the tabs home, which guests may browse.

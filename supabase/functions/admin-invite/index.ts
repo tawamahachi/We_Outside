@@ -1,6 +1,7 @@
-// Grants portal admin rights to an email address. Callable only by an existing
-// admin (verified below via is_app_admin(), not just "any authenticated user" —
-// that's the one check this function exists to enforce).
+// Grants portal admin rights to an email address. Callable only by a full
+// admin (verified below via is_full_admin(), not "any authenticated user" and
+// not merely "any portal user" — that's the one check this function exists to
+// enforce, and without the role check an editor could promote itself).
 //
 // There is no password and no invite token: the new admin signs in at the
 // portal with the same email OTP the consumer app uses, so all this does is
@@ -79,10 +80,10 @@ async function requireAdmin(req: Request) {
     throw new Error("Sign in as an admin to continue.");
   }
 
-  const { data: isAdmin, error: adminCheckError } = await client.rpc(
-    "is_app_admin",
+  const { data: isFullAdmin, error: adminCheckError } = await client.rpc(
+    "is_full_admin",
   );
-  if (adminCheckError || !isAdmin) {
+  if (adminCheckError || !isFullAdmin) {
     throw new Error("Admin privileges required.");
   }
 

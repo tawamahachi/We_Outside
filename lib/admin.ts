@@ -1,25 +1,48 @@
+import { createContext, useContext } from "react";
+import type { AdminRole } from "./auth-validation";
 import { supabase } from "./supabase";
 
-/** True when the signed-in account has a public.app_admins row. */
-export async function isCurrentUserAdmin(): Promise<boolean> {
+export type { AdminRole };
+
+/**
+ * The signed-in account's portal role, or null if it has none. `admin` is
+ * everything; `editor` is content only — migration 20260805010000 holds the
+ * authoritative split (RLS + RPC guards). Everything here only decides what
+ * the UI shows; the server decides what actually happens.
+ */
+export async function getAdminRole(): Promise<AdminRole | null> {
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) return false;
+  if (!user) return null;
 
-  const { data, error } = await supabase.rpc("is_app_admin", {
-    check_user_id: user.id,
-  });
+  // app_admins' "read your own role" RLS policy makes this a plain select.
+  const { data, error } = await supabase
+    .from("app_admins")
+    .select("role")
+    .eq("user_id", user.id)
+    .maybeSingle();
 
-  if (error) return false;
-  return Boolean(data);
+  if (error || !data) return null;
+  return (data as { role: AdminRole }).role;
+}
+
+/**
+ * The role app/admin/_layout.tsx already resolved, published to the screens
+ * under it (expo-router gives layouts no way to pass props to their children).
+ * Screens use it to hide what the caller can't do — never as the enforcement.
+ */
+export const AdminRoleContext = createContext<AdminRole | null>(null);
+
+export function useAdminRole(): AdminRole | null {
+  return useContext(AdminRoleContext);
 }
 
 export interface AdminRosterEntry {
   user_id: string;
   email: string | null;
-  role: "admin" | "editor";
+  role: AdminRole;
   created_at: string;
   invited_at: string | null;
   invited_by_email: string | null;
@@ -42,7 +65,7 @@ export async function removeAdmin(userId: string): Promise<void> {
 
 export interface GrantAdminInput {
   email: string;
-  role: "admin" | "editor";
+  role: AdminRole;
 }
 
 export type GrantAdminPath = "granted_new" | "granted_existing";

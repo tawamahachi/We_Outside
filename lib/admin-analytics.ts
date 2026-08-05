@@ -5,6 +5,10 @@
  * is_app_admin()), which returns every aggregate in a single jsonb payload so the
  * client makes one round-trip and no raw rows are shipped. See
  * supabase/migrations/20260629000000_admin_dashboard_and_visibility.sql.
+ *
+ * An `editor` gets a redacted payload — the revenue keys and payer identities
+ * are stripped server-side (20260805020000), which is why they are optional
+ * below. Read them defensively; do not assume the role from their absence.
  */
 
 import { supabase } from "./supabase";
@@ -100,21 +104,24 @@ export interface RecentPayment {
 
 export interface DashboardMetrics {
   generated_at: string;
-  revenue: RevenueMetrics;
+  /** Admins only — stripped for editors. */
+  revenue?: RevenueMetrics;
   subscribers: SubscriberMetrics;
   engagement: EngagementMetrics;
   pending: PendingMetrics;
   catalog: CatalogMetrics;
   /** v2 — venues ranked by saves + reviews. */
   top_venues?: TopVenue[];
-  revenue_daily: RevenueDailyPoint[];
+  /** Admins only — stripped for editors. */
+  revenue_daily?: RevenueDailyPoint[];
   /** AI itineraries + concierge starts per day, last 14 days, zero-filled (Harare-local). */
   ai_generations_daily?: SignupDailyPoint[];
   /** Distinct AI users per day, last 14 days, zero-filled (Harare-local). */
   active_users_daily?: SignupDailyPoint[];
   /** Saved itineraries created per day, last 14 days, zero-filled. */
   saved_plans_daily?: SignupDailyPoint[];
-  recent_payments: RecentPayment[];
+  /** Admins only — stripped for editors. */
+  recent_payments?: RecentPayment[];
 }
 
 /**

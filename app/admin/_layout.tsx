@@ -1,10 +1,11 @@
-import { Tabs, useRouter } from "expo-router";
+import { Tabs, useRouter, useSegments } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Platform, Text, View, TouchableOpacity, useWindowDimensions } from "react-native";
 import { BlurView } from "expo-blur";
 import { useAuth } from "@/context/AuthContext";
-import { isCurrentUserAdmin } from "@/lib/admin";
+import { AdminRoleContext, getAdminRole, type AdminRole } from "@/lib/admin";
 import {
+  canOpenAdminTab,
   isCompleteOtp,
   isValidEmail,
   normalizeEmail,
@@ -13,7 +14,7 @@ import {
 import { serif, sans, RADIUS } from "@/lib/design";
 import { TiltCard } from "@/components/ui";
 import {
-  AuroraBackground, Btn, Field, LoadingState, PortalWordmark, Reveal, useAdminTheme,
+  AuroraBackground, Badge, Btn, Field, LoadingState, PortalWordmark, Reveal, useAdminTheme,
 } from "@/components/admin/ui";
 import {
   Building2,
@@ -41,33 +42,36 @@ const ADMIN_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
 
 const RESEND_COOLDOWN = 60;
 
+// `null` = resolved, not an admin. `undefined` = not resolved yet.
+type CachedRole = AdminRole | null;
+
 interface AdminCacheEntry {
   userId: string;
-  isAdmin: boolean;
+  role: CachedRole;
   cachedAt: number;
 }
 
-function readAdminCache(userId: string): boolean | null {
-  if (Platform.OS !== "web" || typeof sessionStorage === "undefined") return null;
+function readAdminCache(userId: string): CachedRole | undefined {
+  if (Platform.OS !== "web" || typeof sessionStorage === "undefined") return undefined;
   try {
     const raw = sessionStorage.getItem(ADMIN_CACHE_KEY);
-    if (!raw) return null;
+    if (!raw) return undefined;
     const entry: AdminCacheEntry = JSON.parse(raw);
-    if (entry.userId !== userId) return null; // Different account — ignore.
+    if (entry.userId !== userId) return undefined; // Different account — ignore.
     if (Date.now() - entry.cachedAt > ADMIN_CACHE_TTL_MS) {
       sessionStorage.removeItem(ADMIN_CACHE_KEY);
-      return null; // Expired.
+      return undefined; // Expired.
     }
-    return entry.isAdmin;
+    return entry.role;
   } catch {
-    return null;
+    return undefined;
   }
 }
 
-function writeAdminCache(userId: string, isAdmin: boolean) {
+function writeAdminCache(userId: string, role: CachedRole) {
   if (Platform.OS !== "web" || typeof sessionStorage === "undefined") return;
   try {
-    const entry: AdminCacheEntry = { userId, isAdmin, cachedAt: Date.now() };
+    const entry: AdminCacheEntry = { userId, role, cachedAt: Date.now() };
     sessionStorage.setItem(ADMIN_CACHE_KEY, JSON.stringify(entry));
   } catch {
     // sessionStorage not available — silently skip.
@@ -111,7 +115,8 @@ export default function AdminLayout() {
   const { width } = useWindowDimensions();
   const { user, authLoading, signInWithEmailOtp, verifyEmailOtp, signOut } = useAuth();
   const [checkingAdmin, setCheckingAdmin] = useState(true);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [role, setRole] = useState<CachedRole>(null);
+  const segments = useSegments();
 
   // Email-OTP sign-in — the same two steps the app uses, in portal skin.
   const [step, setStep] = useState<"email" | "code">("email");
@@ -136,7 +141,7 @@ export default function AdminLayout() {
         if (mounted) {
           verifiedUserIdRef.current = null;
           clearAdminCache();
-          setIsAdmin(false);
+          setRole(null);
           setCheckingAdmin(false);
         }
         return;
@@ -154,11 +159,11 @@ export default function AdminLayout() {
       }
 
       const cached = readAdminCache(user.id);
-      if (cached !== null) {
+      if (cached !== undefined) {
         // Different React mount cycle (e.g. hard reload) but cache is fresh.
         if (mounted) {
           verifiedUserIdRef.current = user.id;
-          setIsAdmin(cached);
+          setRole(cached);
           setCheckingAdmin(false);
         }
         return;
@@ -166,11 +171,11 @@ export default function AdminLayout() {
 
       // ── Full server check (cold load or expired cache) ─────────────────────
       setCheckingAdmin(true);
-      const verdict = await isCurrentUserAdmin();
+      const resolved = await getAdminRole();
       if (mounted) {
         verifiedUserIdRef.current = user.id;
-        writeAdminCache(user.id, verdict);
-        setIsAdmin(verdict);
+        writeAdminCache(user.id, resolved);
+        setRole(resolved);
         setCheckingAdmin(false);
       }
     }
@@ -181,6 +186,17 @@ export default function AdminLayout() {
       mounted = false;
     };
   }, [user]);
+
+  // Editor typed (or bookmarked) an admin-only URL — the tab isn't rendered for
+  // them, so there's nothing to go "back" to. Send them to the dashboard. The
+  // server refuses those surfaces regardless (migration 20260805010000); this
+  // just avoids a screen full of permission errors.
+  useEffect(() => {
+    if (role !== "editor") return;
+    if (!canOpenAdminTab(role, (segments as string[])[1])) {
+      router.replace("/admin" as any);
+    }
+  }, [role, segments, router]);
 
   // Resend cooldown, only while the code step is up.
   useEffect(() => {
@@ -382,7 +398,7 @@ export default function AdminLayout() {
     );
   }
 
-  if (!isAdmin) {
+  if (!role) {
     return (
       <AuroraBackground>
         <View style={{ width: "100%", maxWidth: 430 }}>
@@ -461,7 +477,12 @@ export default function AdminLayout() {
     );
   }
 
+  // `href: null` removes a tab from the bar entirely; `undefined` leaves it at
+  // its default. Editors get the content tabs only.
+  const adminOnly = role === "admin" ? undefined : null;
+
   return (
+    <AdminRoleContext.Provider value={role}>
     <Tabs
       screenOptions={{
         headerShown: true,
@@ -484,6 +505,7 @@ export default function AdminLayout() {
                 {user.email}
               </Text>
             ) : null}
+            <Badge label={role} tone={role === "admin" ? "green" : "info"} />
             <TouchableOpacity
               onPress={handleSignOut}
               style={{
@@ -556,6 +578,7 @@ export default function AdminLayout() {
       <Tabs.Screen
         name="users"
         options={{
+          href: adminOnly,
           title: "Users",
           tabBarIcon: ({ color, size }) => <Users size={size} color={color} />,
         }}
@@ -563,6 +586,7 @@ export default function AdminLayout() {
       <Tabs.Screen
         name="payments"
         options={{
+          href: adminOnly,
           title: "Payments",
           tabBarIcon: ({ color, size }) => <CreditCard size={size} color={color} />,
         }}
@@ -584,6 +608,7 @@ export default function AdminLayout() {
       <Tabs.Screen
         name="owners"
         options={{
+          href: adminOnly,
           title: "Claims",
           tabBarIcon: ({ color, size }) => <UserCheck size={size} color={color} />,
         }}
@@ -591,6 +616,7 @@ export default function AdminLayout() {
       <Tabs.Screen
         name="team"
         options={{
+          href: adminOnly,
           title: "Team",
           tabBarIcon: ({ color, size }) => <UserPlus size={size} color={color} />,
         }}
@@ -605,5 +631,6 @@ export default function AdminLayout() {
         }}
       />
     </Tabs>
+    </AdminRoleContext.Provider>
   );
 }
