@@ -31,10 +31,15 @@ type RestaurantCard = {
   is_active: boolean;
 };
 
-type FilterKey = 'all' | 'no_menu' | 'no_location' | 'no_coords' | 'no_tags' | 'hidden';
+type FilterKey = 'all' | 'live' | 'no_menu' | 'no_location' | 'no_coords' | 'no_tags' | 'hidden';
+
+// Live = what the app feed actually serves: is_active (restaurant_list_view WHERE)
+// AND menu_item_count > 0 (lib/restaurants.ts getRestaurants filter).
+const isLive = (r: RestaurantCard) => r.is_active && r.menu_item_count > 0;
 
 const FILTERS: { key: FilterKey; label: string }[] = [
   { key: 'all', label: 'All' },
+  { key: 'live', label: 'Live' },
   { key: 'no_menu', label: 'No Menu' },
   { key: 'no_location', label: 'No Location' },
   { key: 'no_coords', label: 'No Coords' },
@@ -59,13 +64,16 @@ function completeness(r: RestaurantCard): number {
 }
 
 function applyFilter(items: RestaurantCard[], filter: FilterKey): RestaurantCard[] {
+  // Hidden venues live only under the Hidden filter — every other tab is visible-only.
+  if (filter === 'hidden') return items.filter(r => !r.is_active);
+  const visible = items.filter(r => r.is_active);
   switch (filter) {
-    case 'no_menu': return items.filter(r => r.menu_item_count === 0);
-    case 'no_location': return items.filter(r => r.location_count === 0);
-    case 'no_coords': return items.filter(r => !r.has_coords);
-    case 'no_tags': return items.filter(r => r.vibes.length === 0);
-    case 'hidden': return items.filter(r => !r.is_active);
-    default: return items;
+    case 'live': return visible.filter(isLive);
+    case 'no_menu': return visible.filter(r => r.menu_item_count === 0);
+    case 'no_location': return visible.filter(r => r.location_count === 0);
+    case 'no_coords': return visible.filter(r => !r.has_coords);
+    case 'no_tags': return visible.filter(r => r.vibes.length === 0);
+    default: return visible;
   }
 }
 
@@ -172,9 +180,9 @@ export default function AdminRestaurantList() {
   );
 
   const stats = {
-    total: restaurants.length,
-    noMenu: restaurants.filter(r => r.menu_item_count === 0).length,
-    noLocation: restaurants.filter(r => r.location_count === 0).length,
+    total: restaurants.filter(r => r.is_active).length,
+    live: restaurants.filter(isLive).length,
+    noMenu: applyFilter(restaurants, 'no_menu').length,
     hidden: restaurants.filter(r => !r.is_active).length,
   };
 
@@ -214,8 +222,8 @@ export default function AdminRestaurantList() {
       <View style={{ flexDirection: 'row', paddingHorizontal: 12, paddingVertical: 12 }}>
         {[
           { label: 'Total', value: String(stats.total), color: admin.green },
+          { label: 'Live', value: String(stats.live), color: admin.ok },
           { label: 'No Menu', value: String(stats.noMenu), color: stats.noMenu > 0 ? admin.danger : admin.ok },
-          { label: 'No Location', value: String(stats.noLocation), color: stats.noLocation > 0 ? admin.danger : admin.ok },
           { label: 'Hidden', value: String(stats.hidden), color: stats.hidden > 0 ? admin.warn : admin.ok },
         ].map((s, i, arr) => (
           <View key={s.label} style={{ flex: 1, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 14, paddingVertical: 10, alignItems: 'center', marginRight: i < arr.length - 1 ? 8 : 0, ...SOFT_SHADOW_SM }}>
@@ -243,7 +251,7 @@ export default function AdminRestaurantList() {
       {/* Filter chips */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0, marginTop: 8, marginBottom: 4 }} contentContainerStyle={{ paddingHorizontal: 12, alignItems: 'center', gap: 8 }}>
         {FILTERS.map((f) => {
-          const count = f.key === 'all' ? restaurants.length : applyFilter(restaurants, f.key).length;
+          const count = applyFilter(restaurants, f.key).length;
           return (
             <Chip
               key={f.key}
