@@ -17,8 +17,12 @@ import { comboTotal, foldDuplicateItems, itemLineTotal, itemQty, portionCount } 
 import {
   selectItineraryVenues,
   looksLikeDrinkName,
+  isAnchorDish,
+  classifyItem,
   getVenueFeed,
+  type ItemRole,
   type ItineraryPlanSkeleton,
+  type PlanMenuItem,
 } from "./restaurants";
 
 type RestaurantRow = Database["public"]["Tables"]["restaurants"]["Row"];
@@ -1003,6 +1007,41 @@ function skeletonToPlan(skeleton: ItineraryPlanSkeleton, mealType?: string | nul
   };
 }
 
+/** How many menu items reach the model per stop. */
+const MENU_SLICE = 24;
+
+/**
+ * Pick the items the model actually needs to obey its own pairing rules. A flat
+ * `slice(0, 14)` of a shuffled menu regularly sent 14 mains and no starch, or no
+ * drink at all — the model then had to break a rule to answer. This fills a
+ * quota per course first, then tops up with whatever's left.
+ */
+function menuSliceForPrompt(items: PlanMenuItem[]): PlanMenuItem[] {
+  const quotas: Array<[ItemRole[], number]> = [
+    [["plate", "grill", "relish"], 12],
+    [["staple"], 3],
+    [["side", "starter"], 3],
+    [["drink"], 5],
+    [["dessert"], 1],
+  ];
+  const picked: PlanMenuItem[] = [];
+  const taken = new Set<PlanMenuItem>();
+  for (const [roles, n] of quotas) {
+    for (const it of items) {
+      if (picked.length >= MENU_SLICE || taken.has(it)) continue;
+      if (!roles.includes(classifyItem(it))) continue;
+      picked.push(it);
+      taken.add(it);
+      if (picked.filter((p) => roles.includes(classifyItem(p))).length >= n) break;
+    }
+  }
+  for (const it of items) {
+    if (picked.length >= MENU_SLICE) break;
+    if (!taken.has(it)) picked.push(it);
+  }
+  return picked;
+}
+
 /** Compact a skeleton into the payload the edge function composes meals/copy for. */
 function toEdgeSkeleton(skeleton: ItineraryPlanSkeleton) {
   return {
@@ -1023,7 +1062,12 @@ function toEdgeSkeleton(skeleton: ItineraryPlanSkeleton) {
       // the model's one-line copy can't contradict the price we display.
       items: s.isActivity
         ? s.fallbackMealOptions.flatMap((c) => c.items).map((it) => ({ name: it.dish, price: it.price, type: "ticket" }))
-        : s.menuItems.slice(0, 14).map((it) => ({ name: it.name, price: it.price, type: it.type })),
+        : menuSliceForPrompt(s.menuItems).map((it) => ({
+            name: it.name,
+            price: it.price,
+            // The venue's own section beats item_type, which defaults to "main".
+            type: it.category ?? it.type,
+          })),
     })),
   };
 }
@@ -1042,12 +1086,13 @@ function comboDishKeys(combo: MealOption): string[] {
 }
 
 /**
- * Guarantee no FOOD dish repeats across a single stop's meal options (drinks
- * may repeat — menus rarely list enough drinks for three parties, and stripping
- * them would leave incomplete meals). Repeated food items are dropped; if that
- * strips a set of its anchor — or leaves fewer food portions than people to
- * feed — the deterministic fallback combo for that slot is used instead, so
- * the user always sees complete, genuinely different sets.
+ * Guarantee no ANCHOR dish repeats across a single stop's meal options. Drinks,
+ * staples and sides may repeat: menus rarely list three separate starches, and
+ * stripping the sadza out of the third set is exactly how a combo ends up as a
+ * bare grill. Repeated anchors are dropped; if that strips a set of its anchor —
+ * or leaves fewer food portions than people to feed — the deterministic fallback
+ * combo for that slot is used instead, so the user always sees complete,
+ * genuinely different sets.
  */
 function dedupeStopMealOptions(
   combos: MealOption[],
@@ -1057,10 +1102,10 @@ function dedupeStopMealOptions(
   enforceFoodCoverage = true,
 ): MealOption[] {
   const keyOf = (dish: string) => dish.trim().toLowerCase();
-  const used = new Set<string>(); // food dishes only
+  const used = new Set<string>(); // anchor dishes only
   const markUsed = (option: MealOption) => {
     for (const it of option.items) {
-      if (!looksLikeDrinkName(it.dish)) used.add(keyOf(it.dish));
+      if (isAnchorDish(it.dish)) used.add(keyOf(it.dish));
     }
   };
   const foodPortions = (items: MealItem[]) =>
@@ -1088,7 +1133,7 @@ function dedupeStopMealOptions(
       return swap;
     }
     const fresh = combo.items.filter(
-      (it) => looksLikeDrinkName(it.dish) || !used.has(keyOf(it.dish)),
+      (it) => !isAnchorDish(it.dish) || !used.has(keyOf(it.dish)),
     );
     let next: MealOption;
     if (fresh.length === combo.items.length) {

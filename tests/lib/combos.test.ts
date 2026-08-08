@@ -11,6 +11,7 @@ vi.mock("../../lib/supabase", () => ({ supabase: {} }));
 import {
   buildStopCombos,
   canMenuFeedParty,
+  classifyItem,
   looksLikeDrinkName,
   toMealOption,
   venueNamesMatch,
@@ -186,6 +187,106 @@ describe("qty grouping (foldDuplicateItems / toMealOption)", () => {
     expect(option.combo_total).toBe(65);
     expect(option.items[0].is_extra).toBe(true); // $50 cumulative > $40 budget
     expect(option.items[1].is_extra).toBe(true);
+  });
+});
+
+/**
+ * Every case below is a set the app actually shipped. They all came from the old
+ * builder picking dishes by price index with no idea what a dish IS.
+ */
+describe("regressions · sets that were not meals", () => {
+  it("never anchors on a sectioned drink, however un-drinky the brand name", () => {
+    // Cafe Veldemeer shipped "Zambezi + Babyccino + Castle Lager + water" as a
+    // meal: item_type was "main" and neither brand hits the drink-name regex.
+    const menu: PlanMenuItem[] = [
+      { name: "Zambezi", price: 2, type: "main", category: "Beverages" },
+      { name: "Babyccino", price: 2, type: "main", category: "Hot Drinks" },
+      { name: "LS Still Water 500ml", price: 1, type: "main", category: "Beverages" },
+      { name: "Castle Lager", price: 2, type: "main", category: "Beverages" },
+      { name: "Ham & Cheese Toastie", price: 8, type: "main", category: "Light Meals" },
+      { name: "Chicken Wrap", price: 8, type: "main", category: "Light Meals" },
+      { name: "Side Salad", price: 3, type: "main", category: "Sides" },
+    ];
+    const sets = buildStopCombos(menu, 20, new Set(), () => 0, 2);
+    expect(sets.length).toBeGreaterThanOrEqual(1);
+    for (const s of sets) {
+      expect(classifyItem({ name: s.items[0].dish, price: 0, type: "main" })).not.toBe("drink");
+      const food = s.items.filter((i) => !looksLikeDrinkName(i.dish));
+      expect(portionCount(food)).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it("never anchors on a dessert at a supper stop", () => {
+    // Turkish Cafe's $4 "Set A" was Semolina Cake + Walnut Baklava + Chips.
+    const menu: PlanMenuItem[] = [
+      { name: "Semolina Cake", price: 1, type: "main", category: "Desserts" },
+      { name: "Walnut Baklava", price: 1, type: "main", category: "Desserts" },
+      { name: "Chips", price: 2, type: "main", category: "Sides" },
+      { name: "Adana Kebab", price: 7, type: "main", category: "Grills" },
+      { name: "Chicken Shish", price: 7, type: "main", category: "Grills" },
+      { name: "Ayran", price: 2, type: "drink", category: "Beverages" },
+    ];
+    const sets = buildStopCombos(menu, 20, new Set(), () => 0, 2);
+    expect(sets.length).toBeGreaterThanOrEqual(1);
+    for (const s of sets) {
+      expect(classifyItem({ name: s.items[0].dish, price: 0, type: "main" })).not.toBe("dessert");
+    }
+  });
+
+  it("puts a starch under every grill and keeps the round intact for the last set", () => {
+    // Turkish Cafe "Set C" was a bare T-Bone + Thighs: no starch, no drink,
+    // because Set A had already consumed the only chips.
+    const menu: PlanMenuItem[] = [
+      { name: "T-Bone", price: 8, type: "main", category: "Grills" },
+      { name: "Chicken Thighs", price: 8, type: "main", category: "Grills" },
+      { name: "Lamb Chops", price: 9, type: "main", category: "Grills" },
+      { name: "Chips", price: 2, type: "main", category: "Sides" },
+      { name: "Coke", price: 2, type: "drink", category: "Beverages" },
+    ];
+    const sets = buildStopCombos(menu, 30, new Set(), () => 0, 2);
+    expect(sets.length).toBeGreaterThanOrEqual(2);
+    for (const s of sets) {
+      const dishes = s.items.map((i) => i.dish);
+      expect(dishes).toContain("Chips"); // the starch is shareable across sets
+      expect(s.items.some((i) => looksLikeDrinkName(i.dish))).toBe(true);
+    }
+  });
+
+  it("puts a staple under a relish, and never two staples in one set", () => {
+    // Gavas shipped Mapfunde + Rice Dovi + Chips — three starches, no relish
+    // pairing, chosen purely because they were the cheapest lines.
+    const menu: PlanMenuItem[] = [
+      { name: "Beef Stew", price: 6, type: "main", category: "Traditional" },
+      { name: "Chicken Stew", price: 6, type: "main", category: "Traditional" },
+      { name: "Sadza", price: 2, type: "main", category: "Sides" },
+      { name: "Rice", price: 2, type: "main", category: "Sides" },
+      { name: "Chips", price: 3, type: "main", category: "Sides" },
+      { name: "Soft Drinks", price: 2, type: "drink", category: "Beverages" },
+    ];
+    const sets = buildStopCombos(menu, 30, new Set(), () => 0, 2);
+    expect(sets.length).toBeGreaterThanOrEqual(1);
+    for (const s of sets) {
+      const roles = s.items.map((i) => classifyItem({ name: i.dish, price: 0, type: "main" }));
+      expect(roles).toContain("relish");
+      expect(roles).toContain("staple");
+      expect(roles.filter((r) => r === "staple")).toHaveLength(1); // one starch, not three
+    }
+  });
+
+  it("returns nothing rather than a drinks-only set when the menu has no meal", () => {
+    // Gavas "Set C" was 2× Juices + 2× Wines and nothing else.
+    const barOnly: PlanMenuItem[] = [
+      { name: "Juices", price: 2, type: "main", category: "Beverages" },
+      { name: "Wines", price: 15, type: "main", category: "Bar" },
+      { name: "Water", price: 1, type: "main", category: "Beverages" },
+    ];
+    expect(buildStopCombos(barOnly, 40, new Set(), () => 0, 2)).toEqual([]);
+  });
+
+  it("leads each set on a different main", () => {
+    const sets = buildStopCombos(partyMenu, 20, new Set(), () => 0, 2);
+    const leads = sets.map((s) => s.items[0].dish);
+    expect(new Set(leads).size).toBe(leads.length);
   });
 });
 

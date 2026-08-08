@@ -887,6 +887,11 @@ export interface PlanMenuItem {
   name: string;
   price: number;
   type: string;
+  /** The venue's own menu section ("Beverages", "Cakes", "Starters") from
+   *  `menu_categories`. The honest course signal: `item_type` defaults to
+   *  "main" whenever the importer couldn't tell, which is how a $2 Babyccino
+   *  ends up anchoring a "meal". Undefined for AI/concierge-built items. */
+  category?: string;
 }
 
 export type PlanStopRole = "cafe" | "lunch" | "dinner" | "drinks" | "dessert";
@@ -1004,18 +1009,143 @@ const STAPLE_NAME_RE =
 const HOT_DRINK_RE =
   /\b(coffee|espresso|cappuccino|latte|americano|mocha|macchiato|hot chocolate|cocoa|teas?|rooibos)\b/i;
 
-function isDrinkItem(it: PlanMenuItem): boolean {
-  return it.type === "drink" || looksLikeDrinkName(it.name);
+// ─── Course roles ────────────────────────────────────────────────────────────
+// The combos used to be assembled by price alone, which produced orders nobody
+// would place: a beer + a babyccino as the "mains", a bare T-bone with no
+// starch, sadza next to rice next to chips. Composing a real meal needs to know
+// what each item IS, so every item gets one role and the builder follows the
+// same pairing grammar the edge-function prompt already states.
+
+export type ItemRole =
+  /** Beverage. Required in a combo, never food. */
+  | "drink"
+  /** Finisher — only ever added on top of a complete meal. */
+  | "dessert"
+  /** Wings, samoosas: alongside a main, never the whole meal. */
+  | "starter"
+  /** Salad, slaw, veg: enhances a plate, never anchors one. */
+  | "side"
+  /** Plain starch (sadza, rice, chips) — never a meal on its own. */
+  | "staple"
+  /** Saucy partner that needs a staple under it: stews, curries, dovi. */
+  | "relish"
+  /** Dry protein that needs a starch under it: steak, braai, grilled chicken. */
+  | "grill"
+  /** Already a full meal in one item: burger, pizza, pasta, "served with …". */
+  | "plate";
+
+/** Menu SECTION names. Checked before `item_type` and before the dish name,
+ *  because the venue's own section is the one signal the importer didn't guess. */
+const CAT_DRINK_RE =
+  /\b(drinks?|beverages?|bar|wines?|beers?|spirits?|cocktails?|mocktails?|smoothies?|juices?|shakes?|coffee|teas?|liquor|cellar|refreshments?)\b/i;
+const CAT_DESSERT_RE =
+  /\b(desserts?|cakes?|pastr(y|ies)|sweets?|ice ?cream|puddings?|bakery|bakes?|confection\w*)\b/i;
+// "Light Meals" is deliberately NOT here — at a Harare café that section holds
+// the toasties and wraps people actually order as lunch, not the nibbles.
+const CAT_STARTER_RE =
+  /\b(starters?|appeti[sz]ers?|snacks?|nibbles?|bites?|small plates?)\b/i;
+const CAT_SIDE_RE = /\b(sides?|extras?|add[- ]?ons?|accompaniments?)\b/i;
+/** A "Sadza" or "Starches" section — the thing that goes UNDER the relish. */
+const CAT_STAPLE_RE = /\b(sadza|staples?|starches?)\b/i;
+/** "Relish", "Stews", "Curries" — needs a staple beside it. */
+const CAT_RELISH_RE = /\b(relish\w*|stews?|curr(y|ies)|casseroles?)\b/i;
+/** "Grills", "Braai", "From the Grill" — needs a starch under it. */
+const CAT_GRILL_RE = /\b(grills?|grilled|braai|barbecue|bbq|steaks?|roasts?)\b/i;
+/** A salad is a side unless there's a protein in the name (Chicken Caesar). */
+const CAT_SALAD_RE = /\bsalads?\b/i;
+
+/** One item in a plate already — no second starch belongs beside it. */
+const PLATE_NAME_RE =
+  /\b(burgers?|pizzas?|calzone|wraps?|sandwich(es)?|toastie|panini|baguette|sub|pasta|spaghetti|linguine|penne|fettuccine|carbonara|bolognese|lasagn\w*|noodles?|ramen|pad thai|chow mein|stir[- ]?fry|fried rice|risotto|biryani|shawarma|kebabs?|burritos?|tacos?|quesadilla|platters?|breakfast|omelette|benedict|pies?|quiche|bowl)\b|&\s*chips\b|\bserved with\b/i;
+/** Dry protein: needs a starch under it before it reads as a served meal. */
+const GRILL_NAME_RE =
+  /\b(steaks?|t-?bone|ribeye|sirloin|fillet|rump|braai|espetada|churrasco|gango|grilled|roast(ed)?|chops?|ribs?|thighs?|drumsticks?|wings?|(half|quarter|whole)\s+chicken|bream|schnitzel|espetada)\b/i;
+/** The wet half of a staple+relish plate. */
+const RELISH_NAME_RE =
+  /\b(stew|curry|dovi|muriwo|covo|rape|greens|beans|mazondo|trotters|gravy|sauce|braise|potjie|goulash|chakalaka|matemba|kapenta|nyama)\b/i;
+/** Sweet by name — the fallback when a venue has no "Desserts" section. */
+const DESSERT_NAME_RE =
+  /\b(cakes?|baklava|brownies?|cheesecake|puddings?|ice ?cream|gelato|sorbet|sundae|waffles?|crepes?|pancakes?|donuts?|doughnuts?|muffins?|scones?|croissants?|tarts?|tiramisu|halva|kunafa)\b/i;
+/** Savoury proof — keeps "Steak Pie" and "Ham & Cheese" out of the dessert bucket. */
+const MEAT_NAME_RE =
+  /\b(beef|steak|chicken|pork|lamb|goat|mutton|fish|bream|prawns?|calamari|mince|bacon|ham|sausage|boerewors|kapenta|oxtail|tuna)\b/i;
+/** Starches that can sit UNDER a grill or beside a relish. Wider than
+ *  STAPLE_NAME_RE, which only guards the bare-name anchor case. */
+const STARCH_NAME_RE =
+  /\b(sadza|pap|ugali|mapfunde|bota|rice|chips|fries|mash(ed)?|potatoes?|roti|naan|chapati|couscous|polenta)\b/i;
+
+/**
+ * Give an item exactly ONE course role. Precedence: menu section → item_type →
+ * dish name. Section first because it is the venue's own answer; the name
+ * regexes only run when nothing better is available.
+ */
+export function classifyItem(it: PlanMenuItem): ItemRole {
+  const cat = it.category ?? "";
+  const name = it.name ?? "";
+  const type = it.type;
+
+  if (CAT_DRINK_RE.test(cat) || type === "drink" || looksLikeDrinkName(name)) return "drink";
+  if (CAT_DESSERT_RE.test(cat) || type === "dessert") return "dessert";
+  if (CAT_STARTER_RE.test(cat) || type === "starter") return "starter";
+  if (CAT_SIDE_RE.test(cat) || type === "side") {
+    return STAPLE_NAME_RE.test(name) ? "staple" : "side";
+  }
+  if (CAT_SALAD_RE.test(cat) && !MEAT_NAME_RE.test(name)) return "side";
+  if (CAT_STAPLE_RE.test(cat)) return "staple";
+
+  // Untyped/"main" rows — the default bucket the importer dumps everything into.
+  if (DESSERT_NAME_RE.test(name) && !MEAT_NAME_RE.test(name)) return "dessert";
+  if (STAPLE_NAME_RE.test(name)) return "staple";
+  // A complete plate beats its section: "Fish & Chips" filed under Grills
+  // already has its starch.
+  if (PLATE_NAME_RE.test(name)) return "plate";
+  if (CAT_GRILL_RE.test(cat)) return "grill";
+  if (CAT_RELISH_RE.test(cat)) return "relish";
+  if (GRILL_NAME_RE.test(name)) return "grill";
+  if (RELISH_NAME_RE.test(name)) return "relish";
+  if (SIDE_NAME_RE.test(name)) return "side";
+  // ponytail: an unrecognised main is treated as a complete plate — the
+  // permissive end, since demanding a starch for a dish we can't read would
+  // drop real mains off small menus.
+  return "plate";
 }
 
-/** Can this item anchor a meal? Not a drink, not a typed/named side-dish, and
+/** Roles that can LEAD a combo. Also the cross-set reservation rule: two sets
+ *  must not lead on the same dish, but they may share sadza, chips and a Coke. */
+export function isAnchorRole(role: ItemRole): boolean {
+  return role === "plate" || role === "grill" || role === "relish";
+}
+
+function isDrinkItem(it: PlanMenuItem): boolean {
+  return classifyItem(it) === "drink";
+}
+
+/** Can this item anchor a meal? Not a drink, not a side/starter/dessert, and
  *  never a bare staple (rice/sadza alone is the "Sadza + Coke" bug). */
 function isAnchorItem(it: PlanMenuItem): boolean {
-  if (isDrinkItem(it)) return false;
-  if (it.type === "side" || it.type === "starter" || it.type === "dessert") return false;
-  if (STAPLE_NAME_RE.test(it.name)) return false;
-  if (FOOD_NAME_HINT_RE.test(it.name)) return true;
-  return !SIDE_NAME_RE.test(it.name);
+  return isAnchorRole(classifyItem(it));
+}
+
+/** Name-only anchor test, for AI output where no type or section survives.
+ *  Used to reserve dishes across a stop's sets — sides, staples and drinks are
+ *  deliberately shareable, so only the leads count. */
+export function isAnchorDish(name: string): boolean {
+  return isAnchorRole(classifyItem({ name, price: 0, type: "main" }));
+}
+
+/** Broad protein families, walked across the three sets so each shows a
+ *  different corner of the menu instead of a different price point.
+ *  (FOOD_CATEGORY_KEYWORDS is browse-shaped — "burgers" spans beef and chicken —
+ *  so it can't answer this.) */
+const FAMILY_RE: Array<[string, RegExp]> = [
+  ["red", /\b(beef|steak|t-?bone|ribeye|sirloin|rump|burgers?|oxtail|lamb|mutton|goat|pork|bacon|ham|ribs?|mince|boerewors|sausage|espetada|mazondo|trotters)\b/i],
+  ["bird-sea", /\b(chicken|wings?|thighs?|drumsticks?|duck|turkey|fish|bream|hake|tuna|prawns?|calamari|seafood|kapenta|matemba|sushi|sashimi)\b/i],
+  ["veg", /\b(veg\w*|vegetarian|halloumi|falafel|paneer|mushroom|beans|dovi|muriwo|covo|rape|greens|salads?|pasta|spaghetti|penne|linguine|lasagn\w*|margherita|cheese)\b/i],
+];
+
+function familyOf(name: string): string {
+  for (const [key, re] of FAMILY_RE) if (re.test(name)) return key;
+  return "other";
 }
 
 /**
@@ -1037,12 +1167,25 @@ export function canMenuFeedParty(
   return new Set(affordable.map((i) => i.name)).size >= 2;
 }
 
+type RoledItem = PlanMenuItem & { role: ItemRole };
+
+/** How many candidate leads a tier evaluates. Every candidate gets a full
+ *  build, so this caps the work on a 200-item menu; shuffled first, so which
+ *  twelve you get still varies per re-roll. */
+const LEAD_CANDIDATES = 12;
+
+const sumPrice = (items: PlanMenuItem[]) => items.reduce((s, i) => s + i.price, 0);
+
 /**
- * Build ONE complete party order: an anchor dish as a portion per person (or
- * the priciest affordable anchor when nothing fits — flagged is_extra later),
- * a drink per person when the menu lists any, and one shared side/starter/
- * dessert if budget remains. `tier` walks value → middle → treat across a
- * stop's sets so the user sees a real spread, not three cheapest-escapes.
+ * Build ONE complete party order the way a waiter would take it, not the way a
+ * spreadsheet would sort it: a lead main, whatever that main NEEDS underneath
+ * it (a relish gets its staple, a grill gets its starch), a drink per person,
+ * then a side and — on the treat set — a dessert if the budget is still there.
+ *
+ * `tier` walks value → middle → treat, but only across builds that are already
+ * complete meals: the cheap set is the cheapest REAL order, never the cheapest
+ * lines on the menu. Returns null when this menu can't serve a proper meal at
+ * all, so `buildStopCombos` shows two good sets instead of three bad ones.
  */
 function buildPartyCombo(
   allItems: PlanMenuItem[],
@@ -1053,101 +1196,128 @@ function buildPartyCombo(
   rng: () => number = Math.random,
   excludeHotDrinks = false,
 ): PlanMenuItem[] | null {
-  const fresh = (pred: (i: PlanMenuItem) => boolean) =>
-    allItems.filter((i) => pred(i) && !exclude.has(i.name));
+  const heads = Math.max(1, people);
+  const roled: RoledItem[] = allItems.map((i) => ({ ...i, role: classifyItem(i) }));
+  const byPrice = (a: PlanMenuItem, b: PlanMenuItem) => a.price - b.price;
 
-  // Anchor pool: fresh anchors → any anchor even if already used (small-menu
-  // reuse floor) → fresh non-drink food (menus with only side-typed food).
-  // Reuse beats the non-drink tier so a used-up Beef Stew is served again
-  // rather than letting bare Rice anchor a "meal".
-  let anchors = fresh(isAnchorItem);
-  if (!anchors.length) anchors = allItems.filter(isAnchorItem);
-  if (!anchors.length) anchors = fresh((i) => !isDrinkItem(i));
-  if (!anchors.length) return null; // menu is drinks-only — no meal here
+  // Anchors: fresh ones first, falling back to reuse on a small menu — a
+  // second serving of the Beef Stew beats letting bare Rice anchor a "meal".
+  const anchors = roled.filter((i) => isAnchorRole(i.role)).sort(byPrice);
+  if (!anchors.length) return null; // drinks-and-cake menu — no meal here
+  const leadPool = anchors.filter((i) => !exclude.has(i.name));
 
-  let drinksAll = allItems.filter(isDrinkItem);
+  const starches = roled
+    .filter((i) => (i.role === "staple" || i.role === "side") && STARCH_NAME_RE.test(i.name))
+    .sort(byPrice);
+  const sides = roled
+    .filter((i) => (i.role === "side" || i.role === "starter") && !STARCH_NAME_RE.test(i.name))
+    .sort(byPrice);
+  const desserts = roled.filter((i) => i.role === "dessert").sort(byPrice);
+
+  let drinkPool = roled.filter((i) => i.role === "drink");
   if (excludeHotDrinks) {
-    const cold = drinksAll.filter((d) => !HOT_DRINK_RE.test(d.name));
-    if (cold.length) drinksAll = cold; // hot-only menu → keep what exists
+    const cold = drinkPool.filter((d) => !HOT_DRINK_RE.test(d.name));
+    if (cold.length) drinkPool = cold; // hot-only menu → keep what exists
   }
-  const drinksFresh = drinksAll.filter((d) => !exclude.has(d.name));
-  const drinks = (drinksFresh.length ? drinksFresh : drinksAll)
-    .slice()
-    .sort((a, b) => a.price - b.price);
-  const cheapestDrink = drinks[0]?.price ?? 0;
+  const drinksFresh = drinkPool.filter((d) => !exclude.has(d.name));
+  const drinks = (drinksFresh.length ? drinksFresh : drinkPool).slice().sort(byPrice);
 
-  // Pick the anchor by tier among those that leave room for everyone's drink.
-  const byPrice = anchors.slice().sort((a, b) => a.price - b.price);
-  const fitting = byPrice.filter(
-    (a) => (a.price + cheapestDrink) * people <= stopBudget,
-  );
-  let anchor: PlanMenuItem;
-  if (fitting.length) {
-    const idx =
-      tier <= 0 ? 0 : tier === 1 ? Math.floor((fitting.length - 1) / 2) : fitting.length - 1;
-    anchor = fitting[idx];
-  } else {
-    anchor = byPrice[0]; // cheapest real meal — over budget, is_extra will show
-  }
+  /** Tier index into a price-sorted pool: value → middle → treat. */
+  const tierPick = <T,>(pool: T[]): T =>
+    pool[tier <= 0 ? 0 : tier === 1 ? Math.floor((pool.length - 1) / 2) : pool.length - 1];
 
-  // A party never all orders the identical plate: split portions across TWO
-  // different mains when a second affordable one exists (any two fitting
-  // anchors mix safely — each already fits ×people). Over-budget fallback
-  // stays single-anchor so the honest overflow isn't compounded.
-  const combo: PlanMenuItem[] = [];
-  const anchorIdx = fitting.indexOf(anchor);
-  const secondAnchor =
-    people >= 2 && fitting.length >= 2
-      ? (fitting[anchorIdx + 1] ?? fitting[anchorIdx - 1])
+  const buildFrom = (lead: RoledItem): RoledItem[] | null => {
+    const combo: RoledItem[] = [];
+
+    // A table of 2+ never all orders the identical plate. The second main comes
+    // from the same family at a near price, so the split reads as one table's
+    // order rather than a steak beside a toasted sandwich.
+    const mates = anchors
+      .filter((a) => a.name !== lead.name)
+      .sort((a, b) => {
+        const stale = (x: RoledItem) => (exclude.has(x.name) ? 1 : 0);
+        const fam = (x: RoledItem) => (familyOf(x.name) === familyOf(lead.name) ? 0 : 1);
+        return (
+          stale(a) - stale(b) ||
+          fam(a) - fam(b) ||
+          Math.abs(a.price - lead.price) - Math.abs(b.price - lead.price)
+        );
+      });
+    // Offset the partner by the tier AND the lead, so a three-main menu yields
+    // three different PAIRS. Keying on the tier alone still let two sets land on
+    // the same two mains with only the drinks swapped.
+    const partner = heads >= 2 && mates.length
+      ? mates[(tier + anchors.indexOf(lead)) % mates.length]
       : undefined;
-  if (secondAnchor && secondAnchor.name !== anchor.name) {
-    const primaryQty = Math.ceil(people / 2);
-    combo.push(
-      ...Array.from({ length: primaryQty }, () => anchor),
-      ...Array.from({ length: people - primaryQty }, () => secondAnchor),
-    );
-  } else {
-    combo.push(...Array.from({ length: people }, () => anchor));
-  }
+    const leadQty = partner ? Math.ceil(heads / 2) : heads;
+    for (let i = 0; i < leadQty; i++) combo.push(lead);
+    if (partner) for (let i = leadQty; i < heads; i++) combo.push(partner);
 
-  if (drinks.length) {
-    const spent = combo.reduce((s, i) => s + i.price, 0);
-    const dFitting = drinks.filter((d) => spent + d.price * people <= stopBudget);
-    const pool = dFitting.length ? dFitting : drinks;
-    const idx =
-      tier <= 0 ? 0 : tier === 1 ? Math.floor((pool.length - 1) / 2) : pool.length - 1;
-    const drink = pool[idx];
-    // Same rule for the round: mix two affordable drinks when the menu has them.
-    const secondDrink =
-      people >= 2 && dFitting.length >= 2
-        ? (dFitting[idx + 1] ?? dFitting[idx - 1])
-        : undefined;
-    if (secondDrink && secondDrink.name !== drink.name) {
-      const primaryQty = Math.ceil(people / 2);
-      combo.push(
-        ...Array.from({ length: primaryQty }, () => drink),
-        ...Array.from({ length: people - primaryQty }, () => secondDrink),
-      );
-    } else {
-      combo.push(...Array.from({ length: people }, () => drink));
+    // A bare T-bone is not a served meal and a lone stew is not a meal either:
+    // every grill/relish portion gets a starch under it. A venue that lists no
+    // starch at all can't be held to that — you can't order what isn't on the
+    // menu — so the side step below rounds those plates out instead.
+    const needy = combo.filter((i) => i.role === "grill" || i.role === "relish").length;
+    if (needy && starches.length) {
+      for (let i = 0; i < needy; i++) combo.push(starches[0]);
     }
-  }
 
-  // Spend remaining budget on ONE shared side/starter/dessert.
-  const spent = combo.reduce((s, i) => s + i.price, 0);
-  const extra = shuffled(
-    fresh(
-      (i) =>
-        !isDrinkItem(i) &&
-        i.name !== anchor.name &&
-        (i.type === "side" || i.type === "starter" || i.type === "dessert" ||
-          SIDE_NAME_RE.test(i.name)),
-    ),
-    rng,
-  ).find((e) => spent + e.price <= stopBudget);
-  if (extra) combo.push(extra);
+    if (drinks.length) {
+      const spent = sumPrice(combo);
+      const fits = drinks.filter((d) => spent + d.price * heads <= stopBudget);
+      const drink = fits.length ? tierPick(fits) : drinks[0];
+      const di = fits.indexOf(drink);
+      const second = heads >= 2 && fits.length >= 2 ? (fits[di + 1] ?? fits[di - 1]) : undefined;
+      const drinkQty = second ? Math.ceil(heads / 2) : heads;
+      for (let i = 0; i < drinkQty; i++) combo.push(drink);
+      if (second) for (let i = drinkQty; i < heads; i++) combo.push(second);
+    }
 
-  return combo;
+    // Whatever's left goes on ONE shared side, then a dessert to close out the
+    // treat set — never padding for its own sake, always after a complete meal.
+    let spent = sumPrice(combo);
+    const side = shuffled(sides.filter((s) => !combo.some((c) => c.name === s.name)), rng)
+      .find((s) => spent + s.price <= stopBudget);
+    if (side) {
+      combo.push(side);
+      spent += side.price;
+    }
+    if (tier >= 2) {
+      const sweet = shuffled(desserts, rng).find((d) => spent + d.price * heads <= stopBudget);
+      if (sweet) for (let i = 0; i < heads; i++) combo.push(sweet);
+    }
+
+    return combo;
+  };
+
+  // Open each set on a different corner of the menu: rotate the LEAD's protein
+  // family across the tiers, then fall back to the rest of the menu.
+  const families = ["red", "bird-sea", "veg", "other"].filter((f) =>
+    anchors.some((a) => familyOf(a.name) === f),
+  );
+  const wanted = families[tier % Math.max(1, families.length)];
+  const buildsFrom = (pool: RoledItem[]) =>
+    shuffled(pool, rng)
+      .sort((a, b) => Number(familyOf(b.name) === wanted) - Number(familyOf(a.name) === wanted))
+      .slice(0, LEAD_CANDIDATES)
+      .flatMap((lead) => {
+        const combo = buildFrom(lead);
+        return combo ? [{ lead, combo, total: sumPrice(combo) }] : [];
+      })
+      .sort((a, b) => a.total - b.total);
+
+  // Unused leads first; a small menu where everything's been led already gets
+  // served a second time rather than going without a set.
+  let builds = buildsFrom(leadPool);
+  if (!builds.length) builds = buildsFrom(anchors);
+  if (!builds.length) return null;
+
+  const onFamily = builds.filter((b) => familyOf(b.lead.name) === wanted);
+  const pool = onFamily.length ? onFamily : builds;
+  const fitting = pool.filter((b) => b.total <= stopBudget);
+  // Nothing fits: serve the cheapest COMPLETE order and let the app flag the
+  // overflow — an honest over-budget meal beats a cheap non-meal.
+  return fitting.length ? tierPick(fitting).combo : pool[0].combo;
 }
 
 // ─── AI Itinerary Selection (deterministic venue picker) ─────────────────────
@@ -1237,14 +1407,23 @@ async function getMenuItemsForRestaurants(
 ): Promise<Map<string, PlanMenuItem[]>> {
   const out = new Map<string, PlanMenuItem[]>();
   if (ids.length === 0) return out;
+  // menu_categories(name) is the venue's own section ("Beverages", "Cakes") —
+  // the one course signal item_type doesn't guess at. Same join the ticket
+  // lookup below already does.
   const { data } = await supabase
     .from("menu_items")
-    .select("restaurant_id, name, price, item_type")
+    .select("restaurant_id, name, price, item_type, menu_categories(name)")
     .in("restaurant_id", ids)
     .gt("price", 0);
   for (const item of data ?? []) {
     const bucket = out.get(item.restaurant_id) ?? [];
-    bucket.push({ name: item.name, price: item.price ?? 0, type: item.item_type ?? "main" });
+    const cat = item.menu_categories as { name?: string | null } | null;
+    bucket.push({
+      name: item.name,
+      price: item.price ?? 0,
+      type: item.item_type ?? "main",
+      category: cat?.name ?? undefined,
+    });
     out.set(item.restaurant_id, bucket);
   }
   return out;
@@ -1392,7 +1571,12 @@ export function buildStopCombos(
     const key = combo.map((i) => i.name).sort().join("|");
     if (seenSets.has(key)) break; // menu exhausted — identical set adds nothing
     seenSets.add(key);
-    for (const it of combo) usedItems.add(it.name); // track EVERY dish, not just the main
+    // Reserve only the ANCHORS. Staples, sides and drinks are shared kitchen
+    // infrastructure — banning Set A's chips from Sets B and C is what left the
+    // last set as a bare T-bone with nothing under it and nothing to drink.
+    for (const it of combo) {
+      if (isAnchorItem(it)) usedItems.add(it.name);
+    }
     out.push(toMealOption(combo, stopBudget, SET_LABELS[s]));
   }
   return out;
