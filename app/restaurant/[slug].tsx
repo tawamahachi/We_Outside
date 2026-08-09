@@ -24,6 +24,8 @@ import Animated, {
 import {
   ArrowLeft,
   Car,
+  ChevronDown,
+  ChevronRight,
   Clock,
   Copy,
   Globe,
@@ -67,7 +69,6 @@ import { SoftCard } from "@/components/ui";
 import { serif, sans, RADIUS, SOFT_SHADOW, SOFT_SHADOW_SM } from "@/lib/design";
 
 const HERO_H = 320;
-const ITEMS_PER_PAGE = 20;
 
 function showNotice(title: string, message: string) {
   if (Platform.OS === "web" && typeof window !== "undefined") {
@@ -109,7 +110,7 @@ export default function RestaurantDetailScreen() {
   const [combos, setCombos] = useState<MealOption[]>([]);
   const [previousCombos, setPreviousCombos] = useState<MealOption[]>([]);
   const [comboError, setComboError] = useState("");
-  const [menuPage, setMenuPage] = useState(0);
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
   const [selectedMenuItems, setSelectedMenuItems] = useState<string[]>([]);
   const [reviews, setReviews] = useState<UserReview[]>([]);
   const [myReview, setMyReview] = useState<UserReview | null>(null);
@@ -149,7 +150,7 @@ export default function RestaurantDetailScreen() {
         if (!mounted) return;
 
         setRestaurant(data);
-        setMenuPage(0);
+        setOpenSections({});
         setSelectedMenuItems([]);
         setPreviousCombos([]);
         setCombos([]);
@@ -227,6 +228,18 @@ export default function RestaurantDetailScreen() {
     }
     return map;
   }, [photos]);
+
+  /** Menu grouped into its printed sections. `menu` already arrives in
+   *  section order, so consecutive runs are the groups. */
+  const menuSections = useMemo(() => {
+    const groups: { category: string; items: RestaurantDetail["menu"] }[] = [];
+    for (const item of restaurant?.menu ?? []) {
+      const last = groups[groups.length - 1];
+      if (last && last.category === item.category) last.items.push(item);
+      else groups.push({ category: item.category, items: [item] });
+    }
+    return groups;
+  }, [restaurant]);
 
   const timelineBars = useMemo(() => {
     return (popularity?.hours ?? []).filter(
@@ -693,119 +706,131 @@ export default function RestaurantDetailScreen() {
               </SoftCard>
             )}
 
-            {/* Menu */}
-            <View style={{ marginBottom: 24 }}>
-              <Section title="Menu" right={`${restaurant.menu.length} items`} />
+            {/* Menu — grouped into the venue's own sections */}
+            {menuSections.length > 0 ? (
+              <View style={{ marginBottom: 24 }}>
+                <Section
+                  title="Menu"
+                  right={`${restaurant.menu.length} items · ${menuSections.length} section${menuSections.length === 1 ? "" : "s"}`}
+                />
 
-              {restaurant.menu
-                .slice(menuPage * ITEMS_PER_PAGE, (menuPage + 1) * ITEMS_PER_PAGE)
-                .map((item, index) => {
-                  const isSelected = selectedMenuItems.includes(item.name);
+                {menuSections.map((section, sectionIndex) => {
+                  // ponytail: first two sections open by default, no effect needed.
+                  const isOpen = openSections[section.category] ?? sectionIndex < 2;
 
                   return (
-                    <Pressable
-                      key={`${item.name}-${index}`}
-                      onPress={() => {
-                        if (isSelected) {
-                          setSelectedMenuItems((prev) =>
-                            prev.filter((name) => name !== item.name),
-                          );
-                        } else {
-                          setSelectedMenuItems((prev) => [...prev, item.name]);
+                    <View key={section.category} style={{ marginBottom: 8 }}>
+                      <Pressable
+                        onPress={() =>
+                          setOpenSections((prev) => ({ ...prev, [section.category]: !isOpen }))
                         }
-                      }}
-                      style={{
-                        flexDirection: "row",
-                        justifyContent: "space-between",
-                        alignItems: "stretch",
-                        gap: 12,
-                        paddingVertical: 12,
-                        paddingHorizontal: 12,
-                        borderRadius: RADIUS.soft,
-                        marginBottom: 6,
-                        backgroundColor: isSelected ? "rgba(201,110,63,0.1)" : "transparent",
-                      }}
-                    >
-                      <View style={{ flex: 1 }}>
-                        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                          <View
-                            style={{
-                              width: 16,
-                              height: 16,
-                              borderRadius: 5,
-                              borderWidth: 1.5,
-                              borderColor: isSelected ? colors.accent : colors.border,
-                              backgroundColor: isSelected ? colors.accent : "transparent",
-                              alignItems: "center",
-                              justifyContent: "center",
-                            }}
-                          >
-                            {isSelected ? (
-                              <Text style={{ color: "#FFFFFF", fontSize: 10, fontWeight: "700" }}>✓</Text>
-                            ) : null}
-                          </View>
-                          <Text style={{ fontFamily: sans, fontSize: 14, color: colors.textPrimary, fontWeight: "600", flex: 1 }} numberOfLines={1}>
-                            {item.name}
-                          </Text>
-                        </View>
-                        {item.description ? (
-                          <Text style={{ fontFamily: sans, fontSize: 12, color: colors.textSecondary, marginTop: 5, marginLeft: 24, lineHeight: 17 }}>
-                            {item.description}
-                          </Text>
-                        ) : null}
-                      </View>
-                      {item.price > 0 ? (
-                        <Text style={{ fontFamily: serif, fontSize: 14, fontWeight: "700", color: colors.textPrimary }}>
-                          ${item.price.toFixed(2)}
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 10,
+                          paddingVertical: 11,
+                          borderBottomWidth: 1,
+                          borderBottomColor: colors.border,
+                        }}
+                      >
+                        {isOpen ? (
+                          <ChevronDown size={15} color={colors.accent} />
+                        ) : (
+                          <ChevronRight size={15} color={colors.accent} />
+                        )}
+                        <Text
+                          style={{
+                            fontFamily: sans,
+                            fontSize: 11.5,
+                            fontWeight: "700",
+                            letterSpacing: 1.1,
+                            textTransform: "uppercase",
+                            color: colors.textPrimary,
+                            flex: 1,
+                          }}
+                        >
+                          {section.category}
                         </Text>
-                      ) : null}
-                    </Pressable>
+                        <Text style={{ fontFamily: sans, fontSize: 11, color: colors.textSecondary }}>
+                          {section.items.length}
+                        </Text>
+                      </Pressable>
+
+                      {isOpen
+                        ? section.items.map((item, index) => {
+                            const isSelected = selectedMenuItems.includes(item.name);
+                            const dishPhoto = dishPhotoByName.get(item.name.trim().toLowerCase());
+
+                            return (
+                              <Pressable
+                                key={`${section.category}-${item.name}-${index}`}
+                                onPress={() =>
+                                  setSelectedMenuItems((prev) =>
+                                    isSelected
+                                      ? prev.filter((name) => name !== item.name)
+                                      : [...prev, item.name],
+                                  )
+                                }
+                                style={{
+                                  flexDirection: "row",
+                                  alignItems: "flex-start",
+                                  gap: 12,
+                                  paddingVertical: 11,
+                                  paddingHorizontal: 10,
+                                  borderRadius: RADIUS.soft,
+                                  marginTop: 4,
+                                  backgroundColor: isSelected ? "rgba(201,110,63,0.1)" : "transparent",
+                                }}
+                              >
+                                <View
+                                  style={{
+                                    width: 16,
+                                    height: 16,
+                                    marginTop: 2,
+                                    borderRadius: 5,
+                                    borderWidth: 1.5,
+                                    borderColor: isSelected ? colors.accent : colors.border,
+                                    backgroundColor: isSelected ? colors.accent : "transparent",
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                  }}
+                                >
+                                  {isSelected ? (
+                                    <Text style={{ color: "#FFFFFF", fontSize: 10, fontWeight: "700" }}>✓</Text>
+                                  ) : null}
+                                </View>
+
+                                {dishPhoto ? (
+                                  <Image
+                                    source={{ uri: dishPhoto }}
+                                    style={{ width: 46, height: 46, borderRadius: RADIUS.soft }}
+                                    contentFit="cover"
+                                  />
+                                ) : null}
+
+                                <View style={{ flex: 1 }}>
+                                  <Text style={{ fontFamily: sans, fontSize: 14, color: colors.textPrimary, fontWeight: "600" }}>
+                                    {item.name}
+                                  </Text>
+                                  {item.description ? (
+                                    <Text style={{ fontFamily: sans, fontSize: 12, color: colors.textSecondary, marginTop: 4, lineHeight: 17 }}>
+                                      {item.description}
+                                    </Text>
+                                  ) : null}
+                                </View>
+
+                                <Text style={{ fontFamily: serif, fontSize: 14, fontWeight: "700", color: item.price > 0 ? colors.textPrimary : colors.textSecondary }}>
+                                  {item.price > 0 ? `$${item.price.toFixed(2)}` : "—"}
+                                </Text>
+                              </Pressable>
+                            );
+                          })
+                        : null}
+                    </View>
                   );
                 })}
-
-              {restaurant.menu.length > ITEMS_PER_PAGE ? (
-                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 16 }}>
-                  <Pressable
-                    onPress={() => setMenuPage((page) => Math.max(0, page - 1))}
-                    disabled={menuPage === 0}
-                    style={{ borderRadius: RADIUS.pill, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 18, paddingVertical: 9, opacity: menuPage === 0 ? 0.35 : 1 }}
-                  >
-                    <Text style={{ fontFamily: sans, fontSize: 12, fontWeight: "600", color: colors.textPrimary }}>
-                      Prev
-                    </Text>
-                  </Pressable>
-                  <Text style={{ fontFamily: sans, fontSize: 11.5, color: colors.textSecondary }}>
-                    Page {menuPage + 1} of {Math.ceil(restaurant.menu.length / ITEMS_PER_PAGE)}
-                  </Text>
-                  <Pressable
-                    onPress={() =>
-                      setMenuPage((page) =>
-                        Math.min(
-                          Math.ceil(restaurant.menu.length / ITEMS_PER_PAGE) - 1,
-                          page + 1,
-                        ),
-                      )
-                    }
-                    disabled={
-                      menuPage >=
-                      Math.ceil(restaurant.menu.length / ITEMS_PER_PAGE) - 1
-                    }
-                    style={{
-                      borderRadius: RADIUS.pill,
-                      backgroundColor: colors.accent,
-                      paddingHorizontal: 18,
-                      paddingVertical: 9,
-                      opacity:
-                        menuPage >= Math.ceil(restaurant.menu.length / ITEMS_PER_PAGE) - 1 ? 0.35 : 1,
-                    }}
-                  >
-                    <Text style={{ fontFamily: sans, fontSize: 12, fontWeight: "700", color: "#FFFFFF" }}>
-                      Next
-                    </Text>
-                  </Pressable>
-                </View>
-              ) : null}
-            </View>
+              </View>
+            ) : null}
 
             {/* Contact */}
             {restaurant.locations.length > 0 ? (

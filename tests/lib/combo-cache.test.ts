@@ -1,10 +1,26 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { store, from } = vi.hoisted(() => ({
-  store: new Map<string, string>(),
-  // Any supabase touch means the combo call went to the network.
-  from: vi.fn(() => { throw new Error("network"); }),
-}));
+const { store, server, from, invoke } = vi.hoisted(() => {
+  const server: { combos: unknown[] | null } = { combos: null };
+  return {
+    store: new Map<string, string>(),
+    server,
+    // venue_combo_cache reads are served from `server`; anything else means the
+    // call fell through to a live generation.
+    from: vi.fn((table: string) => {
+      if (table !== "venue_combo_cache") throw new Error("network");
+      const chain: Record<string, unknown> = {};
+      for (const method of ["select", "eq", "ilike", "limit"]) {
+        chain[method] = () => chain;
+      }
+      chain.maybeSingle = async () => ({
+        data: server.combos ? { combos: server.combos } : null,
+      });
+      return chain;
+    }),
+    invoke: vi.fn(() => { throw new Error("network"); }),
+  };
+});
 
 vi.mock("@react-native-async-storage/async-storage", () => ({
   default: {
@@ -14,9 +30,9 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
   },
 }));
 
-vi.mock("../../lib/supabase", () => ({ supabase: { from, functions: { invoke: vi.fn() } } }));
+vi.mock("../../lib/supabase", () => ({ supabase: { from, functions: { invoke } } }));
 
-import { generateRestaurantCombos } from "../../lib/ai-planner";
+import { generateRestaurantCombos, prefetchRestaurantCombos } from "../../lib/ai-planner";
 
 const CACHED = [{ combo_name: "SET A", items: [{ dish: "Pizza", price: 12 }], combo_total: 12 }];
 
@@ -24,7 +40,9 @@ describe("restaurant combo cache", () => {
   beforeEach(() => {
     store.clear();
     store.set("@combos_v1_Kite_50_2_", JSON.stringify({ ts: Date.now(), data: CACHED }));
+    server.combos = null;
     from.mockClear();
+    invoke.mockClear();
   });
 
   it("serves a plain request from cache without hitting the network", async () => {
@@ -39,6 +57,41 @@ describe("restaurant combo cache", () => {
     );
     await expect(generateRestaurantCombos("Kite", 50, 2)).rejects.toThrow();
     expect(from).toHaveBeenCalled();
+  });
+
+  // One name per call: two concurrent workers each re-import the AsyncStorage
+  // mock, and vitest hands the second one the real module ("window is not
+  // defined"). That is a test-env artifact, not app behaviour.
+  it("prefetch skips cached venues and warms cold ones", async () => {
+    await prefetchRestaurantCombos(["Kite"], 50, 2);
+    expect(from).not.toHaveBeenCalled();
+    await prefetchRestaurantCombos(["Cold Venue"], 50, 2);
+    expect(from).toHaveBeenCalled();
+  });
+
+  it("uses the cron-warmed server row instead of generating", async () => {
+    // Stored raw, as the model returned it: two lines of the same dish fold
+    // into one qty line and the total is recomputed on read.
+    server.combos = [
+      {
+        combo_name: "SET B",
+        items: [
+          { dish: "Burger", price: 8 },
+          { dish: "Burger", price: 8 },
+        ],
+        combo_total: 99,
+      },
+    ];
+    await expect(generateRestaurantCombos("Warm Venue", 50, 2)).resolves.toEqual([
+      {
+        combo_name: "SET B",
+        items: [{ dish: "Burger", price: 8, qty: 2, is_extra: false }],
+        combo_total: 16,
+      },
+    ]);
+    expect(invoke).not.toHaveBeenCalled();
+    // and it lands on device, so the next open needs no query at all
+    expect(store.has("@combos_v1_Warm Venue_50_2_")).toBe(true);
   });
 
   it("bypasses the cache when items are preselected", async () => {

@@ -42,6 +42,13 @@ enabled = true
 verify_jwt = false
 entrypoint = "./functions/embed-venues/index.ts"
 
+[functions.warm-combos]
+enabled = true
+# pg_cron calls this server-to-server with a shared secret (x-warm-secret),
+# not a user JWT — same pattern as embed-venues.
+verify_jwt = false
+entrypoint = "./functions/warm-combos/index.ts"
+
 [functions.sms-ingest]
 enabled = true
 # The phone-side SMS forwarder calls this with a shared secret (x-sms-secret),

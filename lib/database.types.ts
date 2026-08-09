@@ -116,28 +116,22 @@ export type Database = {
           created_at: string
           invited_at: string | null
           invited_by: string | null
-          must_set_password: boolean
           role: string
           user_id: string
-          username: string | null
         }
         Insert: {
           created_at?: string
           invited_at?: string | null
           invited_by?: string | null
-          must_set_password?: boolean
           role?: string
           user_id: string
-          username?: string | null
         }
         Update: {
           created_at?: string
           invited_at?: string | null
           invited_by?: string | null
-          must_set_password?: boolean
           role?: string
           user_id?: string
-          username?: string | null
         }
         Relationships: []
       }
@@ -1433,6 +1427,45 @@ export type Database = {
         }
         Relationships: []
       }
+      venue_combo_cache: {
+        Row: {
+          budget: number
+          combos: Json
+          generated_at: string
+          people: number
+          restaurant_id: string
+        }
+        Insert: {
+          budget: number
+          combos: Json
+          generated_at?: string
+          people: number
+          restaurant_id: string
+        }
+        Update: {
+          budget?: number
+          combos?: Json
+          generated_at?: string
+          people?: number
+          restaurant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "venue_combo_cache_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurant_list_view"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "venue_combo_cache_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       venue_embeddings: {
         Row: {
           content_hash: string
@@ -1751,6 +1784,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      admin_set_admin_role: {
+        Args: { p_role: string; p_user_id: string }
+        Returns: boolean
+      }
       admin_set_user_subscription: {
         Args: {
           p_billing_cycle?: string
@@ -1781,6 +1818,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      admin_user_id_by_email: { Args: { p_email: string }; Returns: string }
       approve_submission_with_payment: {
         Args: { p_payment_id: string; p_submission_id: string }
         Returns: Json
@@ -2003,7 +2041,9 @@ export type Database = {
         Returns: undefined
       }
       invoke_embed_venues: { Args: never; Returns: undefined }
+      invoke_warm_combos: { Args: never; Returns: undefined }
       is_app_admin: { Args: { check_user_id?: string }; Returns: boolean }
+      is_full_admin: { Args: { check_user_id?: string }; Returns: boolean }
       list_app_admins: {
         Args: never
         Returns: {
@@ -2011,17 +2051,10 @@ export type Database = {
           email: string
           invited_at: string
           invited_by_email: string
-          must_set_password: boolean
           role: string
           user_id: string
-          username: string
         }[]
       }
-      lookup_admin_email_by_identifier: {
-        Args: { p_identifier: string }
-        Returns: string
-      }
-      mark_admin_password_set: { Args: never; Returns: boolean }
       match_received_payment: {
         Args: { p_payment_id: string }
         Returns: undefined

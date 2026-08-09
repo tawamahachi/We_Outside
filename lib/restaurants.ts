@@ -145,6 +145,8 @@ export interface MenuItem {
   description: string;
   type: string;
   image: string;
+  /** Venue's own menu section ("Starters", "Cocktails"); "Other" when unfiled. */
+  category: string;
 }
 
 export interface LocationDetail {
@@ -182,8 +184,8 @@ export interface RestaurantDetail {
   openHours: string;
   vibes: string[];
   trending: boolean;
+  /** Flat, but ordered by menu section (`menu_categories.sort_order`) — group on `category`. */
   menu: MenuItem[];
-  menuFull: { category: string; items: string[]; notes?: string[] }[];
   locations: LocationDetail[];
   about: Array<{
     id?: string;
@@ -700,6 +702,36 @@ export async function getAllRestaurants(
   return filterExcludedRestaurants(_listCache ?? [], excludedSlugs);
 }
 
+/**
+ * Flatten menu rows into section order: categories in the order given (the
+ * query sorts by `sort_order`), items whose category is missing last, under
+ * "Other". The venue page groups on `category` to rebuild the sections.
+ */
+export function groupMenuBySection(
+  cats: { id: string; name: string }[],
+  items: { name: string; price: number | null; description: string | null; item_type: string | null; category_id: string }[],
+): MenuItem[] {
+  const catName = new Map(cats.map((c) => [c.id, c.name]));
+  const byCat = new Map<string, MenuItem[]>();
+  for (const item of items) {
+    const key = catName.has(item.category_id) ? item.category_id : "other";
+    const bucket = byCat.get(key) ?? [];
+    bucket.push({
+      name: item.name,
+      price: item.price ?? 0,
+      description: item.description || "",
+      type: item.item_type ?? "main",
+      image: "",
+      category: catName.get(key) ?? "Other",
+    });
+    byCat.set(key, bucket);
+  }
+  return [
+    ...cats.flatMap((c) => byCat.get(c.id) ?? []),
+    ...(byCat.get("other") ?? []),
+  ];
+}
+
 /** Get detailed data for a single restaurant by slug. Now async. */
 export async function getRestaurantBySlug(
   slug: string,
@@ -776,35 +808,9 @@ export async function getRestaurantBySlug(
     }
   }
 
-  // 5. Build menu arrays
-  const catMap = new Map<string, { name: string; items: string[] }>();
-  for (const c of cats ?? []) {
-    catMap.set(c.id, { name: c.name, items: [] });
-  }
-
-  const menu: MenuItem[] = [];
-  let menuIdx = 0;
-  for (const item of items ?? []) {
-    const cat = catMap.get(item.category_id);
-    const catName = cat?.name ?? "Other";
-
-    // Push display-friendly line into menuFull
-    const line = item.price ? `${item.name} $${item.price}` : item.name;
-    cat?.items.push(line);
-
-    menu.push({
-      name: item.name,
-      price: item.price ?? 0,
-      description: item.description || "",
-      type: item.item_type ?? "main",
-      image: "",
-    });
-  }
-
-  const menuFull = Array.from(catMap.values()).map((c) => ({
-    category: c.name,
-    items: c.items,
-  }));
+  // 5. Build the menu, grouped by section so the UI can render it like the
+  //    printed menu.
+  const menu = groupMenuBySection(cats ?? [], items ?? []);
 
   // 6. Build locations list
   const locations: LocationDetail[] = (locs ?? []).map((loc) => ({
@@ -879,7 +885,6 @@ export async function getRestaurantBySlug(
     vibes,
     trending: (primaryLoc?.review_count ?? 0) > 100,
     menu,
-    menuFull,
     locations,
     about: aboutData,
   };
@@ -964,7 +969,7 @@ const SET_LABELS = ["Set A", "Set B", "Set C"];
 const TOP_SAMPLE_WINDOW = 6;
 
 /** Fisher–Yates copy — never mutates the input. */
-function shuffled<T>(arr: T[], rng: () => number): T[] {
+export function shuffled<T>(arr: T[], rng: () => number): T[] {
   const a = arr.slice();
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));

@@ -16,6 +16,8 @@ import type {
 import { comboTotal, foldDuplicateItems, itemLineTotal, itemQty, portionCount } from "./plan-types";
 import {
   selectItineraryVenues,
+  buildStopCombos,
+  shuffled,
   looksLikeDrinkName,
   isAnchorDish,
   classifyItem,
@@ -860,6 +862,43 @@ export async function generateAIPlansWithSkeletons(
   return result;
 }
 
+/**
+ * Re-roll the parts of a skeleton a reshuffle is supposed to change.
+ *
+ * `selectItineraryVenues` shuffles each venue's menu and builds the deterministic
+ * fallback combos ONCE, then freezes them into the skeleton. Reshuffling off that
+ * frozen skeleton resent a byte-identical payload — and DeepSeek's json-mode
+ * blank is sticky per identical input (see the compose retry in curate-vibe), so
+ * a reshuffle often blanked and silently fell back — while every AI combo the
+ * merge rejects swaps in `fallbackMealOptions[ci]`, i.e. the exact set already on
+ * screen. Same input, same output: the button looked broken.
+ *
+ * Venues, order, times and budgets stay untouched — only the menu order the model
+ * sees and the fallback sets are rebuilt.
+ *
+ * Exported for unit testing.
+ */
+export function reshuffleSkeleton(
+  skeleton: ItineraryPlanSkeleton,
+  people: number,
+  mealType?: string | null,
+): ItineraryPlanSkeleton {
+  const evening = /^(dinner|supper)$/.test(String(mealType ?? "").trim().toLowerCase());
+  return {
+    ...skeleton,
+    stops: skeleton.stops.map((s) => {
+      if (s.isActivity || !s.menuItems.length) return s;
+      const items = shuffled(s.menuItems, Math.random);
+      const excludeHot = evening && s.role !== "dessert" && s.role !== "cafe";
+      const fallbackMealOptions = buildStopCombos(
+        items, s.stopBudget, new Set<string>(), Math.random, people, excludeHot,
+      );
+      // A menu too thin to rebuild keeps the original sets rather than none.
+      return { ...s, menuItems: items, fallbackMealOptions: fallbackMealOptions.length ? fallbackMealOptions : s.fallbackMealOptions };
+    }),
+  };
+}
+
 export async function reshufflePlanMeals(
   skeleton: ItineraryPlanSkeleton,
   params: {
@@ -874,43 +913,59 @@ export async function reshufflePlanMeals(
     context?: PlanContext;
   },
 ): Promise<AIPlan> {
+  // ANCHORS only. Listing every dish (water, sadza, a beer) made "don't reuse
+  // these" unsatisfiable on a small menu — the model then answered with
+  // drink-only or under-portioned sets, which the merge replaced with the same
+  // deterministic fallbacks the user was already looking at.
   const previousDishes = params.previousPlan
     ? Array.from(
         new Set(
           params.previousPlan.itinerary.flatMap((stop) =>
             (stop.meal_options ?? []).flatMap((combo) =>
-              (combo.items ?? []).map((it) => it.dish.trim()).filter(Boolean),
+              (combo.items ?? [])
+                .map((it) => it.dish.trim())
+                .filter((dish) => dish && isAnchorDish(dish)),
             ),
           ),
         ),
       )
     : [];
 
-  const base = skeletonToPlan(skeleton, params.context?.mealType);
+  const rerolled = reshuffleSkeleton(skeleton, params.people, params.context?.mealType);
+  const base = skeletonToPlan(rerolled, params.context?.mealType);
   resetComboStats();
   try {
-    const { data, error } = await supabase.functions.invoke("curate-vibe", {
-      body: {
-        action: "composeItineraries",
-        people: params.people,
-        budget: params.budget,
-        vibe: params.vibe,
-        cuisine: params.cuisine,
-        activity: params.activity,
-        location: params.location,
-        transport: params.transport,
-        occasion: params.context?.occasion ?? "",
-        dietary: params.context?.dietary ?? "",
-        notes: params.context?.notes ?? "",
-        mealType: params.context?.mealType?.trim().toLowerCase() ?? "",
-        drinks: params.context?.drinks ?? "",
-        plans: [toEdgeSkeleton(skeleton)],
-        previousDishes,
-      },
-    });
+    // Same 120s bound as the generate path: the edge function's own retries can
+    // ride toward its 150s wall clock, and the shimmer spinning that long is
+    // indistinguishable from a dead button.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const raced = await Promise.race([
+      supabase.functions.invoke("curate-vibe", {
+        body: {
+          action: "composeItineraries",
+          people: params.people,
+          budget: params.budget,
+          vibe: params.vibe,
+          cuisine: params.cuisine,
+          activity: params.activity,
+          location: params.location,
+          transport: params.transport,
+          occasion: params.context?.occasion ?? "",
+          dietary: params.context?.dietary ?? "",
+          notes: params.context?.notes ?? "",
+          mealType: params.context?.mealType?.trim().toLowerCase() ?? "",
+          drinks: params.context?.drinks ?? "",
+          plans: [toEdgeSkeleton(rerolled)],
+          previousDishes,
+        },
+      }),
+      new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 120000); }),
+    ]);
+    clearTimeout(timer);
+    const { data, error } = raced ?? { data: undefined, error: new Error("timeout") };
     const options = (data?.data as AIPlansResponse | undefined)?.options;
     if (!error && Array.isArray(options) && options.length) {
-      const merged = mergeAiIntoSkeletons([skeleton], options as AiComposeOption[], params.people, params.context?.mealType);
+      const merged = mergeAiIntoSkeletons([rerolled], options as AiComposeOption[], params.people, params.context?.mealType);
       if (merged.length) {
         const sanitised = sanitiseAIPlans(merged);
         if (sanitised.length) return sanitised[0];
@@ -918,10 +973,16 @@ export async function reshufflePlanMeals(
       }
     }
   } catch (err) {
-    warnPlannerOnce("reshuffle-failed", "[ai-planner] reshuffle failed, using deterministic", err);
+    warnPlannerOnce("reshuffle-failed", "[ai-planner] reshuffle failed", err);
   } finally {
     // finally, not after the try — every success path returns from inside it.
     reportComboStats("reshuffle");
+  }
+  // A reshuffle already has a finished AI plan on screen: swapping it for the
+  // deterministic sets is a silent downgrade the user didn't ask for. Keep what
+  // they have and say the shuffle failed — the caller shows the message.
+  if (params.previousPlan) {
+    throw new Error("Couldn't shuffle the meals just now — give it another go.");
   }
   return base;
 }
@@ -1413,6 +1474,55 @@ async function readComboCache(key: string): Promise<MealOption[] | null> {
   }
 }
 
+/** Fold duplicate portion lines into qty lines and recompute totals — model
+ *  output may still list portions one by one, and the warmed rows in
+ *  `venue_combo_cache` are stored exactly as the model returned them. */
+function normalizeCombos(raw: MealOption[]): MealOption[] {
+  return raw.map((c) => {
+    const items = foldDuplicateItems(
+      (c.items ?? []).map((it) => ({
+        dish: String(it.dish ?? ""),
+        price: Number(it.price) || 0,
+        qty: itemQty({ qty: Number(it.qty) }),
+        is_extra: Boolean(it.is_extra),
+      })),
+    );
+    return { combo_name: c.combo_name, items, combo_total: comboTotal(items) };
+  });
+}
+
+/**
+ * Combos the cron warmer already generated for this venue at this table shape
+ * (see supabase/functions/warm-combos). A hit turns a ~20s LLM call into one
+ * indexed read. Only the default grid is warmed — anything else misses and
+ * generates live, and a missing table (migration not applied) misses too.
+ */
+async function readServerCombos(
+  restaurantName: string,
+  budget: number,
+  people: number,
+): Promise<MealOption[] | null> {
+  try {
+    // `as any`: venue_combo_cache post-dates lib/database.types.ts — same
+    // escape hatch as lib/promos.ts until the types are regenerated.
+    const { data } = await (supabase as any)
+      .from("venue_combo_cache")
+      .select("combos, restaurants!inner(name)")
+      .eq("budget", budget)
+      .eq("people", people)
+      .ilike("restaurants.name", restaurantName)
+      .limit(1)
+      .maybeSingle();
+
+    const combos = data?.combos;
+    return Array.isArray(combos) && combos.length > 0
+      ? normalizeCombos(combos as MealOption[])
+      : null;
+  } catch {
+    return null; // no table, no row, offline — all just mean "generate it"
+  }
+}
+
 async function writeComboCache(key: string, data: MealOption[]): Promise<void> {
   try {
     const { default: AsyncStorage } =
@@ -1476,6 +1586,14 @@ export async function generateRestaurantCombos(
     if (cachedCombos) return cachedCombos;
     const inFlight = comboInFlight.get(cacheKey);
     if (inFlight) return inFlight;
+    // Nothing on device — the cron warmer may already have this venue.
+    if (!mealType) {
+      const warmed = await readServerCombos(restaurantName, budget, people);
+      if (warmed) {
+        await writeComboCache(cacheKey, warmed);
+        return warmed;
+      }
+    }
   }
 
   const request = (async () => {
@@ -1503,20 +1621,11 @@ export async function generateRestaurantCombos(
       const parsed = data?.data as { combos: MealOption[] };
       if (!parsed?.combos?.length)
         throw new Error("No combos generated. Try a higher budget.");
-      // Fold duplicate portion lines into qty lines and recompute totals before
-      // the freshness filter — model output may still list portions one by one.
-      const normalized = parsed.combos.map((c) => {
-        const items = foldDuplicateItems(
-          (c.items ?? []).map((it) => ({
-            dish: String(it.dish ?? ""),
-            price: Number(it.price) || 0,
-            qty: itemQty({ qty: Number(it.qty) }),
-            is_extra: Boolean(it.is_extra),
-          })),
-        );
-        return { combo_name: c.combo_name, items, combo_total: comboTotal(items) };
-      });
-      return freshenRestaurantCombos(normalized, previousCombos);
+      // Normalise before the freshness filter — it matches on dish lines.
+      return freshenRestaurantCombos(
+        normalizeCombos(parsed.combos),
+        previousCombos,
+      );
     });
 
     // Only plain results are cacheable — a reshuffle or preselection is
@@ -1547,22 +1656,41 @@ export async function generateRestaurantCombos(
 }
 
 /**
- * Warm the combo cache for venues the user is likely to open next. Sequential
- * and best-effort: a failure just means the tap pays the usual wait.
- * ponytail: no concurrency, no priority queue — the edge call is the bottleneck.
+ * Warm the combo cache for venues the user is likely to open next, in list
+ * order, best-effort: a failure just means the tap pays the usual wait.
+ *
+ * One combo generation is a ~15-25s DeepSeek call, so warming eight venues one
+ * at a time takes minutes and the user taps long before their card is ready —
+ * hence the small worker pool. Already-cached venues resolve instantly and just
+ * drain the queue. Logs a one-line summary so "is it preloading?" is answerable
+ * from the console.
+ * ponytail: fixed pool size, no adaptive concurrency — DeepSeek is the bottleneck.
  */
 export async function prefetchRestaurantCombos(
   restaurantNames: string[],
   budget: number,
   people: number,
+  concurrency = 4,
 ): Promise<void> {
-  for (const name of restaurantNames) {
-    try {
-      await generateRestaurantCombos(name, budget, people);
-    } catch {
-      /* best effort */
+  const queue = [...restaurantNames];
+  const started = Date.now();
+  let warmed = 0;
+  const worker = async () => {
+    for (let name = queue.shift(); name; name = queue.shift()) {
+      try {
+        await generateRestaurantCombos(name, budget, people);
+        warmed++;
+      } catch {
+        /* best effort */
+      }
     }
-  }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, queue.length) }, worker),
+  );
+  console.log(
+    `[ai-planner][prefetch] warmed ${warmed}/${restaurantNames.length} venues in ${Math.round((Date.now() - started) / 1000)}s`,
+  );
 }
 
 // ─── Date Ideas from Nearby Venues ───────────────────────────────────────────

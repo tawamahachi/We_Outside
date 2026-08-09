@@ -372,7 +372,6 @@ export default function PlanScreen() {
   async function reshuffleMeals() {
     if (selectedIndex == null || !skeletons[selectedIndex]) return;
     setReshuffling(true);
-    setSavedPlan(null);
     setError("");
     try {
       const rp = lastGenParamsRef.current;
@@ -387,6 +386,9 @@ export default function PlanScreen() {
         previousPlan: selectedPlan ?? undefined,
         context: { mealType: rp.mealType || "dinner" },
       });
+      // Only now is the saved copy stale — a failed shuffle leaves the saved
+      // plan exactly as it was, badge and all.
+      setSavedPlan(null);
       setPlans((prev) => {
         const next = [...prev];
         next[selectedIndex] = updatedPlan;
@@ -996,6 +998,14 @@ export default function PlanScreen() {
           ) : null}
         </View>
 
+        {/* Above the timeline: a failed shuffle has to be visible from where the
+            refresh button is, not three screens down past the total. */}
+        {error ? (
+          <View style={{ marginHorizontal: 20, marginBottom: 14, borderRadius: RADIUS.soft, backgroundColor: "rgba(201,110,63,0.1)", padding: 14 }}>
+            <Text style={{ fontFamily: sans, fontSize: 12.5, color: "#b4541f" }}>{error}</Text>
+          </View>
+        ) : null}
+
         <View style={{ paddingHorizontal: 20 }}>
           {reshuffling ? (
             <View style={{ gap: 14 }}>
@@ -1035,12 +1045,6 @@ export default function PlanScreen() {
                 {selectedPlan.pro_tip}
               </Text>
             </SoftCard>
-          </View>
-        ) : null}
-
-        {error ? (
-          <View style={{ marginHorizontal: 20, marginTop: 16, borderRadius: RADIUS.soft, backgroundColor: "rgba(201,110,63,0.1)", padding: 14 }}>
-            <Text style={{ fontFamily: sans, fontSize: 12.5, color: "#b4541f" }}>{error}</Text>
           </View>
         ) : null}
 

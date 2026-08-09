@@ -139,10 +139,8 @@ export default function HomeScreen() {
         getLivePromos(),
       ]);
 
-      const budget = prefs.budget ?? 50;
-      const people = prefs.people ?? 2;
-      setBudgetAmount(budget);
-      setPeopleCount(people);
+      setBudgetAmount(prefs.budget ?? 50);
+      setPeopleCount(prefs.people ?? 2);
 
       const map: Record<string, PopularityMapSpot> = {};
       spots.forEach((s) => { map[s.restaurantName] = s; });
@@ -194,16 +192,7 @@ export default function HomeScreen() {
           : [];
         picks = vibeMatches.length >= 3 ? vibeMatches.slice(0, 8) : shuffled.slice(0, 8);
       }
-      const shown = withActivityCover(picks, data);
-      setRestaurants(shown);
-
-      // Warm the combo cache at the stored defaults so tapping a card is instant.
-      // Cached venues are skipped inside, so a refresh costs nothing.
-      // Food venues only — there is no meal combo to build for a park.
-      if (session) {
-        const foodNames = shown.filter(isFoodVenue).map((r) => r.name);
-        prefetchRestaurantCombos(foodNames, budget, people).catch(() => {});
-      }
+      setRestaurants(withActivityCover(picks, data));
 
       trackEvent(refresh ? "home_refreshed" : "home_loaded", {
         suggestion_count: data.length,
@@ -217,6 +206,19 @@ export default function HomeScreen() {
   }
 
   useEffect(() => { loadHomeData(false); }, []);
+
+  // Warm the combo cache at the stored defaults so tapping a card is instant.
+  // Keyed on the list (and the session, which can land after the first load) so
+  // it re-runs whenever either changes; cached venues cost nothing to re-check.
+  // Food venues only — there is no meal combo to build for a park.
+  useEffect(() => {
+    if (!session || restaurants.length === 0) return;
+    prefetchRestaurantCombos(
+      restaurants.filter(isFoodVenue).map((r) => r.name),
+      budgetAmount,
+      peopleCount,
+    ).catch(() => {});
+  }, [session, restaurants, budgetAmount, peopleCount]);
 
   const filtered = useMemo(() => {
     switch (activeFilter) {
