@@ -10,12 +10,11 @@ import Animated, {
   useAnimatedScrollHandler,
   FadeInDown,
 } from "react-native-reanimated";
-import { getAllRestaurants, groupRestaurants, isFoodVenue, restaurantGroups, venueImageSource, type RestaurantListItem } from "@/lib/restaurants";
+import { getAllRestaurants, groupRestaurants, isFoodVenue, venueImageSource, type RestaurantListItem } from "@/lib/restaurants";
 import { useAuth } from "@/context/AuthContext";
 import { generateRestaurantCombos, prefetchRestaurantCombos, type MealOption } from "@/lib/ai-planner";
 import { getMapPopularitySnapshot, type PopularityMapSpot } from "@/lib/occupancy";
 import { formatPromoLine, getLivePromos, type LivePromo } from "@/lib/promos";
-import { searchVenuesByIntent } from "@/lib/venue-search";
 import { ShimmerSkeleton } from "@/components/ShimmerSkeleton";
 import { SignInPrompt } from "@/components/SignInPrompt";
 import { SoftCard, PressableScale, DesktopContainer } from "@/components/ui";
@@ -65,30 +64,9 @@ function statusDotColor(label: string): string {
 const titleCase = (s: string) =>
   s.replace(/\w\S*/g, (t) => t.charAt(0).toUpperCase() + t.slice(1).toLowerCase());
 
-/**
- * Top the picks up so every activity group has at least one card. The picks are
- * 8 venues drawn from a mostly-food catalogue, so left alone the Cinemas /
- * Parks / Games sections would almost never appear — the grouping only helps
- * people find things if the things are actually there.
- */
-function withActivityCover(
-  picks: RestaurantListItem[],
-  all: RestaurantListItem[],
-): RestaurantListItem[] {
-  const out = [...picks];
-  const taken = new Set(picks.map((r) => r.id));
-  const covered = new Set(picks.flatMap(restaurantGroups));
-  // Best-rated representative per missing group.
-  for (const r of [...all].sort((a, b) => b.rating - a.rating)) {
-    if (taken.has(r.id)) continue;
-    const groups = restaurantGroups(r);
-    if (!groups.some((g) => g !== "food" && !covered.has(g))) continue;
-    out.push(r);
-    taken.add(r.id);
-    groups.forEach((g) => covered.add(g));
-  }
-  return out;
-}
+/** Cards on the home page. Small on purpose: every pick gets its meal plans
+ *  generated ahead of the tap, and that work scales with this number. */
+const HOME_PICK_COUNT = 5;
 
 export default function HomeScreen() {
   const { colors } = useTheme();
@@ -132,9 +110,7 @@ export default function HomeScreen() {
       const [prefs, area, data, spots, promos] = await Promise.all([
         loadStoredPrefs(),
         inferCurrentArea().catch(() => "Harare"),
-        // includeMenuless: parks and cinemas carry no menu, and the default feed
-        // drops them — without this the activity sections would never fill.
-        getAllRestaurants({ includeMenuless: true }),
+        getAllRestaurants(),
         getMapPopularitySnapshot().catch(() => [] as PopularityMapSpot[]),
         getLivePromos(),
       ]);
@@ -147,57 +123,18 @@ export default function HomeScreen() {
       setPopularityMap(map);
       setPromoMap(promos);
 
-      // ── RAG-powered personalized suggestions ─────────────────────────────
-      // Try semantic search using user's vibe prefs + time of day + area.
-      // Falls back to the existing weekly-shuffled approach on failure.
-      let ragResults: RestaurantListItem[] = [];
-      try {
-        const lowerVibes = (prefs.vibes ?? []).map((v) => v.toLowerCase());
-        if (lowerVibes.length > 0 || area) {
-          const ragQuery = [
-            ...lowerVibes,
-            timeLabel,
-            area || "Harare",
-          ].join(" ");
-
-          const searchResults = await searchVenuesByIntent(ragQuery, {
-            limit: 8,
-            threshold: 0.2,
-          });
-
-          if (searchResults.length >= 3) {
-            const ragIds = new Set(searchResults.map((r) => r.restaurantId));
-            ragResults = data.filter((r) => ragIds.has(r.id));
-            // Preserve the RAG ranking order
-            const rank = new Map(searchResults.map((r, i) => [r.restaurantId, i]));
-            ragResults.sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0));
-          }
-        }
-      } catch {
-        // RAG failed — will fall through to legacy approach
-      }
-
-      let picks: RestaurantListItem[];
-      if (ragResults.length >= 3) {
-        picks = ragResults.slice(0, 8);
-      } else {
-        // Legacy fallback: weekly-seeded shuffle with vibe matching
-        const now = new Date();
-        const weekSeed = `${session?.user?.id ?? "anon"}-${now.getFullYear()}-${getISOWeek(now)}`;
-        const shuffled = seededShuffle(data, weekSeed);
-
-        const lowerVibes = (prefs.vibes ?? []).map((v) => v.toLowerCase());
-        const vibeMatches = lowerVibes.length > 0
-          ? shuffled.filter((r) => r.vibes.some((v) => lowerVibes.includes(v.toLowerCase())))
-          : [];
-        picks = vibeMatches.length >= 3 ? vibeMatches.slice(0, 8) : shuffled.slice(0, 8);
-      }
-      setRestaurants(withActivityCover(picks, data));
+      // Five venues drawn at random and rotated weekly: the seed only changes on
+      // Monday, so the set is stable all week (and so are the meal plans warmed
+      // for it) but nobody sees the same five forever. Food venues only — every
+      // pick has to be able to answer "what can we eat here for $X".
+      const now = new Date();
+      const weekSeed = `${session?.user?.id ?? "anon"}-${now.getFullYear()}-${getISOWeek(now)}`;
+      const picks = seededShuffle(data.filter(isFoodVenue), weekSeed).slice(0, HOME_PICK_COUNT);
+      setRestaurants(picks);
 
       trackEvent(refresh ? "home_refreshed" : "home_loaded", {
-        suggestion_count: data.length,
+        suggestion_count: picks.length,
         location_hint: area || null,
-        source: ragResults.length >= 3 ? "rag" : "legacy",
       }).catch(() => {});
     } finally {
       setLoading(false);
@@ -207,14 +144,13 @@ export default function HomeScreen() {
 
   useEffect(() => { loadHomeData(false); }, []);
 
-  // Warm the combo cache at the stored defaults so tapping a card is instant.
-  // Keyed on the list (and the session, which can land after the first load) so
-  // it re-runs whenever either changes; cached venues cost nothing to re-check.
-  // Food venues only — there is no meal combo to build for a park.
+  // Build the meal plans for all five picks now, at the user's own budget, so
+  // the tap is a cache read. Keyed on the list and the session (which can land
+  // after the first load); already-warm venues cost nothing to re-check.
   useEffect(() => {
     if (!session || restaurants.length === 0) return;
     prefetchRestaurantCombos(
-      restaurants.filter(isFoodVenue).map((r) => r.name),
+      restaurants.map((r) => r.name),
       budgetAmount,
       peopleCount,
     ).catch(() => {});

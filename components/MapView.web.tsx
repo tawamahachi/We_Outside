@@ -20,6 +20,15 @@ interface Region {
   longitudeDelta: number;
 }
 
+/**
+ * Mirrors react-native-maps' MapPressEvent so a tap handler written once works
+ * on both platforms. Until LocationPicker existed this name was aliased to the
+ * component's own props as a placeholder — nothing consumed it.
+ */
+interface MapPressEvent {
+  nativeEvent: { coordinate: { latitude: number; longitude: number } };
+}
+
 interface MarkerData {
   id: string;
   coordinate: { latitude: number; longitude: number };
@@ -150,6 +159,7 @@ export function MapView({
   region,
   children,
   onRegionChangeComplete,
+  onPress,
   userLocation,
   radiusMeters,
 }: {
@@ -161,6 +171,12 @@ export function MapView({
   zoomEnabled?: boolean;
   children?: React.ReactNode;
   onRegionChangeComplete?: (r: Region) => void;
+  /**
+   * Tap-to-place, shaped like react-native-maps' MapPressEvent so one handler
+   * serves both platforms (the native wrapper spreads props straight into
+   * RNMapView, which already supports onPress).
+   */
+  onPress?: (e: MapPressEvent) => void;
   userLocation?: { latitude: number; longitude: number } | null;
   radiusMeters?: number;
 }) {
@@ -172,6 +188,12 @@ export function MapView({
   const [markersState, setMarkersState] = useState<MarkerData[]>([]);
   const [circlesState, setCirclesState] = useState<CircleData[]>([]);
   const [mapReady, setMapReady] = useState(false);
+
+  // Through a ref, not the closure: the Leaflet init effect below runs once
+  // with [] deps, so a captured onPress would go stale the first time the
+  // parent re-renders and the picker would keep writing the original pin.
+  const onPressRef = useRef(onPress);
+  onPressRef.current = onPress;
 
   const registerMarker = useCallback((data: MarkerData) => {
     setMarkersState((prev) => {
@@ -282,6 +304,16 @@ export function MapView({
           '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
         maxZoom: 19,
       }).addTo(map);
+
+      // Leaflet does not bubble marker clicks to the map, so tapping an
+      // existing pin won't also re-place it.
+      map.on("click", (e: any) => {
+        onPressRef.current?.({
+          nativeEvent: {
+            coordinate: { latitude: e.latlng.lat, longitude: e.latlng.lng },
+          },
+        });
+      });
 
       leafletMapRef.current = map;
       setMapReady(true);
@@ -425,5 +457,4 @@ export function MapView({
   );
 }
 
-export type { Region, MapViewProps as MapPressEvent };
-type MapViewProps = Parameters<typeof MapView>[0];
+export type { Region, MapPressEvent };

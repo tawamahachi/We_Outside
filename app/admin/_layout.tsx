@@ -25,6 +25,7 @@ import {
   Users,
   UserPlus,
   UserCheck,
+  Handshake,
   TicketPercent,
   LayoutDashboard,
   LogOut,
@@ -573,6 +574,14 @@ export default function AdminLayout() {
         options={{
           title: "Restaurants",
           tabBarIcon: ({ color, size }) => <Building2 size={size} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="partners"
+        options={{
+          href: adminOnly,
+          title: "Partners",
+          tabBarIcon: ({ color, size }) => <Handshake size={size} color={color} />,
         }}
       />
       <Tabs.Screen

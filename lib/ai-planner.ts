@@ -1659,18 +1659,18 @@ export async function generateRestaurantCombos(
  * Warm the combo cache for venues the user is likely to open next, in list
  * order, best-effort: a failure just means the tap pays the usual wait.
  *
- * One combo generation is a ~15-25s DeepSeek call, so warming eight venues one
- * at a time takes minutes and the user taps long before their card is ready —
- * hence the small worker pool. Already-cached venues resolve instantly and just
- * drain the queue. Logs a one-line summary so "is it preloading?" is answerable
- * from the console.
+ * One combo generation is a ~15-25s DeepSeek call, so warming a list one at a
+ * time takes minutes and the user taps long before their card is ready — hence
+ * the worker pool, sized to cover the home page's five picks in one round.
+ * Already-cached venues resolve instantly and just drain the queue. Logs a
+ * one-line summary so "is it preloading?" is answerable from the console.
  * ponytail: fixed pool size, no adaptive concurrency — DeepSeek is the bottleneck.
  */
 export async function prefetchRestaurantCombos(
   restaurantNames: string[],
   budget: number,
   people: number,
-  concurrency = 4,
+  concurrency = 5,
 ): Promise<void> {
   const queue = [...restaurantNames];
   const started = Date.now();

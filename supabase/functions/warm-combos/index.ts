@@ -26,14 +26,19 @@ const corsHeaders = {
 
 const WARM_HOOK_SECRET = Deno.env.get("WARM_HOOK_SECRET") ?? "";
 
-/** Table shapes worth pre-generating — the app's defaults (see app/(tabs)/index.tsx).
- *  Every extra entry multiplies the LLM spend for the whole catalogue, so add
- *  one only when the analytics say people actually sit at that shape. */
-const WARM_GRID = [{ budget: 50, people: 2 }];
+/** Table shapes worth pre-generating: the app's default party size at the three
+ *  budgets people actually pick. Every entry multiplies the LLM spend for the
+ *  whole catalogue, so add one only when the analytics justify it. */
+const WARM_GRID = [
+  { budget: 30, people: 2 },
+  { budget: 50, people: 2 },
+  { budget: 80, people: 2 },
+];
 
-/** Venues per run. Each is a full LLM round-trip and they run in parallel, so
- *  this is really "how much wall clock per invocation". */
-const BATCH_LIMIT = 5;
+/** Jobs per run. Each is a full LLM round-trip and they run in parallel, so this
+ *  is really "how much wall clock per invocation" — raised with the grid so a
+ *  cold catalogue still fills overnight rather than over days. */
+const BATCH_LIMIT = 8;
 
 /** Rows older than this get regenerated (matches the cron's staleness guard). */
 const STALE_AFTER_MS = 14 * 24 * 60 * 60 * 1000;

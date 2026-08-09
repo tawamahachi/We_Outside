@@ -5,7 +5,7 @@ import { canOpenAdminTab } from "../../lib/auth-validation";
 // If these diverge, the UI hides the wrong things (or shows tabs that error).
 describe("canOpenAdminTab", () => {
   it("lets a full admin open everything", () => {
-    for (const tab of ["users", "payments", "owners", "team", "restaurants", undefined]) {
+    for (const tab of ["users", "payments", "owners", "team", "partners", "restaurants", undefined]) {
       expect(canOpenAdminTab("admin", tab)).toBe(true);
     }
   });
@@ -22,6 +22,8 @@ describe("canOpenAdminTab", () => {
     expect(canOpenAdminTab("editor", "users")).toBe(false);
     expect(canOpenAdminTab("editor", "payments")).toBe(false);
     expect(canOpenAdminTab("editor", "owners")).toBe(false);
+    // A partner link is write access to the catalogue for whoever holds it.
+    expect(canOpenAdminTab("editor", "partners")).toBe(false);
   });
 
   it("blocks a non-member outright", () => {

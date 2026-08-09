@@ -113,6 +113,10 @@ describe("isPublicRoute", () => {
     expect(isPublicRoute(["shared-plan", "[token]"])).toBe(true);
     expect(isPublicRoute(["poll", "[token]"])).toBe(true);
     expect(isPublicRoute(["legal", "privacy"])).toBe(true);
+    // The partner-onboarding form is sent to venues who have no account yet —
+    // if this ever stops being public the whole outbound flow dead-ends at the
+    // sign-in screen.
+    expect(isPublicRoute(["partner", "[token]"])).toBe(true);
   });
   it("treats guest-browsable surfaces as public", () => {
     expect(isPublicRoute(["(tabs)"])).toBe(true);

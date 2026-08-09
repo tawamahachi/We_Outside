@@ -126,6 +126,11 @@ export function mapAuthError(error: unknown): AuthResult {
  *  - `shared-plan` — public token-shared plans (`app/shared-plan/[token].tsx`)
  *  - `poll`        — public token-shared polls (`app/poll/[token].tsx`)
  *  - `legal`       — privacy / terms, linked from the sign-in footer
+ *  - `partner`     — token-gated venue onboarding (`app/partner/[token].tsx`).
+ *    The whole point is that a restaurant we are pitching fills this in without
+ *    an account; the invite token is the credential and every read/write goes
+ *    through the `partner-intake` edge function, never the client's Supabase
+ *    session (see migration 20260810000000)
  *  - `(tabs)`      — guest browsing: tab screens gate their own premium
  *    actions (AI combos/plans, full menus, concierge send) via SignInPrompt
  *  - `onboarding`  — first-run flow runs before any session exists (the
@@ -139,6 +144,7 @@ const PUBLIC_ROOT_SEGMENTS = new Set([
   "shared-plan",
   "poll",
   "legal",
+  "partner",
   "(tabs)",
   "onboarding",
 ]);
@@ -156,7 +162,14 @@ export type AdminRole = "admin" | "editor";
  * enforces this — see migration 20260805010000 — this only drives the tab bar
  * and the direct-URL redirect in `app/admin/_layout.tsx`.
  */
-const ADMIN_ONLY_TABS = new Set(["users", "payments", "owners", "team"]);
+const ADMIN_ONLY_TABS = new Set([
+  "users",
+  "payments",
+  "owners",
+  "team",
+  // Generating a partner link is handing out write access to the catalogue.
+  "partners",
+]);
 
 /** `tab` is the segment after "admin" (undefined on the dashboard itself). */
 export function canOpenAdminTab(

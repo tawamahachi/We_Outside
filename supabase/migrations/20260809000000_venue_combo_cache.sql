@@ -7,9 +7,9 @@
 -- user's rate-limit budget. This table is warmed once for everyone by the
 -- warm-combos Edge Function, invoked by pg_cron below.
 --
--- Only the app's DEFAULT table shape is cached ($50, 2 people — see
--- WARM_GRID in supabase/functions/warm-combos/index.ts). Anything else still
--- generates live; add grid entries there if the defaults ever move.
+-- Only a fixed set of table shapes is cached ($30 / $50 / $80 for 2 — see
+-- WARM_GRID in supabase/functions/warm-combos/index.ts, the single source for
+-- that list). Any other budget or party size still generates live.
 --
 -- OPERATOR SETUP (run once in the SQL editor; secret must match the
 -- WARM_HOOK_SECRET function secret, which curate-vibe also reads):
@@ -61,22 +61,12 @@ declare
   v_url    text;
   v_secret text;
 begin
-  -- Nothing stale → don't wake the function (each run costs LLM calls).
-  -- 14 days: menus move slowly, and a combo set that never changes reads as
-  -- stale to a returning user long before it reads as wrong.
-  if not exists (
-    select 1
-    from public.restaurants r
-    where exists (select 1 from public.menu_items mi where mi.restaurant_id = r.id)
-      and not exists (
-        select 1 from public.venue_combo_cache c
-        where c.restaurant_id = r.id
-          and c.generated_at > now() - interval '14 days'
-      )
-    limit 1
-  ) then
-    return;
-  end if;
+  -- No "is there work?" guard here on purpose. Which (budget, people) shapes
+  -- are expected lives in WARM_GRID inside the function; a guard here would
+  -- have to duplicate that list and would silently stop the job the moment the
+  -- two drifted — e.g. a venue holding only its $50 row looks "covered" while
+  -- $30 and $80 are still missing. The function returns {warmed: 0} when there
+  -- is nothing to do, which costs one invocation and two indexed reads.
 
   begin
     select decrypted_secret into v_url
@@ -103,7 +93,7 @@ begin
 end;
 $$;
 
--- Every 10 minutes at :05 past. The function warms a handful of venues per run
--- (BATCH_LIMIT), so a cold catalogue fills over a few hours and then the
--- staleness guard above keeps the job a no-op until rows age out.
+-- Every 10 minutes at :05 past. The function warms BATCH_LIMIT jobs per run
+-- (one job = one venue at one grid shape), so a cold catalogue fills overnight
+-- and the job then no-ops until rows pass the 14-day staleness line.
 SELECT cron.schedule('warm-combos', '5-59/10 * * * *', 'select public.invoke_warm_combos()');

@@ -57,6 +57,13 @@ verify_jwt = false
 import_map = "./functions/sms-ingest/deno.json"
 entrypoint = "./functions/sms-ingest/index.ts"
 
+[functions.partner-intake]
+enabled = true
+# The public partner-onboarding form. No user JWT and no shared secret either —
+# the invite token in the request body is the credential (see the function).
+verify_jwt = false
+entrypoint = "./functions/partner-intake/index.ts"
+
 [functions.notify-telegram]
 enabled = true
 # POST /: DB trigger via pg_net with x-telegram-secret. POST /webhook: the
