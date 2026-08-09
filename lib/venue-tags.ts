@@ -272,3 +272,118 @@ export function classifyMealTypes(...parts: (string | null | undefined)[]): Meal
   if (DRINKS_RE.test(text)) out.add("drinks");
   return [...out];
 }
+
+// ── Venue kind: food vs activity ──────────────────────────────────────────────
+// The single answer to "what IS this place". Everything else in the app used to
+// proxy it as `menu_item_count > 0`, which is true of a cinema's popcorn counter
+// and an arcade's snack bar — so a "just dinner" request could land on
+// Ster-Kinekor. A venue can be BOTH (Puttery Barn feeds you AND runs putt-putt);
+// `venueGroups` returns it under both headings on purpose.
+
+/**
+ * Categories that name a venue whose PRODUCT is the activity, not a meal.
+ * Only ever demotes a venue when nothing in its name/category mentions food —
+ * see `servesFood`.
+ */
+const ACTIVITY_ONLY_CATEGORY_RE =
+  /cinema|movie theat|film theat|\bimax\b|drive.?in theat|bowling|\barcade\b|amusement|theme park|water ?park|mini.?golf|golf (?:course|club)|skating rink|ice rink|roller rink|\bmuseum\b|art galler|\bgym\b|fitness cent|\bparks?\b|botanical|nature reserve|game reserve|\bzoo\b|paintball|go.?kart|trampoline|escape room/;
+
+/** Does this text say the venue actually feeds people? Union of the meal-type
+ *  signals — a venue matching it keeps its food role even when its category also
+ *  names an activity ("Puttery Barn · Restaurant"). */
+export function hasFoodSignal(...parts: (string | null | undefined)[]): boolean {
+  const text = normalise(parts.filter(Boolean).join(" \n "));
+  return DAYTIME_ONLY_RE.test(text) || EVENING_RE.test(text) || BREAKFAST_RE.test(text);
+}
+
+export interface VenueKindInput {
+  name?: string | null;
+  /** The venue's Google category — `description` on a RestaurantListItem. */
+  category?: string | null;
+  activities?: string[] | null;
+  menuItemCount?: number | null;
+}
+
+/**
+ * Can a person eat a meal here? Needs a menu, and must not be a pure activity
+ * venue.
+ *
+ * The default is FOOD: a venue is demoted only when its category POSITIVELY
+ * names an activity venue and nothing mentions food. Most scraped rows have a
+ * blank category, and erring the other way would hide real restaurants —
+ * a false positive offers one extra venue for dinner, a false negative makes a
+ * restaurant unbookable.
+ */
+export function servesFood(v: VenueKindInput): boolean {
+  if (!(Number(v.menuItemCount) > 0)) return false;
+  const text = `${v.name ?? ""} ${v.category ?? ""}`;
+  // ponytail: category text is the only food signal available on a list row.
+  // If a real restaurant ever gets mis-demoted, add a nullable `serves_food`
+  // override column on `restaurants` + a toggle in components/admin/TagPicker.
+  return !(ACTIVITY_ONLY_CATEGORY_RE.test(normalise(text)) && !hasFoodSignal(text));
+}
+
+/** Browse-order for the grouped venue lists. Food first, then the activities. */
+export const VENUE_GROUP_ORDER = [
+  "food",
+  "movies",
+  "games",
+  "bowling",
+  "roller skating",
+  "park",
+  "painting",
+  "live music",
+  "outdoor adventure",
+] as const;
+
+export const VENUE_GROUP_LABELS: Record<string, string> = {
+  food: "Food & drink",
+  movies: "Cinemas",
+  games: "Games & arcades",
+  bowling: "Bowling",
+  "roller skating": "Skating",
+  park: "Parks & gardens",
+  painting: "Art & pottery",
+  "live music": "Live music",
+  "outdoor adventure": "Outdoor adventure",
+};
+
+/** Every group a venue belongs to — "food" plus one per activity tag. */
+export function venueGroups(v: VenueKindInput): string[] {
+  return [
+    ...(servesFood(v) ? ["food"] : []),
+    ...new Set(v.activities ?? []),
+  ];
+}
+
+/**
+ * Bucket venues into ordered sections. A venue that both feeds people and runs
+ * an activity appears in BOTH sections — that duplication is the point.
+ * Activity tags outside VENUE_GROUP_ORDER (admin-added custom tags) still get a
+ * section, sorted after the known ones by their own name.
+ */
+export function groupVenues<T extends VenueKindInput>(
+  venues: T[],
+): { key: string; label: string; venues: T[] }[] {
+  const buckets = new Map<string, T[]>();
+  for (const v of venues) {
+    for (const key of venueGroups(v)) {
+      const bucket = buckets.get(key);
+      if (bucket) bucket.push(v);
+      else buckets.set(key, [v]);
+    }
+  }
+  const rank = (k: string) => {
+    const i = (VENUE_GROUP_ORDER as readonly string[]).indexOf(k);
+    return i === -1 ? VENUE_GROUP_ORDER.length : i;
+  };
+  return [...buckets.entries()]
+    .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
+    .map(([key, list]) => ({
+      key,
+      label: VENUE_GROUP_LABELS[key] ?? titleCaseTag(key),
+      venues: list,
+    }));
+}
+
+const titleCaseTag = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());

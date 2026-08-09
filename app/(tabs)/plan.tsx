@@ -86,6 +86,9 @@ interface GenParams {
   activity: string;
   /** Meal being planned — "breakfast" | "lunch" | "dinner" | ... ("dinner" for a night out). */
   mealType: string;
+  /** Hard radius handed over from the map tab. Kept on every regenerate so the
+   *  exclusion loop can't wander outside the circle the user drew. */
+  near?: { lat: number; lng: number; radiusKm: number };
 }
 
 const AnimatedPressableBase = Animated.createAnimatedComponent(Pressable);
@@ -138,7 +141,7 @@ export default function PlanScreen() {
   const { colors } = useTheme();
   const { width: screenWidth } = useWindowDimensions();
   const isDesktop = Platform.OS === 'web' && screenWidth >= DESKTOP_BREAKPOINT;
-  const { user } = useAuth();
+  const { user, authLoading } = useAuth();
   const router = useRouter();
   const params = useLocalSearchParams();
 
@@ -152,10 +155,20 @@ export default function PlanScreen() {
   const activity = (params.activity as string) || "";
   // Multi-stop route params are an evening out unless told otherwise.
   const mealType = (params.mealType as string) || "dinner";
+  // Radius handed over from the map tab — all three or none.
+  const near = useMemo(() => {
+    const lat = Number(params.lat);
+    const lng = Number(params.lng);
+    const radiusKm = Number(params.radiusKm);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || !(radiusKm > 0)) {
+      return undefined;
+    }
+    return { lat, lng, radiusKm };
+  }, [params.lat, params.lng, params.radiusKm]);
 
   const insets = useSafeAreaInsets();
   const lastGenParamsRef = useRef<GenParams>({
-    budget, vibe, location, transport, people, stops, cuisine, activity, mealType,
+    budget, vibe, location, transport, people, stops, cuisine, activity, mealType, near,
   });
 
   const [screenState, setScreenState] = useState<
@@ -187,12 +200,33 @@ export default function PlanScreen() {
   const [showCreditsModal, setShowCreditsModal] = useState(false);
   const [showSignInPrompt, setShowSignInPrompt] = useState(false);
 
+  // Keyed off the param VALUES, not mount: the plan tab stays mounted once
+  // visited, so a mount-only effect ignored every later hand-off from the map
+  // (tweak the radius, tap generate again → stale plans). `run` is a per-tap
+  // nonce so re-sending identical settings still counts as a new request.
+  const paramKey = [
+    params.budget, params.vibe, params.location, params.transport, params.people,
+    params.stops, params.cuisine, params.activity, params.mealType,
+    params.lat, params.lng, params.radiusKm, params.run,
+  ].map((v) => v ?? "").join("|");
+  const initKeyRef = useRef<string | null>(null);
+
   useEffect(() => {
+    // `generate` bails to the sign-in prompt while `user` is still null, and
+    // this only fires once per param set — so wait for the session. On web it
+    // has already resolved by mount; native reads it out of the keystore.
+    if (authLoading) return;
+    if (initKeyRef.current === paramKey) return;
+    initKeyRef.current = paramKey;
     const hasParams = Boolean(params.budget || params.vibe || params.location);
     if (hasParams) {
-      // Navigated with explicit params (e.g. from Profile "Regen") — skip setup
+      // Navigated with explicit params (e.g. from Profile "Regen") — skip setup.
+      // Passed explicitly rather than via lastGenParamsRef, which still holds
+      // the PREVIOUS hand-off's values on a repeat visit.
       setShowSetup(false);
-      generate();
+      generate({
+        budget, vibe, location, transport, people, stops, cuisine, activity, mealType, near,
+      });
     } else {
       // First open of the plan tab — load saved prefs into setup UI
       loadStoredPrefs().then((prefs) => {
@@ -204,7 +238,7 @@ export default function PlanScreen() {
       inferCurrentArea().then(setLocationHint).catch(() => {});
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [paramKey, authLoading]);
 
   const selectedPlan = useMemo(
     () => (selectedIndex == null ? null : (plans[selectedIndex] ?? null)),
@@ -278,7 +312,7 @@ export default function PlanScreen() {
         p.cuisine,
         p.activity,
         exclusions.length ? exclusions : undefined,
-        { mealType: p.mealType || "dinner" },
+        { mealType: p.mealType || "dinner", near: p.near },
         // Draft: venues, times, prices and budget fit are already final here.
         // Reveal them now rather than holding the screen for the ~35-55s copy
         // pass — indices match the final array, so a pick made against the
@@ -319,8 +353,11 @@ export default function PlanScreen() {
         people: p.people,
         stops: p.stops,
       }).catch(() => {});
+      const raw = err?.message ?? "";
       const msg =
-        err?.message ?? "Something went wrong while generating the plan.";
+        raw === "RADIUS_EMPTY"
+          ? `No venues within ${p.near?.radiusKm ?? 0} km of you — widen the radius on the map and try again.`
+          : raw || "Something went wrong while generating the plan.";
       setError(msg);
       // Out-of-credits → explain the daily allowance instead of a generic error.
       if (msg.includes("out of AI credits")) {
@@ -435,6 +472,7 @@ export default function PlanScreen() {
       cuisine: setupCuisines.map(titleCase).join(","),
       activity: setupActivities.join(",").toLowerCase(),
       mealType: setupMealType,
+      near,
     };
     setShowSetup(false);
     generate(p);
@@ -844,7 +882,7 @@ export default function PlanScreen() {
                 Pick your night
               </Text>
               <Text style={{ fontFamily: sans, fontSize: 12, color: colors.textSecondary, marginTop: 2 }}>
-                ${lastGenParamsRef.current.budget} · {lastGenParamsRef.current.people === 1 ? "1 person" : `${lastGenParamsRef.current.people} people`} · {lastGenParamsRef.current.stops === 1 ? "1 stop" : `${lastGenParamsRef.current.stops} stops`}
+                ${lastGenParamsRef.current.budget} · {lastGenParamsRef.current.people === 1 ? "1 person" : `${lastGenParamsRef.current.people} people`} · {lastGenParamsRef.current.stops === 1 ? "1 stop" : `${lastGenParamsRef.current.stops} stops`}{lastGenParamsRef.current.near ? ` · within ${lastGenParamsRef.current.near.radiusKm} km` : ""}
               </Text>
               {polishing ? (
                 <Text style={{ fontFamily: sans, fontSize: 11.5, color: colors.textSecondary, marginTop: 3, opacity: 0.75 }}>

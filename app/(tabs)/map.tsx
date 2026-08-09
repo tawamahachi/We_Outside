@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Animated,
   Dimensions,
+  Modal,
   PanResponder,
   Platform,
   Pressable,
@@ -80,6 +81,9 @@ export default function InteractiveMapScreen() {
   const [userLocation, setUserLocation] = useState<{ latitude: number; longitude: number } | null>(null);
   const [radiusKm, setRadiusKm] = useState(3);
   const [showRadiusControl, setShowRadiusControl] = useState(false);
+  const [showPlanPanel, setShowPlanPanel] = useState(false);
+  const [planBudget, setPlanBudget] = useState(50);
+  const [planPeople, setPlanPeople] = useState(2);
   const [locating, setLocating] = useState(false);
   const [heatmapEnabled, setHeatmapEnabled] = useState(true);
   const [filterOpenNow, setFilterOpenNow] = useState(false);
@@ -307,6 +311,37 @@ export default function InteractiveMapScreen() {
 
   const nearbyCount = filteredSpots.length;
 
+  // The planner is radius-only — it ignores the Open Now / price / dietary
+  // chips, so `nearbyCount` (which honours them) would overstate its pool.
+  const radiusSpotCount = useMemo(() => {
+    if (!userLocation) return 0;
+    return spots.filter(
+      (spot) =>
+        getDistanceKm(userLocation.latitude, userLocation.longitude, spot.latitude, spot.longitude) <= radiusKm,
+    ).length;
+  }, [radiusKm, spots, userLocation]);
+
+  function openPlanFromRadius() {
+    if (!userLocation) return;
+    setShowPlanPanel(false);
+    router.push({
+      pathname: "/plan",
+      params: {
+        budget: String(planBudget),
+        people: String(planPeople),
+        lat: String(userLocation.latitude),
+        lng: String(userLocation.longitude),
+        radiusKm: String(radiusKm),
+        mealType: "dinner",
+        // One stop = a meal, same as the plan tab's no-activity case.
+        stops: "1",
+        // Nonce: without it a second tap with identical settings pushes the
+        // same params and the plan tab treats it as "already generated".
+        run: String(Date.now()),
+      },
+    });
+  }
+
   // Shared chip style helper
   function chipStyle(active: boolean) {
     return {
@@ -523,9 +558,128 @@ export default function InteractiveMapScreen() {
             <Text style={{ fontFamily: sans, fontSize: 11, color: colors.textSecondary, textAlign: "center", marginTop: 4 }}>
               {nearbyCount} spot{nearbyCount === 1 ? "" : "s"} in range
             </Text>
+            <Pressable
+              onPress={() => setShowPlanPanel(true)}
+              disabled={radiusSpotCount === 0}
+              style={{
+                marginTop: 10,
+                borderRadius: RADIUS.pill,
+                backgroundColor: colors.accent,
+                paddingVertical: 9,
+                alignItems: "center",
+                flexDirection: "row",
+                justifyContent: "center",
+                gap: 7,
+                opacity: radiusSpotCount === 0 ? 0.45 : 1,
+              }}
+            >
+              <Sparkles size={13} color="#FFFFFF" />
+              <Text style={{ fontFamily: sans, fontSize: 12, fontWeight: "700", color: "#FFFFFF" }}>
+                Plan meals here
+              </Text>
+            </Pressable>
           </View>
         </View>
       ) : null}
+
+      {/* Budget + crew popup → hands off to the plan tab, bounded by the radius */}
+      <Modal
+        visible={showPlanPanel}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowPlanPanel(false)}
+      >
+        <Pressable
+          onPress={() => setShowPlanPanel(false)}
+          style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "center", padding: 24 }}
+        >
+          {/* Swallow taps inside the card so they don't dismiss it. */}
+          <Pressable
+            onPress={() => {}}
+            style={{ backgroundColor: colors.surface, borderRadius: RADIUS.xl, padding: 20, ...SOFT_SHADOW }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+              <Text style={{ fontFamily: serif, fontSize: 20, fontWeight: "700", color: colors.textPrimary, letterSpacing: -0.3 }}>
+                Meals in this area
+              </Text>
+              <Pressable onPress={() => setShowPlanPanel(false)} hitSlop={8}>
+                <X size={18} color={colors.textSecondary} />
+              </Pressable>
+            </View>
+            <Text style={{ fontFamily: sans, fontSize: 11.5, color: colors.textSecondary, marginTop: 4 }}>
+              {radiusSpotCount} spot{radiusSpotCount === 1 ? "" : "s"} within {radiusKm} km of you
+            </Text>
+
+            <Text style={{ fontFamily: sans, fontSize: 11, fontWeight: "700", letterSpacing: 1, color: colors.textSecondary, marginTop: 20 }}>
+              BUDGET
+            </Text>
+            <Text style={{ fontFamily: serif, fontSize: 30, fontWeight: "700", color: colors.textPrimary, marginTop: 2 }}>
+              ${planBudget}
+            </Text>
+            <WebSafeSlider
+              minimumValue={10}
+              maximumValue={300}
+              step={5}
+              value={planBudget}
+              onValueChange={(v: number) => setPlanBudget(Math.round(v))}
+              minimumTrackTintColor={colors.accent}
+              maximumTrackTintColor={colors.border}
+              thumbTintColor={colors.accent}
+              style={{ width: "100%", height: 32, marginTop: 4 }}
+            />
+            <Text style={{ fontFamily: sans, fontSize: 11, color: colors.textSecondary }}>
+              Total for the whole crew
+            </Text>
+
+            <Text style={{ fontFamily: sans, fontSize: 11, fontWeight: "700", letterSpacing: 1, color: colors.textSecondary, marginTop: 20 }}>
+              CREW SIZE
+            </Text>
+            <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
+              {[1, 2, 3, 4, 5].map((n) => {
+                const active = planPeople === n;
+                return (
+                  <Pressable
+                    key={n}
+                    onPress={() => setPlanPeople(n)}
+                    style={{
+                      flex: 1,
+                      paddingVertical: 12,
+                      borderRadius: RADIUS.soft,
+                      alignItems: "center",
+                      backgroundColor: active ? colors.accent : colors.surface,
+                      borderWidth: active ? 0 : 1,
+                      borderColor: colors.border,
+                    }}
+                  >
+                    <Text style={{ fontFamily: serif, fontSize: 17, fontWeight: "700", color: active ? "#FFFFFF" : colors.textPrimary }}>
+                      {n === 5 ? "5+" : String(n)}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Pressable
+              onPress={openPlanFromRadius}
+              style={{
+                marginTop: 22,
+                borderRadius: RADIUS.pill,
+                backgroundColor: colors.accent,
+                paddingVertical: 14,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 8,
+              }}
+            >
+              <Sparkles size={15} color="#FFFFFF" />
+              <Text style={{ fontFamily: sans, fontSize: 13.5, fontWeight: "700", color: "#FFFFFF" }}>
+                Generate meal plans
+              </Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       {/* Locate + radius toggle FABs */}
       <View style={{ position: "absolute", right: 16, bottom: 110, gap: 10, zIndex: 10 }}>

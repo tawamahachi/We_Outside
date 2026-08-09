@@ -10,9 +10,9 @@ import Animated, {
   useAnimatedScrollHandler,
   FadeInDown,
 } from "react-native-reanimated";
-import { getAllRestaurants, venueImageSource, type RestaurantListItem } from "@/lib/restaurants";
+import { getAllRestaurants, groupRestaurants, isFoodVenue, restaurantGroups, venueImageSource, type RestaurantListItem } from "@/lib/restaurants";
 import { useAuth } from "@/context/AuthContext";
-import { generateRestaurantCombos, type MealOption } from "@/lib/ai-planner";
+import { generateRestaurantCombos, prefetchRestaurantCombos, type MealOption } from "@/lib/ai-planner";
 import { getMapPopularitySnapshot, type PopularityMapSpot } from "@/lib/occupancy";
 import { formatPromoLine, getLivePromos, type LivePromo } from "@/lib/promos";
 import { searchVenuesByIntent } from "@/lib/venue-search";
@@ -65,6 +65,31 @@ function statusDotColor(label: string): string {
 const titleCase = (s: string) =>
   s.replace(/\w\S*/g, (t) => t.charAt(0).toUpperCase() + t.slice(1).toLowerCase());
 
+/**
+ * Top the picks up so every activity group has at least one card. The picks are
+ * 8 venues drawn from a mostly-food catalogue, so left alone the Cinemas /
+ * Parks / Games sections would almost never appear — the grouping only helps
+ * people find things if the things are actually there.
+ */
+function withActivityCover(
+  picks: RestaurantListItem[],
+  all: RestaurantListItem[],
+): RestaurantListItem[] {
+  const out = [...picks];
+  const taken = new Set(picks.map((r) => r.id));
+  const covered = new Set(picks.flatMap(restaurantGroups));
+  // Best-rated representative per missing group.
+  for (const r of [...all].sort((a, b) => b.rating - a.rating)) {
+    if (taken.has(r.id)) continue;
+    const groups = restaurantGroups(r);
+    if (!groups.some((g) => g !== "food" && !covered.has(g))) continue;
+    out.push(r);
+    taken.add(r.id);
+    groups.forEach((g) => covered.add(g));
+  }
+  return out;
+}
+
 export default function HomeScreen() {
   const { colors } = useTheme();
   const { session } = useAuth();
@@ -107,13 +132,17 @@ export default function HomeScreen() {
       const [prefs, area, data, spots, promos] = await Promise.all([
         loadStoredPrefs(),
         inferCurrentArea().catch(() => "Harare"),
-        getAllRestaurants(),
+        // includeMenuless: parks and cinemas carry no menu, and the default feed
+        // drops them — without this the activity sections would never fill.
+        getAllRestaurants({ includeMenuless: true }),
         getMapPopularitySnapshot().catch(() => [] as PopularityMapSpot[]),
         getLivePromos(),
       ]);
 
-      setBudgetAmount(prefs.budget ?? 50);
-      setPeopleCount(prefs.people ?? 2);
+      const budget = prefs.budget ?? 50;
+      const people = prefs.people ?? 2;
+      setBudgetAmount(budget);
+      setPeopleCount(people);
 
       const map: Record<string, PopularityMapSpot> = {};
       spots.forEach((s) => { map[s.restaurantName] = s; });
@@ -150,8 +179,9 @@ export default function HomeScreen() {
         // RAG failed — will fall through to legacy approach
       }
 
+      let picks: RestaurantListItem[];
       if (ragResults.length >= 3) {
-        setRestaurants(ragResults.slice(0, 8));
+        picks = ragResults.slice(0, 8);
       } else {
         // Legacy fallback: weekly-seeded shuffle with vibe matching
         const now = new Date();
@@ -162,7 +192,17 @@ export default function HomeScreen() {
         const vibeMatches = lowerVibes.length > 0
           ? shuffled.filter((r) => r.vibes.some((v) => lowerVibes.includes(v.toLowerCase())))
           : [];
-        setRestaurants(vibeMatches.length >= 3 ? vibeMatches.slice(0, 8) : shuffled.slice(0, 8));
+        picks = vibeMatches.length >= 3 ? vibeMatches.slice(0, 8) : shuffled.slice(0, 8);
+      }
+      const shown = withActivityCover(picks, data);
+      setRestaurants(shown);
+
+      // Warm the combo cache at the stored defaults so tapping a card is instant.
+      // Cached venues are skipped inside, so a refresh costs nothing.
+      // Food venues only — there is no meal combo to build for a park.
+      if (session) {
+        const foodNames = shown.filter(isFoodVenue).map((r) => r.name);
+        prefetchRestaurantCombos(foodNames, budget, people).catch(() => {});
       }
 
       trackEvent(refresh ? "home_refreshed" : "home_loaded", {
@@ -198,6 +238,10 @@ export default function HomeScreen() {
   }, [activeFilter, restaurants]);
 
   const displayList = filtered.length > 0 ? filtered : restaurants;
+
+  // Food first, then one section per activity. A venue that does both is in
+  // both — Puttery Barn shows under Food & drink AND under Games & arcades.
+  const sections = useMemo(() => groupRestaurants(displayList), [displayList]);
 
   const handleRestaurantPress = async (r: RestaurantListItem) => {
     if (!session) {
@@ -299,14 +343,23 @@ export default function HomeScreen() {
               <ShimmerSkeleton height={230} radius={RADIUS.xl} />
             </View>
           ) : (
+            sections.map((section) => (
+            <View key={section.key} style={{ marginBottom: 22 }}>
+              {/* A lone section is just "the list" — no point labelling it. */}
+              {sections.length > 1 ? (
+                <Text style={{ fontFamily: sans, fontSize: 11, fontWeight: "700", letterSpacing: 1.6, color: colors.textSecondary, marginBottom: 12 }}>
+                  {section.label.toUpperCase()} · {section.venues.length}
+                </Text>
+              ) : null}
             <View style={isDesktop ? { flexDirection: 'row', flexWrap: 'wrap', gap: CARD_GAP } : { gap: CARD_GAP }}>
-              {displayList.map((r, i) => {
+              {section.venues.map((r, i) => {
                 const spot = popularityMap[r.name];
                 const status = spot?.currentLabel ?? null;
                 const promo = formatPromoLine(promoMap.get(r.id));
                 const topVibe = r.vibes?.[0] ? titleCase(r.vibes[0]) : (r.cuisines?.[0] ? titleCase(r.cuisines[0]) : "Restaurant");
                 return (
-                  <Animated.View key={r.id} entering={FadeInDown.delay(i * 80).springify()} style={colWidth ? { width: colWidth } : undefined}>
+                  // Key is section-scoped: a dual venue renders in two sections.
+                  <Animated.View key={`${section.key}-${r.id}`} entering={FadeInDown.delay(i * 80).springify()} style={colWidth ? { width: colWidth } : undefined}>
                     <SoftCard
                       onPress={() => handleRestaurantPress(r)}
                       radius={RADIUS.xl}
@@ -381,6 +434,8 @@ export default function HomeScreen() {
                 );
               })}
             </View>
+            </View>
+            ))
           )}
         </View>
       </DesktopContainer>

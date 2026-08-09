@@ -10,6 +10,7 @@ vi.mock("../../lib/supabase", () => ({ supabase: {} }));
 
 import {
   assignItineraryVenues,
+  slugsWithinRadius,
   type RestaurantListItem,
 } from "../../lib/restaurants";
 
@@ -58,6 +59,46 @@ function firstBalancedVenueId(
   const balanced = plans.find((p) => p.variant === "balanced");
   return balanced?.stops.find((s) => !s.isActivity)?.restaurant.id;
 }
+
+describe("slugsWithinRadius", () => {
+  // Harare CBD. ~0.009° of latitude ≈ 1 km.
+  const me = { lat: -17.8292, lng: 31.0522, radiusKm: 3 };
+
+  it("keeps venues inside the circle and drops the ones outside", () => {
+    const inRange = slugsWithinRadius(
+      [
+        { slug: "close", latitude: -17.838, longitude: 31.0522 }, // ~1 km
+        { slug: "far", latitude: -17.98, longitude: 31.0522 }, // ~17 km
+      ],
+      me,
+    );
+    expect(inRange.has("close")).toBe(true);
+    expect(inRange.has("far")).toBe(false);
+  });
+
+  it("includes a chain when only its nearest branch is in range", () => {
+    // Branch order must not matter: far one first, near one second.
+    const inRange = slugsWithinRadius(
+      [
+        { slug: "chain", latitude: -17.98, longitude: 31.0522 }, // out
+        { slug: "chain", latitude: -17.833, longitude: 31.0522 }, // in
+      ],
+      me,
+    );
+    expect(inRange.has("chain")).toBe(true);
+  });
+
+  it("ignores rows with no slug or no coordinates", () => {
+    const inRange = slugsWithinRadius(
+      [
+        { slug: null, latitude: -17.83, longitude: 31.0522 },
+        { slug: "no-coords", latitude: null, longitude: 31.0522 },
+      ],
+      me,
+    );
+    expect(inRange.size).toBe(0);
+  });
+});
 
 describe("assignItineraryVenues · variety", () => {
   it("does NOT always open with the same venue across prompts", () => {

@@ -6,6 +6,8 @@ import {
   classifyMealTypes,
   cuisineToCountry,
   detectActivityIntent,
+  groupVenues,
+  servesFood,
 } from "../../lib/venue-tags";
 
 describe("venue-tags · detectActivityIntent", () => {
@@ -226,5 +228,59 @@ describe("venue-tags · cuisineToCountry", () => {
 
   it("defaults to Zimbabwe with no cuisine", () => {
     expect(cuisineToCountry([])).toBe("Zimbabwe");
+  });
+});
+
+describe("venue-tags · servesFood", () => {
+  it("keeps a plain restaurant", () => {
+    expect(servesFood({ name: "Amanzi", category: "Restaurant", activities: [], menuItemCount: 60 })).toBe(true);
+  });
+
+  it("rejects a cinema whose only menu is the snack counter", () => {
+    // The bug this exists for: popcorn made Ster-Kinekor a valid dinner stop.
+    expect(
+      servesFood({ name: "Ster-Kinekor Sam Levy's", category: "Movie theater", activities: ["movies"], menuItemCount: 12 }),
+    ).toBe(false);
+  });
+
+  it("keeps a venue that does both", () => {
+    expect(
+      servesFood({ name: "Puttery Barn", category: "Restaurant", activities: ["games"], menuItemCount: 40 }),
+    ).toBe(true);
+  });
+
+  it("defaults an uncategorised venue to food rather than hiding it", () => {
+    // Most scraped rows have a blank category; demoting them would lose real
+    // restaurants, which is the worse error.
+    expect(servesFood({ name: "Eden Place", category: null, activities: ["outdoor adventure"], menuItemCount: 30 })).toBe(true);
+  });
+
+  it("needs a menu at all", () => {
+    expect(servesFood({ name: "Harare Gardens", category: "Park", activities: ["park"], menuItemCount: 0 })).toBe(false);
+  });
+});
+
+describe("venue-tags · groupVenues", () => {
+  const cinema = { name: "Ster-Kinekor", category: "Movie theater", activities: ["movies"], menuItemCount: 12 };
+  const diner = { name: "Amanzi", category: "Restaurant", activities: [], menuItemCount: 60 };
+  const both = { name: "Puttery Barn", category: "Restaurant", activities: ["games"], menuItemCount: 40 };
+  const park = { name: "Harare Gardens", category: "Park", activities: ["park"], menuItemCount: 0 };
+
+  it("separates the groups and puts food first", () => {
+    const keys = groupVenues([cinema, diner, park]).map((s) => s.key);
+    expect(keys).toEqual(["food", "movies", "park"]);
+  });
+
+  it("lists a food+activity venue in BOTH its sections", () => {
+    const sections = groupVenues([diner, both]);
+    const food = sections.find((s) => s.key === "food")!;
+    const games = sections.find((s) => s.key === "games")!;
+    expect(food.venues).toContain(both);
+    expect(games.venues).toContain(both);
+  });
+
+  it("never files a pure activity venue under food", () => {
+    const food = groupVenues([cinema, park]).find((s) => s.key === "food");
+    expect(food).toBeUndefined();
   });
 });

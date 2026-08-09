@@ -552,6 +552,9 @@ export interface PlanContext {
   /** Concierge drill-down only: venue names Tari designated as activity stops.
    *  Client-side (venue selection) — never sent to the edge function. */
   activityVenueNames?: string[];
+  /** Hard radius drawn on the map tab. Client-side (venue selection) — never
+   *  sent to the edge function. */
+  near?: { lat: number; lng: number; radiusKm: number };
 }
 
 /** Called with the finished deterministic plans the moment venue selection lands,
@@ -591,6 +594,7 @@ async function _selectAndCompose(
       selectItineraryVenues({
         budget, vibe, cuisines, activities, people, stops, excludedVenueNames, location, pinnedVenueNames, mealType,
         pinnedActivityVenueNames: context?.activityVenueNames,
+        near: context?.near,
       }),
       selectionTimeout,
     ]);
@@ -612,6 +616,12 @@ async function _selectAndCompose(
   if (!skeletons.length) {
     if (selectionTimedOut) {
       throw new Error("CONNECTIVITY_POOR");
+    }
+    // The offline builder knows nothing about the radius, so falling back to it
+    // would hand back city-wide plans under a "within 3 km" promise. Empty pool
+    // inside a drawn radius is a real answer: nothing here, widen it.
+    if (context?.near) {
+      throw new Error("RADIUS_EMPTY");
     }
     return { plans: buildOfflinePlans(budget, people, stops, vibe, location), skeletons: [] };
   }
@@ -1380,6 +1390,39 @@ async function withRetry<T>(
 
 const COMBO_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 h
 
+const comboCacheKey = (
+  restaurantName: string,
+  budget: number,
+  people: number,
+  mealType: string,
+) => `@combos_v1_${restaurantName}_${budget}_${people}_${mealType}`;
+
+/** In-flight plain requests, so a prefetch and a tap share one edge call. */
+const comboInFlight = new Map<string, Promise<MealOption[]>>();
+
+async function readComboCache(key: string): Promise<MealOption[] | null> {
+  try {
+    const { default: AsyncStorage } =
+      await import("@react-native-async-storage/async-storage");
+    const raw = await AsyncStorage.getItem(key);
+    if (!raw) return null;
+    const { ts, data } = JSON.parse(raw);
+    return Date.now() - ts < COMBO_CACHE_TTL_MS ? (data as MealOption[]) : null;
+  } catch {
+    return null; // cache miss — ok
+  }
+}
+
+async function writeComboCache(key: string, data: MealOption[]): Promise<void> {
+  try {
+    const { default: AsyncStorage } =
+      await import("@react-native-async-storage/async-storage");
+    await AsyncStorage.setItem(key, JSON.stringify({ ts: Date.now(), data }));
+  } catch {
+    /* cache write failure — ok */
+  }
+}
+
 /**
  * Client-side safety net for repeated dishes (the edge prompt is the primary
  * guard). Drops combos that recycle only already-seen dishes — whether from an
@@ -1423,21 +1466,19 @@ export async function generateRestaurantCombos(
   previousCombos: MealOption[] = [],
   mealType: string = "",
 ): Promise<MealOption[]> {
-  // Try to load a cached result as fallback
-  let cachedCombos: MealOption[] | null = null;
-  try {
-    const { default: AsyncStorage } =
-      await import("@react-native-async-storage/async-storage");
-    const cacheKey = `@combos_v1_${restaurantName}_${budget}_${people}_${mealType}`;
-    const raw = await AsyncStorage.getItem(cacheKey);
-    if (raw) {
-      const { ts, data } = JSON.parse(raw);
-      if (Date.now() - ts < COMBO_CACHE_TTL_MS) cachedCombos = data;
-    }
-  } catch {
-    /* cache miss — ok */
+  const cacheKey = comboCacheKey(restaurantName, budget, people, mealType);
+  // A request with no preselection and no reshuffle history is interchangeable
+  // with any other for the same key — serve it straight from cache (instant),
+  // and share the in-flight promise so prefetch + tap never both hit the edge.
+  const shareable = preselectedItems.length === 0 && previousCombos.length === 0;
+  const cachedCombos = await readComboCache(cacheKey);
+  if (shareable) {
+    if (cachedCombos) return cachedCombos;
+    const inFlight = comboInFlight.get(cacheKey);
+    if (inFlight) return inFlight;
   }
 
+  const request = (async () => {
   try {
     const result = await withRetry(async () => {
       const ctx = await getMenuContextForRestaurant(restaurantName);
@@ -1478,18 +1519,9 @@ export async function generateRestaurantCombos(
       return freshenRestaurantCombos(normalized, previousCombos);
     });
 
-    // Persist to cache
-    try {
-      const { default: AsyncStorage } =
-        await import("@react-native-async-storage/async-storage");
-      const cacheKey = `@combos_v1_${restaurantName}_${budget}_${people}_${mealType}`;
-      await AsyncStorage.setItem(
-        cacheKey,
-        JSON.stringify({ ts: Date.now(), data: result }),
-      );
-    } catch {
-      /* cache write failure — ok */
-    }
+    // Only plain results are cacheable — a reshuffle or preselection is
+    // specific to that session and must not become the default view.
+    if (shareable) await writeComboCache(cacheKey, result);
 
     return result;
   } catch (err) {
@@ -1502,6 +1534,34 @@ export async function generateRestaurantCombos(
       return cachedCombos;
     }
     throw err;
+  }
+  })();
+
+  if (!shareable) return request;
+  comboInFlight.set(cacheKey, request);
+  try {
+    return await request;
+  } finally {
+    comboInFlight.delete(cacheKey);
+  }
+}
+
+/**
+ * Warm the combo cache for venues the user is likely to open next. Sequential
+ * and best-effort: a failure just means the tap pays the usual wait.
+ * ponytail: no concurrency, no priority queue — the edge call is the bottleneck.
+ */
+export async function prefetchRestaurantCombos(
+  restaurantNames: string[],
+  budget: number,
+  people: number,
+): Promise<void> {
+  for (const name of restaurantNames) {
+    try {
+      await generateRestaurantCombos(name, budget, people);
+    } catch {
+      /* best effort */
+    }
   }
 }
 

@@ -23,6 +23,9 @@ import {
   classifyCuisines,
   classifyMealTypes,
   cuisineToCountry,
+  groupVenues,
+  servesFood,
+  venueGroups,
 } from "./venue-tags";
 import type { MealItem, MealOption } from "./plan-types";
 import { comboTotal, foldDuplicateItems, itemLineTotal } from "./plan-types";
@@ -602,6 +605,45 @@ function mapListRow(r: RestaurantListViewRow): RestaurantListItem {
     mealTypes,
     menuItemCount: Number(r.menu_item_count || 0),
   };
+}
+
+/**
+ * A list item in the shape the shared kind classifier reads. `description` is
+ * the venue's Google category (see `mapListRow`) — the only food/activity signal
+ * a list row carries.
+ */
+function venueKindOf(r: RestaurantListItem) {
+  return {
+    name: r.name,
+    category: r.description,
+    activities: r.activities,
+    menuItemCount: r.menuItemCount,
+  };
+}
+
+/** Can a person eat a meal here? The planner's food pool, the browse sections
+ *  and the concierge snapshot all answer this the same way. */
+export function isFoodVenue(r: RestaurantListItem): boolean {
+  return servesFood(venueKindOf(r));
+}
+
+/** Which browse sections this venue belongs to ("food", "movies", …). Both, for
+ *  a venue that feeds people and runs an activity. */
+export function restaurantGroups(r: RestaurantListItem): string[] {
+  return venueGroups(venueKindOf(r));
+}
+
+/** Ordered browse sections for a list of venues. Goes through `venueKindOf`
+ *  rather than handing the items straight to `groupVenues` — a list item keeps
+ *  its category in `description`, and the classifier would otherwise never see it. */
+export function groupRestaurants(
+  items: RestaurantListItem[],
+): { key: string; label: string; venues: RestaurantListItem[] }[] {
+  const tagged = items.map((item) => ({ ...venueKindOf(item), item }));
+  return groupVenues(tagged).map((section) => ({
+    ...section,
+    venues: section.venues.map((v) => v.item),
+  }));
 }
 
 export async function getAllRestaurants(
@@ -1370,6 +1412,10 @@ export interface ItineraryCriteria {
   excludedVenueNames?: string[];
   /** Suburb/area hint (e.g. "Borrowdale") — used to prefer nearby venues. */
   location?: string;
+  /** Hard geographic bound from the map's radius control. When set, venues
+   *  outside it are never picked — no city-wide fallback, and `location` is
+   *  ignored (the drawn radius is the more precise statement of the same thing). */
+  near?: { lat: number; lng: number; radiusKm: number };
   /** Exact venue names to use (bypasses normal selection — used by concierge drill-down). */
   pinnedVenueNames?: string[];
   /** Subset of pinnedVenueNames the concierge designated as activity stops.
@@ -1686,6 +1732,34 @@ export interface RawItineraryPlan {
 }
 
 /**
+ * Slugs whose venue sits within `radiusKm` of the given point. Rows are map
+ * feed rows — one per BRANCH — so a chain is in range when its NEAREST branch
+ * is, matching what the map markers imply ("any pin inside the circle").
+ * Exported for unit testing; `selectItineraryVenues` wraps it with DB I/O.
+ */
+export function slugsWithinRadius(
+  rows: Array<{
+    slug: string | null;
+    latitude: number | null;
+    longitude: number | null;
+  }>,
+  near: { lat: number; lng: number; radiusKm: number },
+): Set<string> {
+  const inRange = new Set<string>();
+  for (const row of rows) {
+    if (!row.slug || row.latitude == null || row.longitude == null) continue;
+    if (inRange.has(row.slug)) continue;
+    if (
+      getDistanceKm(near.lat, near.lng, row.latitude, row.longitude) <=
+      near.radiusKm
+    ) {
+      inRange.add(row.slug);
+    }
+  }
+  return inRange;
+}
+
+/**
  * Pure venue assignment for the 3 plan options (no DB). Guarantees no restaurant
  * repeats across all options/stops unless the candidate pool is exhausted.
  * Exported for unit testing; `selectItineraryVenues` wraps it with DB I/O.
@@ -1722,7 +1796,7 @@ export function assignItineraryVenues(
     // appear in the plan as activity stops.
     const pins = criteria.pinnedVenueNames;
     activities = pool
-      .filter((r) => r.menuItemCount === 0 && r.activities.length > 0 && pins.some((p) => venueNamesMatch(p, r.name)))
+      .filter((r) => !isFoodVenue(r) && r.activities.length > 0 && pins.some((p) => venueNamesMatch(p, r.name)))
       .flatMap((r) => r.activities);
   }
 
@@ -1733,10 +1807,13 @@ export function assignItineraryVenues(
   // depends on the LLM repeating a venue name verbatim across two arrays is a plan
   // that silently loses the activity whenever it doesn't.
   const dualVenue = designatedIds.size
-    ? pool.find((r) => designatedIds.has(r.id) && r.menuItemCount > 0)
+    ? pool.find((r) => designatedIds.has(r.id) && isFoodVenue(r))
     : undefined;
 
-  const allFoodVenues = pool.filter((r) => r.menuItemCount > 0 && !designatedIds.has(r.id));
+  // `isFoodVenue`, not `menuItemCount > 0`: a cinema sells popcorn and an arcade
+  // sells snacks, and counting either as a restaurant is how "just dinner"
+  // requests ended up at an activity venue.
+  const allFoodVenues = pool.filter((r) => isFoodVenue(r) && !designatedIds.has(r.id));
   // A pinned drill-down can legitimately hold nothing BUT the dual venue.
   if (allFoodVenues.length === 0 && !dualVenue) return [];
 
@@ -1875,9 +1952,13 @@ export async function selectItineraryVenues(
   // Promos ride along with the pool fetch: they nudge ranking (PROMO_BOOST) AND
   // get carried onto the chosen stops, so both the prompt and the UI describe
   // the same offer the selector scored on. getLivePromos never throws.
-  const [pool0, livePromos] = await Promise.all([
+  // Coordinates only when a radius was drawn. getMapFeed (not getMapLocations)
+  // — the latter drops menu_item_count === 0, which would strip every pure
+  // activity venue out of the radius pool.
+  const [pool0, livePromos, mapRows] = await Promise.all([
     getAllRestaurants({ includeMenuless: true }),
     getLivePromos(),
+    criteria.near ? getMapFeed() : Promise.resolve([] as MapLocationViewRow[]),
   ]);
   const promoCriteria: ItineraryCriteria = {
     ...criteria,
@@ -1895,6 +1976,15 @@ export async function selectItineraryVenues(
     if (pinned.length >= 1) pool = pinned;
   }
 
+  // The map's radius is a HARD bound — unlike the suburb hint below there is no
+  // widening pass. An empty pool here returns no plans on purpose; the caller
+  // tells the user to widen the radius rather than quietly planning city-wide.
+  if (criteria.near) {
+    const inRange = slugsWithinRadius(mapRows, criteria.near);
+    pool = pool.filter((r) => inRange.has(r.slug));
+    if (pool.length === 0) return [];
+  }
+
   // Suburb is a PREFERENCE, not a hard filter: narrow to it only when it holds
   // enough venues to fill all 3 variants, otherwise plan city-wide. At >= 2 a
   // thin suburb (2 venues in Avondale) starved the third variant entirely and
@@ -1905,8 +1995,13 @@ export async function selectItineraryVenues(
   // Everything else the user picked (vibe/cuisine/activity/mealType) is scored
   // in rankFoodCandidates, which sees the whole pool — ~160 rows sorted in
   // memory is not a bottleneck worth pre-filtering over the network.
+  //
+  // Skipped entirely when `near` is set: the drawn radius already says where,
+  // more precisely, and this block's widening rule is exactly the city-wide
+  // fallback a hard radius forbids.
   if (
     !criteria.pinnedVenueNames?.length &&
+    !criteria.near &&
     criteria.location?.trim() &&
     criteria.location.toLowerCase() !== "anywhere"
   ) {
