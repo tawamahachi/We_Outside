@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Alert, Image, Platform, ScrollView, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
@@ -9,12 +9,14 @@ import {
   AdminColumn,
   Badge,
   Btn,
+  Chip,
   EmptyState,
   Field,
   LoadingState,
   PageHeader,
   useAdminTheme,
 } from '@/components/admin/ui';
+import { supabase } from '@/lib/supabase';
 import { buildShareUrl } from '@/lib/plans';
 import {
   approvePartnerInvite,
@@ -57,12 +59,23 @@ export default function AdminPartnersScreen() {
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
+  // Existing-venue picker: leaving it unset means the link creates a new venue,
+  // picking one means the link updates that listing (see approvePartnerInvite).
+  const [venues, setVenues] = useState<Array<{ id: string; name: string }>>([]);
+  const [venueQuery, setVenueQuery] = useState('');
+  const [venueId, setVenueId] = useState<string | null>(null);
+
   useEffect(() => { load(); }, []);
 
   async function load() {
     setLoading(true);
     try {
-      setInvites(await listPartnerInvites());
+      const [inviteRows, { data: venueRows }] = await Promise.all([
+        listPartnerInvites(),
+        supabase.from('restaurants').select('id, name').order('name'),
+      ]);
+      setInvites(inviteRows);
+      setVenues((venueRows ?? []) as Array<{ id: string; name: string }>);
     } catch (err: any) {
       showAlert('Error', err.message ?? 'Failed to load invites.');
     } finally {
@@ -70,13 +83,33 @@ export default function AdminPartnersScreen() {
     }
   }
 
+  // ~200 venues — filtering in memory beats a query per keystroke (same call as
+  // app/venue/claim.tsx). Only render matches once they've typed something.
+  const venueMatches = useMemo(() => {
+    const q = venueQuery.trim().toLowerCase();
+    if (!q) return [];
+    return venues.filter((v) => v.name.toLowerCase().includes(q)).slice(0, 8);
+  }, [venueQuery, venues]);
+
+  const selectedVenue = venues.find((v) => v.id === venueId) ?? null;
+
+  function pickVenue(venue: { id: string; name: string }) {
+    const next = venueId === venue.id ? null : venue.id;
+    setVenueId(next);
+    // The label is what the partner sees at the top of their form, so default it
+    // to the venue they'll recognise. Still editable.
+    if (next) { setLabel(venue.name); setVenueQuery(''); }
+  }
+
   async function generate() {
     if (!label.trim()) { showAlert('Name it', "Type the venue's name so they recognise the form."); return; }
     setCreating(true);
     try {
-      const invite = await createPartnerInvite({ venueLabel: label });
+      const invite = await createPartnerInvite({ venueLabel: label, restaurantId: venueId });
       await copy(invite);
       setLabel('');
+      setVenueId(null);
+      setVenueQuery('');
       await load();
     } catch (err: any) {
       showAlert('Could not create link', err.message ?? 'Try again.');
@@ -137,8 +170,42 @@ export default function AdminPartnersScreen() {
             onChangeText={setLabel}
             onSubmitEditing={generate}
           />
+
+          <View>
+            <Field
+              label="Already listed? (optional)"
+              placeholder="Search existing venues to update instead…"
+              value={venueQuery}
+              onChangeText={setVenueQuery}
+            />
+            <Text style={{ fontFamily: sans, color: colors.textSemi, fontSize: 11.5, marginTop: 6, lineHeight: 17 }}>
+              {selectedVenue
+                ? `Updates “${selectedVenue.name}” on approval — no new venue is created.`
+                : 'Leave empty to create a brand-new venue.'}
+            </Text>
+
+            {selectedVenue || venueMatches.length ? (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+                {selectedVenue ? (
+                  <Chip label={selectedVenue.name} active onPress={() => pickVenue(selectedVenue)} />
+                ) : null}
+                {venueMatches
+                  .filter((v) => v.id !== venueId)
+                  .map((v) => (
+                    <Chip key={v.id} label={v.name} onPress={() => pickVenue(v)} />
+                  ))}
+              </View>
+            ) : null}
+
+            {venueQuery.trim() && !venueMatches.length ? (
+              <Text style={{ fontFamily: sans, color: colors.textSemi, fontSize: 12.5, marginTop: 10 }}>
+                No venue matches that — the link will create a new one.
+              </Text>
+            ) : null}
+          </View>
+
           <Btn
-            label="Generate link & copy"
+            label={selectedVenue ? 'Generate update link & copy' : 'Generate link & copy'}
             onPress={generate}
             loading={creating}
             disabled={creating}
@@ -157,9 +224,12 @@ export default function AdminPartnersScreen() {
               <AdminCard key={invite.id}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ fontFamily: serif, color: colors.textPrimary, fontSize: 16, fontWeight: '700' }} numberOfLines={1}>
-                      {invite.venue_label}
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <Text style={{ fontFamily: serif, color: colors.textPrimary, fontSize: 16, fontWeight: '700', flexShrink: 1 }} numberOfLines={1}>
+                        {invite.venue_label}
+                      </Text>
+                      {invite.restaurant_id ? <Badge label="update" tone="neutral" /> : null}
+                    </View>
                     <Text style={{ fontFamily: mono, color: colors.textSemi, fontSize: 11, marginTop: 3 }} numberOfLines={1}>
                       {inviteUrl(invite)}
                     </Text>
