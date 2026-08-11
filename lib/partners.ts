@@ -32,6 +32,13 @@ const PHOTO_BUCKET = "restaurant-photos";
  * client-side. An admin generating a link is by definition already on that
  * origin, so window.location is the one source that is always right — including
  * on localhost, where a hardcoded production base would be wrong.
+ *
+ * The one correction: admins work on the PORTAL host, but a partner should be
+ * sent to the public app host. Same deployment, but portal.* is noindexed and
+ * app/_layout.tsx routes it as the admin surface, so a link that says "portal"
+ * is both the wrong first impression and one layout bug away from dumping a
+ * restaurant on an admin sign-in card. Swap the subdomain, leave every other
+ * origin (app.*, localhost, previews) untouched.
  */
 export function partnerInviteUrl(token: string): string {
   const path = `/partner/${token}`;
@@ -40,7 +47,7 @@ export function partnerInviteUrl(token: string): string {
     typeof window !== "undefined" &&
     window.location?.origin
   ) {
-    return `${window.location.origin}${path}`;
+    return `${window.location.origin.replace("://portal.", "://app.")}${path}`;
   }
   return buildShareUrl(path);
 }

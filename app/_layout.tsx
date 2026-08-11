@@ -35,11 +35,16 @@ function RootNavigator() {
   useEffect(() => {
     if (!isAdminPortal) return;
     const first = (segments as string[])[0];
-    // 'venue' is the one pass-through: the portal host serves the venue-owner
-    // portal too, and without this every /venue URL is yanked back to /admin.
-    // Non-admins who land on /admin are forwarded to /venue by admin/_layout,
-    // which has already resolved the role.
-    if (first === 'admin' || first === 'venue') return;
+    // Pass-throughs. Without these, every one of these URLs is yanked to /admin
+    // and the visitor lands on the admin OTP card instead of the page they were
+    // sent:
+    //   'venue'   — the portal host serves the venue-owner portal too. Non-admins
+    //               who land on /admin are forwarded to /venue by admin/_layout,
+    //               which has already resolved the role.
+    //   'partner' — the public onboarding form. Its whole point is that a
+    //               restaurant with no account can open it from a link, so a
+    //               redirect to a sign-in card defeats the feature.
+    if (first === 'admin' || first === 'venue' || first === 'partner') return;
     router.replace('/admin' as any);
   }, [isAdminPortal, segments, router]);
 
