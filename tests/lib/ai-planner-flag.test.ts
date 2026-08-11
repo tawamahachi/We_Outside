@@ -84,9 +84,9 @@ function skeleton(): ItineraryPlanSkeleton {
 
 /** Re-import the planner with the flag in the requested state (the const is
  *  read once at module load, so the module cache has to be dropped). */
-async function loadPlanner(enabled: boolean) {
+async function loadPlanner(enabled: boolean | "unset") {
   vi.resetModules();
-  vi.stubEnv("EXPO_PUBLIC_AI_PLANNER", enabled ? "1" : "0");
+  vi.stubEnv("EXPO_PUBLIC_AI_PLANNER", enabled === "unset" ? undefined : enabled ? "1" : "0");
   return import("../../lib/ai-planner");
 }
 
@@ -191,7 +191,28 @@ describe("EXPO_PUBLIC_AI_PLANNER=0 · venue combos (home / map / venue page)", (
   });
 });
 
-describe("EXPO_PUBLIC_AI_PLANNER unset/1 (default)", () => {
+describe("EXPO_PUBLIC_AI_PLANNER unset (default)", () => {
+  it("plans deterministically — an unset var must not re-enable the model", async () => {
+    selectItineraryVenues.mockResolvedValue([skeleton()]);
+    const { generateAIPlansWithSkeletons } = await loadPlanner("unset");
+
+    const { plans } = await generateAIPlansWithSkeletons(40, "cozy", "Harare", "car", 2, 1);
+
+    expect(invoke).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+    expect(plans[0].itinerary[0].meal_options.length).toBeGreaterThan(0);
+  });
+
+  it("builds venue combos deterministically too (home / map / venue page)", async () => {
+    getMenuItemsForRestaurants.mockResolvedValue(new Map([["venue-1", menuItems]]));
+    const { generateRestaurantCombos } = await loadPlanner("unset");
+
+    expect((await generateRestaurantCombos("Test Venue", 40, 2)).length).toBeGreaterThan(0);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+});
+
+describe("EXPO_PUBLIC_AI_PLANNER=1 (opt-in AI)", () => {
   it("still calls the model and meters credits", async () => {
     selectItineraryVenues.mockResolvedValue([skeleton()]);
     rpc.mockResolvedValue({ data: { allowed: true, source: "free_quota" } });

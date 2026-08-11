@@ -38,8 +38,11 @@ import {
  * copy — plan titles fall back to the fixed `VARIANT_COPY` and combo names to
  * the fixed `SET_LABELS` ("Set A") instead of "The Braai Board".
  *
- * Set `EXPO_PUBLIC_AI_PLANNER=0` to disable. Expo inlines public env vars at
- * build time, so flipping it needs a rebuild.
+ * Deterministic is the DEFAULT: the AI passes only run when
+ * `EXPO_PUBLIC_AI_PLANNER=1` is explicitly set. An unset var (an EAS cloud build
+ * with no environment entry) therefore ships the code planner rather than
+ * silently re-enabling the model. Expo inlines public env vars at build time, so
+ * flipping it needs a rebuild.
  *
  * The CONCIERGE is deliberately not gated: free-text chat is the one surface
  * with no algorithmic equivalent. It meters its own credits in
@@ -49,7 +52,7 @@ import {
  * ponytail: env flag, no settings screen — this is a deployment choice, not a
  * per-user one. Swap in a remote-config read if it ever has to flip per install.
  */
-export const AI_PLANNER_ENABLED = process.env.EXPO_PUBLIC_AI_PLANNER !== "0";
+export const AI_PLANNER_ENABLED = process.env.EXPO_PUBLIC_AI_PLANNER === "1";
 
 type RestaurantRow = Database["public"]["Tables"]["restaurants"]["Row"];
 type VenueLocationRow = Pick<

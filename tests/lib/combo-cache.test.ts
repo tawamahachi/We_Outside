@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { store, server, from, invoke } = vi.hoisted(() => {
+  // The cache layers below (device cache, in-flight sharing, cron-warmed rows)
+  // exist only on the AI path — the code planner deliberately skips all of them.
+  // Hoisted so it lands before ai-planner's module-level flag read.
+  vi.stubEnv("EXPO_PUBLIC_AI_PLANNER", "1");
   const server: { combos: unknown[] | null } = { combos: null };
   return {
     store: new Map<string, string>(),

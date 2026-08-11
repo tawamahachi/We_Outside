@@ -24,7 +24,8 @@ npm run test              # run once
 npm run test:watch        # watch mode
 
 # Deploy Supabase Edge Functions
-npm run deploy:edge       # deploys curate-vibe + test-ping
+npm run deploy:edge       # syncs _shared, then deploys ALL 12 functions
+npx supabase functions deploy curate-vibe   # deploy just one (usually what you want)
 ```
 
 ## Architecture Overview
@@ -106,16 +107,16 @@ EXPO_PUBLIC_SUPABASE_ANON_KEY=
 
 Optional:
 ```
-EXPO_PUBLIC_AI_PLANNER=0   # concierge-only AI: all meals/plans built by code
+EXPO_PUBLIC_AI_PLANNER=1   # opt back into the LLM meal/plan passes
 ```
-`EXPO_PUBLIC_AI_PLANNER=0` disables **every LLM pass that builds meals or plans** (`AI_PLANNER_ENABLED` in `lib/ai-planner.ts`), leaving the concierge as the only AI surface in the app:
+**Default (unset or anything but `1`) is the code planner**: every LLM pass that builds meals or plans is off (`AI_PLANNER_ENABLED` in `lib/ai-planner.ts`), leaving the concierge as the only AI surface in the app. The default is deliberate — an EAS build with no environment entry ships the deterministic planner rather than silently re-enabling the model.
 
-| Surface | Flag on (default) | Flag off |
+| Surface | Default (flag unset) | `=1` |
 | --- | --- | --- |
-| Plan tab — generate + reshuffle | AI rewrites copy + combos | `selectItineraryVenues` + `buildStopCombos` |
-| Venue combos — home, map, venue page | `curate-vibe` (~20s) | `buildStopCombos` off the venue's menu |
-| Concierge chat | AI | **AI** (no algorithmic equivalent) |
+| Plan tab — generate + reshuffle | `selectItineraryVenues` + `buildStopCombos` | AI rewrites copy + combos |
+| Venue combos — home tab picks, map, venue page | same `buildStopCombos`, off the venue's menu (`deterministicVenueCombos`) | `curate-vibe` (~20s) |
+| Concierge chat | **AI** (no algorithmic equivalent) | AI |
 
-Venue selection and combo building were always deterministic — the AI pass only rewrote copy and re-picked combos, and the merge/sanitise layer already threw much of that away (see the `ComboStats` counters). With the flag off, meals are instant, spend no AI credits and survive a provider outage; what's lost is model-written prose — plan titles fall back to `VARIANT_COPY` and combo names to `SET_LABELS` ("Set A") instead of "The Braai Board". The venue page's dish preselection still works: `buildStopCombos` takes a `preferNames` bias, mirroring the edge prompt's "include these items if possible". Expo inlines public env vars at build time, so flipping it needs a rebuild. Covered by `tests/lib/ai-planner-flag.test.ts`.
+All four meal surfaces route through the same builder: the plan tab via `selectItineraryVenues`, and the home picks / map / venue page via `generateRestaurantCombos` → `deterministicVenueCombos` → `buildStopCombos`. Venue selection and combo building were always deterministic — the AI pass only rewrote copy and re-picked combos, and the merge/sanitise layer already threw much of that away (see the `ComboStats` counters). With the flag off, meals are instant, spend no AI credits and survive a provider outage; what's lost is model-written prose — plan titles fall back to `VARIANT_COPY` and combo names to `SET_LABELS` ("Set A") instead of "The Braai Board". The venue page's dish preselection still works: `buildStopCombos` takes a `preferNames` bias, mirroring the edge prompt's "include these items if possible". Expo inlines public env vars at build time, so flipping it needs a rebuild. Covered by `tests/lib/ai-planner-flag.test.ts`.
 
 Edge functions read `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` from the Supabase project environment.
