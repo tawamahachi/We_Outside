@@ -1,6 +1,14 @@
 node_modules/
 .expo/
 dist/
+
+# Generated native projects (Continuous Native Generation). android/ used to be
+# committed, which meant EAS skipped prebuild and silently ignored everything
+# app.json/app.config.js configures — blockedPermissions, the Google Maps key.
+# Regenerate locally with `npx expo prebuild --clean`.
+/android/
+/ios/
+
 npm-debug.*
 *.jks
 *.p8

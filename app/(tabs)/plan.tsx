@@ -22,6 +22,7 @@ import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
 import { ConfettiBurst } from "@/components/ConfettiBurst";
 import { ShimmerSkeleton } from "@/components/ShimmerSkeleton";
+import { ReportAiButton } from "@/components/ReportAiButton";
 import { trackEvent } from "@/lib/analytics";
 import {
   generateAIPlansWithSkeletons,
@@ -1047,6 +1048,24 @@ export default function PlanScreen() {
             </SoftCard>
           </View>
         ) : null}
+
+        {/* Play's GenAI policy: an in-app way to report the generated itinerary.
+            One control for the whole plan — the model wrote it as one thing. */}
+        <View style={{ paddingHorizontal: 20, marginTop: 20 }}>
+          <ReportAiButton
+            surface="plan"
+            content={[
+              selectedPlan.plan_title,
+              selectedPlan.tagline,
+              ...selectedPlan.itinerary.map(
+                (stop) => `${stop.time} · ${stop.activity} @ ${stop.location}`,
+              ),
+              selectedPlan.pro_tip,
+            ]
+              .filter(Boolean)
+              .join("\n")}
+          />
+        </View>
 
         <Pressable onPress={() => router.push("/profile")} style={{ alignItems: "center", paddingVertical: 4, marginTop: 30 }}>
           <Text style={{ fontFamily: sans, fontSize: 12.5, color: colors.textSecondary }}>

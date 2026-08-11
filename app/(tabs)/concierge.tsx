@@ -33,6 +33,7 @@ import { generateAIPlans, type AIPlan } from "@/lib/ai-planner";
 import { trackEvent } from "@/lib/analytics";
 import { successHaptic, tapHaptic } from "@/lib/haptics";
 import { ShimmerSkeleton } from "@/components/ShimmerSkeleton";
+import { ReportAiButton } from "@/components/ReportAiButton";
 import { SoftCard, DesktopContainer } from "@/components/ui";
 import { serif, sans, RADIUS, SOFT_SHADOW, SOFT_SHADOW_SM, DESKTOP_BREAKPOINT } from "@/lib/design";
 import { useAuth } from "@/context/AuthContext";
@@ -610,6 +611,12 @@ export default function ConciergeScreen() {
                 </Text>
               </View>
               )}
+
+              {/* Play's GenAI policy: every surface showing model output needs an
+                  in-app way to report it. Skip the seeded greeting (index 0). */}
+              {assistant && !message.isAction && index > 0 ? (
+                <ReportAiButton surface="concierge" content={message.text} />
+              ) : null}
 
               {/* "What I've got so far" recap — only on the latest gathering turn */}
               {understandingChips.length > 0 ? (

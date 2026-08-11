@@ -32,7 +32,12 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
 
 vi.mock("../../lib/supabase", () => ({ supabase: { from, functions: { invoke } } }));
 
-import { generateRestaurantCombos, prefetchRestaurantCombos } from "../../lib/ai-planner";
+import {
+  edgeErrorMessage,
+  generateRestaurantCombos,
+  isPermanentEdgeError,
+  prefetchRestaurantCombos,
+} from "../../lib/ai-planner";
 
 const CACHED = [{ combo_name: "SET A", items: [{ dish: "Pizza", price: 12 }], combo_total: 12 }];
 
@@ -92,6 +97,20 @@ describe("restaurant combo cache", () => {
     expect(invoke).not.toHaveBeenCalled();
     // and it lands on device, so the next open needs no query at all
     expect(store.has("@combos_v1_Warm Venue_50_2_")).toBe(true);
+  });
+
+  // A spent DeepSeek balance (HTTP 402) or a tripped rate limit is the same on
+  // every attempt — retrying it tripled the failing wait and the 400 storm.
+  it("does not retry permanent edge failures", () => {
+    expect(isPermanentEdgeError(new Error("AI provider error (HTTP 402)."))).toBe(true);
+    expect(isPermanentEdgeError(new Error("AI rate limit exceeded."))).toBe(true);
+    expect(isPermanentEdgeError(new Error("network"))).toBe(false);
+  });
+
+  it("reads the edge function's message out of the response body", async () => {
+    const err = { message: "non-2xx status code", context: { json: async () => ({ error: "AI provider error (HTTP 402)." }) } };
+    await expect(edgeErrorMessage(err)).resolves.toBe("AI provider error (HTTP 402).");
+    await expect(edgeErrorMessage(new Error("boom"))).resolves.toBe("boom");
   });
 
   it("bypasses the cache when items are preselected", async () => {

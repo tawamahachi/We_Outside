@@ -1428,6 +1428,19 @@ export function sanitisePlansPreservingIndex(
 
 // ─── Retry helper ──────────────────────────────────────────────────────────────
 
+/** FunctionsHttpError's own .message is a generic "non-2xx" string; the edge
+ *  function's safe message (rate limit, AI provider status) is in the body. */
+export async function edgeErrorMessage(error: unknown): Promise<string> {
+  const context = (error as { context?: Response })?.context;
+  const body = await context?.json().catch(() => null);
+  return body?.error ?? (error as Error)?.message ?? "Edge function error";
+}
+
+/** Retrying a spent balance or a tripped rate limit just triples the wait and
+ *  hammers the edge — only transient failures are worth another attempt. */
+export const isPermanentEdgeError = (err: unknown) =>
+  /AI provider error|rate limit/i.test(String((err as Error)?.message ?? ""));
+
 async function withRetry<T>(
   fn: () => Promise<T>,
   maxAttempts = 3,
@@ -1437,7 +1450,7 @@ async function withRetry<T>(
     try {
       return await fn();
     } catch (err) {
-      if (attempt === maxAttempts) throw err;
+      if (attempt === maxAttempts || isPermanentEdgeError(err)) throw err;
       await new Promise((res) =>
         setTimeout(res, baseDelayMs * 2 ** (attempt - 1)),
       );
@@ -1616,7 +1629,7 @@ export async function generateRestaurantCombos(
         },
       });
 
-      if (error) throw new Error(error.message ?? "Edge function error");
+      if (error) throw new Error(await edgeErrorMessage(error));
 
       const parsed = data?.data as { combos: MealOption[] };
       if (!parsed?.combos?.length)

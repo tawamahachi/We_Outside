@@ -66,6 +66,7 @@ import {
 } from "@/lib/reviews";
 import { buildShareUrl, openShareSheet } from "@/lib/plans";
 import { SoftCard } from "@/components/ui";
+import { ReportAiButton } from "@/components/ReportAiButton";
 import { serif, sans, RADIUS, SOFT_SHADOW, SOFT_SHADOW_SM } from "@/lib/design";
 
 const HERO_H = 320;
@@ -1030,6 +1031,20 @@ export default function RestaurantDetailScreen() {
                           </Text>
                         </View>
                       ))}
+
+                      {/* Play's GenAI policy: combos are model output, so they
+                          need the same in-app report path as plans and chat. */}
+                      <View style={{ paddingHorizontal: 14, paddingBottom: 10 }}>
+                        <ReportAiButton
+                          surface="combo"
+                          content={[
+                            combo.combo_name,
+                            ...combo.items.map(
+                              (item) => `${item.qty ?? 1}× ${item.dish} — $${item.price}`,
+                            ),
+                          ].join("\n")}
+                        />
+                      </View>
                     </SoftCard>
                   ))
                 : null}
