@@ -17,11 +17,11 @@ import {
   useAdminTheme,
 } from '@/components/admin/ui';
 import { supabase } from '@/lib/supabase';
-import { buildShareUrl } from '@/lib/plans';
 import {
   approvePartnerInvite,
   createPartnerInvite,
   listPartnerInvites,
+  partnerInviteUrl,
   partnerPhotoUrl,
   rejectPartnerInvite,
   type PartnerInvite,
@@ -45,7 +45,7 @@ const showAlert = (title: string, message: string) => {
   else Alert.alert(title, message);
 };
 
-const inviteUrl = (invite: PartnerInvite) => buildShareUrl(`/partner/${invite.token}`);
+const inviteUrl = (invite: PartnerInvite) => partnerInviteUrl(invite.token);
 
 export default function AdminPartnersScreen() {
   const router = useRouter();

@@ -5,6 +5,14 @@
     { "source": "/restaurants", "destination": "/", "permanent": false },
     { "source": "/restaurants/:path*", "destination": "/", "permanent": false }
   ],
+  "rewrites": [
+    { "source": "/shared-plan/:path*", "destination": "https://app.weoutside.co.zw/shared-plan/:path*" },
+    { "source": "/poll/:path*", "destination": "https://app.weoutside.co.zw/poll/:path*" },
+    { "source": "/partner/:path*", "destination": "https://app.weoutside.co.zw/partner/:path*" },
+    { "source": "/_expo/:path*", "destination": "https://app.weoutside.co.zw/_expo/:path*" },
+    { "source": "/icons/:path*", "destination": "https://app.weoutside.co.zw/icons/:path*" },
+    { "source": "/manifest.json", "destination": "https://app.weoutside.co.zw/manifest.json" }
+  ],
   "headers": [
     {
       "source": "/media/(.*)",

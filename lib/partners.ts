@@ -11,11 +11,39 @@
  * Signatures deliberately mirror listPendingClaims / moderateClaim in
  * lib/promos.ts so the two admin queues stay copies of each other.
  */
+import { Platform } from "react-native";
 import { supabase } from "./supabase";
 import { getStorageImageUrl } from "./image";
+import { buildShareUrl } from "./plans";
 import { toPartnerSlug, type PartnerPayload } from "./partner-intake";
 
 const PHOTO_BUCKET = "restaurant-photos";
+
+/**
+ * The URL to send a partner.
+ *
+ * Deliberately NOT buildShareUrl(): that honours EXPO_PUBLIC_SHARE_BASE_URL,
+ * which points share links at the apex domain — and the apex is the *separate*
+ * static landing project (landing/vercel.json), a lone index.html with no SPA
+ * rewrite. `/partner/<token>` there is a Vercel 404 before our code ever runs.
+ *
+ * `/partner/*` only resolves on this Expo deployment (app./portal.weoutside.co.zw),
+ * whose vercel.json rewrites everything to index.html for expo-router to route
+ * client-side. An admin generating a link is by definition already on that
+ * origin, so window.location is the one source that is always right — including
+ * on localhost, where a hardcoded production base would be wrong.
+ */
+export function partnerInviteUrl(token: string): string {
+  const path = `/partner/${token}`;
+  if (
+    Platform.OS === "web" &&
+    typeof window !== "undefined" &&
+    window.location?.origin
+  ) {
+    return `${window.location.origin}${path}`;
+  }
+  return buildShareUrl(path);
+}
 
 export interface PartnerInvite {
   id: string;
