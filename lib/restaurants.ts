@@ -1242,10 +1242,22 @@ function buildPartyCombo(
   tier: number,
   rng: () => number = Math.random,
   excludeHotDrinks = false,
+  prefer: Set<string> = new Set(),
 ): PlanMenuItem[] | null {
   const heads = Math.max(1, people);
   const roled: RoledItem[] = allItems.map((i) => ({ ...i, role: classifyItem(i) }));
   const byPrice = (a: PlanMenuItem, b: PlanMenuItem) => a.price - b.price;
+
+  // Dishes the guest tapped on the menu (lowercased). A BIAS, not a constraint —
+  // the AI prompt this replaces says "include these items if possible", and a
+  // hard rule would let a preselected side alone pass as a meal. Every pairing
+  // law below still applies; preferred items just win ties. Applied at each pick
+  // site rather than by pre-sorting the pools, so the value→middle→treat tiering
+  // and the price ordering it indexes into stay intact.
+  const isPreferred = (i: PlanMenuItem) => prefer.has(i.name.trim().toLowerCase());
+  // Stable sort: equal items keep the caller's shuffle order.
+  const preferFirst = (a: PlanMenuItem, b: PlanMenuItem) =>
+    Number(isPreferred(b)) - Number(isPreferred(a));
 
   // Anchors: fresh ones first, falling back to reuse on a small menu — a
   // second serving of the Beef Stew beats letting bare Rice anchor a "meal".
@@ -1312,7 +1324,8 @@ function buildPartyCombo(
     if (drinks.length) {
       const spent = sumPrice(combo);
       const fits = drinks.filter((d) => spent + d.price * heads <= stopBudget);
-      const drink = fits.length ? tierPick(fits) : drinks[0];
+      // A preferred drink beats the tier pick — the guest asked for it by name.
+      const drink = fits.find(isPreferred) ?? (fits.length ? tierPick(fits) : drinks[0]);
       const di = fits.indexOf(drink);
       const second = heads >= 2 && fits.length >= 2 ? (fits[di + 1] ?? fits[di - 1]) : undefined;
       const drinkQty = second ? Math.ceil(heads / 2) : heads;
@@ -1324,13 +1337,16 @@ function buildPartyCombo(
     // treat set — never padding for its own sake, always after a complete meal.
     let spent = sumPrice(combo);
     const side = shuffled(sides.filter((s) => !combo.some((c) => c.name === s.name)), rng)
+      .sort(preferFirst)
       .find((s) => spent + s.price <= stopBudget);
     if (side) {
       combo.push(side);
       spent += side.price;
     }
     if (tier >= 2) {
-      const sweet = shuffled(desserts, rng).find((d) => spent + d.price * heads <= stopBudget);
+      const sweet = shuffled(desserts, rng)
+        .sort(preferFirst)
+        .find((d) => spent + d.price * heads <= stopBudget);
       if (sweet) for (let i = 0; i < heads; i++) combo.push(sweet);
     }
 
@@ -1345,7 +1361,9 @@ function buildPartyCombo(
   const wanted = families[tier % Math.max(1, families.length)];
   const buildsFrom = (pool: RoledItem[]) =>
     shuffled(pool, rng)
-      .sort((a, b) => Number(familyOf(b.name) === wanted) - Number(familyOf(a.name) === wanted))
+      .sort((a, b) =>
+        preferFirst(a, b) ||
+        Number(familyOf(b.name) === wanted) - Number(familyOf(a.name) === wanted))
       .slice(0, LEAD_CANDIDATES)
       .flatMap((lead) => {
         const combo = buildFrom(lead);
@@ -1359,8 +1377,16 @@ function buildPartyCombo(
   if (!builds.length) builds = buildsFrom(anchors);
   if (!builds.length) return null;
 
+  // A dish the guest tapped outranks the tier's family rotation — otherwise
+  // this filter would discard the preferred lead whenever it sits outside the
+  // family this tier happens to want, silently undoing the bias above.
+  const preferredBuilds = builds.filter((b) => isPreferred(b.lead));
   const onFamily = builds.filter((b) => familyOf(b.lead.name) === wanted);
-  const pool = onFamily.length ? onFamily : builds;
+  const pool = preferredBuilds.length
+    ? preferredBuilds
+    : onFamily.length
+      ? onFamily
+      : builds;
   const fitting = pool.filter((b) => b.total <= stopBudget);
   // Nothing fits: serve the cheapest COMPLETE order and let the app flag the
   // overflow — an honest over-budget meal beats a cheap non-meal.
@@ -1453,7 +1479,7 @@ const VARIANT_COPY: Record<ItineraryVariant, { title: string; tagline: string }>
 };
 
 /** Batch-fetch priced menu items for several restaurants at once. */
-async function getMenuItemsForRestaurants(
+export async function getMenuItemsForRestaurants(
   ids: string[],
 ): Promise<Map<string, PlanMenuItem[]>> {
   const out = new Map<string, PlanMenuItem[]>();
@@ -1605,6 +1631,11 @@ export function toMealOption(
  * Each set anchors on a different dish when the menu allows, feeds the whole
  * party (portion per person + drink per person), and spends toward the stop's
  * total budget instead of minimising it. Never emits a drink-only set.
+ *
+ * `preferNames` (lowercased dish names) biases the picks toward dishes the guest
+ * chose off the menu — the venue page's preselection. Only the first set that
+ * can use a preferred anchor gets it: anchors are reserved into `usedItems`
+ * between sets, which is what keeps the three sets meaningfully different.
  */
 export function buildStopCombos(
   items: PlanMenuItem[],
@@ -1613,11 +1644,12 @@ export function buildStopCombos(
   rng: () => number = Math.random,
   people: number = 1,
   excludeHotDrinks = false,
+  preferNames: Set<string> = new Set(),
 ): MealOption[] {
   const out: MealOption[] = [];
   const seenSets = new Set<string>(); // guard against identical small-menu repeats
   for (let s = 0; s < 3; s++) {
-    const combo = buildPartyCombo(items, stopBudget, people, usedItems, s, rng, excludeHotDrinks);
+    const combo = buildPartyCombo(items, stopBudget, people, usedItems, s, rng, excludeHotDrinks, preferNames);
     if (!combo) break;
     const key = combo.map((i) => i.name).sort().join("|");
     if (seenSets.has(key)) break; // menu exhausted — identical set adds nothing

@@ -103,4 +103,19 @@ Required in `.env`:
 EXPO_PUBLIC_SUPABASE_URL=
 EXPO_PUBLIC_SUPABASE_ANON_KEY=
 ```
+
+Optional:
+```
+EXPO_PUBLIC_AI_PLANNER=0   # concierge-only AI: all meals/plans built by code
+```
+`EXPO_PUBLIC_AI_PLANNER=0` disables **every LLM pass that builds meals or plans** (`AI_PLANNER_ENABLED` in `lib/ai-planner.ts`), leaving the concierge as the only AI surface in the app:
+
+| Surface | Flag on (default) | Flag off |
+| --- | --- | --- |
+| Plan tab — generate + reshuffle | AI rewrites copy + combos | `selectItineraryVenues` + `buildStopCombos` |
+| Venue combos — home, map, venue page | `curate-vibe` (~20s) | `buildStopCombos` off the venue's menu |
+| Concierge chat | AI | **AI** (no algorithmic equivalent) |
+
+Venue selection and combo building were always deterministic — the AI pass only rewrote copy and re-picked combos, and the merge/sanitise layer already threw much of that away (see the `ComboStats` counters). With the flag off, meals are instant, spend no AI credits and survive a provider outage; what's lost is model-written prose — plan titles fall back to `VARIANT_COPY` and combo names to `SET_LABELS` ("Set A") instead of "The Braai Board". The venue page's dish preselection still works: `buildStopCombos` takes a `preferNames` bias, mirroring the edge prompt's "include these items if possible". Expo inlines public env vars at build time, so flipping it needs a rebuild. Covered by `tests/lib/ai-planner-flag.test.ts`.
+
 Edge functions read `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` from the Supabase project environment.

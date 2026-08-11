@@ -1,6 +1,6 @@
 /**
  * Shared meal-composition rules injected into every combo-building prompt
- * (composeItineraries, generateRestaurantCombos, generateDateIdeas).
+ * (composeItineraries, generateRestaurantCombos).
  *
  * Encodes how real diners assemble dishes into a meal — the staple+relish
  * grammar of Zimbabwean dining (sadza is never eaten alone) and its

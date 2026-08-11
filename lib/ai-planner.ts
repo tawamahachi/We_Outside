@@ -22,10 +22,34 @@ import {
   isAnchorDish,
   classifyItem,
   getVenueFeed,
+  getMenuItemsForRestaurants,
   type ItemRole,
   type ItineraryPlanSkeleton,
   type PlanMenuItem,
 } from "./restaurants";
+
+/**
+ * Kill switch for every LLM pass that builds MEALS OR PLANS — the plan tab
+ * (generate + reshuffle) and the venue combos on the home tab, map and venue
+ * page. With it off both run on the same pure code: `selectItineraryVenues`
+ * picks the venues and `buildStopCombos` builds the meals, which is already the
+ * deterministic draft the plan tab shows first. Meals land immediately, cost no
+ * AI credits and survive a provider outage. What's lost is the model-written
+ * copy — plan titles fall back to the fixed `VARIANT_COPY` and combo names to
+ * the fixed `SET_LABELS` ("Set A") instead of "The Braai Board".
+ *
+ * Set `EXPO_PUBLIC_AI_PLANNER=0` to disable. Expo inlines public env vars at
+ * build time, so flipping it needs a rebuild.
+ *
+ * The CONCIERGE is deliberately not gated: free-text chat is the one surface
+ * with no algorithmic equivalent. It meters its own credits in
+ * app/(tabs)/concierge.tsx, and its plan drill-down comes back through this
+ * module, so with the flag off the concierge talks and the code plans.
+ *
+ * ponytail: env flag, no settings screen — this is a deployment choice, not a
+ * per-user one. Swap in a remote-config read if it ever has to flip per install.
+ */
+export const AI_PLANNER_ENABLED = process.env.EXPO_PUBLIC_AI_PLANNER !== "0";
 
 type RestaurantRow = Database["public"]["Tables"]["restaurants"]["Row"];
 type VenueLocationRow = Pick<
@@ -630,6 +654,18 @@ async function _selectAndCompose(
 
   const deterministicPlans = skeletons.map((s) => skeletonToPlan(s, mealType));
 
+  // Pure-algorithm mode: these plans are already complete — venues, prices,
+  // combos and budget fit are all code-owned. Return before `onDraft` rather
+  // than after: nothing follows to polish, so firing a draft identical to the
+  // result would just re-render the list twice. Callers treat "no draft" as the
+  // instant path and celebrate on the return value (see app/(tabs)/plan.tsx).
+  if (!AI_PLANNER_ENABLED) {
+    return {
+      plans: sanitisePlansPreservingIndex(deterministicPlans, deterministicPlans),
+      skeletons,
+    };
+  }
+
   // One edge call PER plan option, in parallel. A combined 3-plan call routinely
   // blew the edge function's 150s wall clock (504) once combos became party-sized
   // — per-plan calls are fast, and one plan's failure no longer sinks the others.
@@ -737,7 +773,10 @@ export async function generateAIPlans(
     } = await supabase.auth.getSession();
     userId = session?.user?.id;
 
-    if (userId) {
+    // Pure-algorithm mode calls no model, so it spends no credit — don't check
+    // a quota it can't consume, or an out-of-credits user gets locked out of
+    // plans that cost nothing to make.
+    if (userId && AI_PLANNER_ENABLED) {
       const { data: quota } = await supabase.rpc("check_ai_plan_quota", {
         p_user_id: userId,
       });
@@ -772,7 +811,7 @@ export async function generateAIPlans(
 
   // ── Increment usage after a successful generation ──
   // Fire-and-forget: bookkeeping must not gate rendering the finished plans.
-  if (userId) {
+  if (userId && AI_PLANNER_ENABLED) {
     const args = {
       p_user_id: userId,
       p_source: quotaSource === "subscription" ? "subscription" : quotaSource,
@@ -812,7 +851,10 @@ export async function generateAIPlansWithSkeletons(
     } = await supabase.auth.getSession();
     userId = session?.user?.id;
 
-    if (userId) {
+    // Pure-algorithm mode calls no model, so it spends no credit — don't check
+    // a quota it can't consume, or an out-of-credits user gets locked out of
+    // plans that cost nothing to make.
+    if (userId && AI_PLANNER_ENABLED) {
       const { data: quota } = await supabase.rpc("check_ai_plan_quota", {
         p_user_id: userId,
       });
@@ -845,7 +887,7 @@ export async function generateAIPlansWithSkeletons(
   );
 
   // Fire-and-forget: bookkeeping must not gate rendering the finished plans.
-  if (userId) {
+  if (userId && AI_PLANNER_ENABLED) {
     const args = {
       p_user_id: userId,
       p_source: quotaSource === "subscription" ? "subscription" : quotaSource,
@@ -933,6 +975,11 @@ export async function reshufflePlanMeals(
 
   const rerolled = reshuffleSkeleton(skeleton, params.people, params.context?.mealType);
   const base = skeletonToPlan(rerolled, params.context?.mealType);
+  // Pure-algorithm mode: `reshuffleSkeleton` already re-rolled the menu order
+  // and rebuilt every combo off it, so `base` IS the new shuffle. Return it
+  // instead of falling through to the "couldn't shuffle" throw below — that
+  // message exists for a failed model call, and there was no call.
+  if (!AI_PLANNER_ENABLED) return base;
   resetComboStats();
   try {
     // Same 120s bound as the generate path: the edge function's own retries can
@@ -1581,6 +1628,51 @@ function freshenRestaurantCombos(
   return out.length ? out : combos;
 }
 
+/**
+ * Venue combos built from the menu alone, with the same builder the planner's
+ * stops use — so the venue page, home tab and map produce meals exactly the way
+ * the plan tab does. Used when AI_PLANNER_ENABLED is off.
+ *
+ * `preselectedItems` is a bias, not a filter (see `buildStopCombos`), matching
+ * the edge prompt's "include these items if possible".
+ */
+async function deterministicVenueCombos(
+  restaurantName: string,
+  budget: number,
+  people: number,
+  preselectedItems: string[],
+  mealType: string,
+): Promise<MealOption[]> {
+  const { data: rest } = await supabase
+    .from("restaurants")
+    .select("id")
+    .ilike("name", restaurantName)
+    .maybeSingle();
+  if (!rest?.id) throw new Error("No menu data available for this restaurant.");
+
+  const items = (await getMenuItemsForRestaurants([rest.id])).get(rest.id) ?? [];
+  if (!items.length)
+    throw new Error("No menu data available for this restaurant.");
+
+  // Same evening rule the planner applies: no cappuccino with a dinner order.
+  const meal = mealType.trim().toLowerCase();
+  const excludeHot = meal === "dinner" || meal === "supper";
+
+  const combos = buildStopCombos(
+    shuffled(items, Math.random),
+    budget,
+    new Set<string>(),
+    Math.random,
+    people,
+    excludeHot,
+    new Set(preselectedItems.map((n) => n.trim().toLowerCase())),
+  );
+  // Same message the AI path throws — a menu whose cheapest complete order
+  // can't be built at this budget is the same answer either way.
+  if (!combos.length) throw new Error("No combos generated. Try a higher budget.");
+  return combos;
+}
+
 export async function generateRestaurantCombos(
   restaurantName: string,
   budget: number,
@@ -1589,6 +1681,20 @@ export async function generateRestaurantCombos(
   previousCombos: MealOption[] = [],
   mealType: string = "",
 ): Promise<MealOption[]> {
+  // Pure-algorithm mode. Deliberately skips every cache layer below: there's no
+  // ~20s edge call left to amortise (this is one query plus local work), the
+  // cron-warmed rows in `venue_combo_cache` are model output this mode exists to
+  // avoid, and building fresh each time is what makes "get more combos"
+  // genuinely re-roll rather than replay a cached set.
+  if (!AI_PLANNER_ENABLED) {
+    return freshenRestaurantCombos(
+      await deterministicVenueCombos(
+        restaurantName, budget, people, preselectedItems, mealType,
+      ),
+      previousCombos,
+    );
+  }
+
   const cacheKey = comboCacheKey(restaurantName, budget, people, mealType);
   // A request with no preselection and no reshuffle history is interchangeable
   // with any other for the same key — serve it straight from cache (instant),
@@ -1685,6 +1791,10 @@ export async function prefetchRestaurantCombos(
   people: number,
   concurrency = 5,
 ): Promise<void> {
+  // Nothing to warm in pure-algorithm mode: combos are built on demand and that
+  // path skips the cache entirely, so this would fire two queries per venue to
+  // fill a cache nobody reads. The tap it was hiding is now instant anyway.
+  if (!AI_PLANNER_ENABLED) return;
   const queue = [...restaurantNames];
   const started = Date.now();
   let warmed = 0;
@@ -1704,90 +1814,4 @@ export async function prefetchRestaurantCombos(
   console.log(
     `[ai-planner][prefetch] warmed ${warmed}/${restaurantNames.length} venues in ${Math.round((Date.now() - started) / 1000)}s`,
   );
-}
-
-// ─── Date Ideas from Nearby Venues ───────────────────────────────────────────
-
-export interface DateStop {
-  venue: string;
-  activity: string;
-  meal_options: MealOption[];
-  estimated_cost_usd: number;
-}
-
-export interface DateIdea {
-  idea_title: string;
-  tagline: string;
-  vibe: string;
-  stops: DateStop[];
-  total_estimated_spend: number;
-  pro_tip: string;
-}
-
-/**
- * Generate date ideas using ONLY the provided nearby venues.
- * @param nearbyVenues – list of { name, type, price } objects within the user's radius
- * @param budget – hard budget cap in USD
- * @param people – number of people (default 2)
- */
-export async function generateDateIdeas(
-  nearbyVenues: { name: string; type: string; price: string }[],
-  budget: number,
-  people: number = 2,
-  stops: number = 2,
-): Promise<DateIdea[]> {
-  if (nearbyVenues.length === 0)
-    throw new Error("No restaurants found in your radius. Try expanding it.");
-
-  // Build venue + menu context by fetching from Supabase in parallel
-  const venueContexts = await Promise.all(
-    nearbyVenues.map((v) => getMenuContextForRestaurant(v.name)),
-  );
-
-  const venueBlocks = nearbyVenues
-    .map((v, i) => {
-      const ctx = venueContexts[i];
-      return `--- ${v.name} ---
-Type: ${v.type}
-Price: ${v.price}
-Address: ${ctx.address}
-Rating: ${ctx.rating ?? "N/A"}/5
-Menu:
-${ctx.menu || "  No menu data"}`;
-    })
-    .join("\n\n");
-
-  const { data, error } = await supabase.functions.invoke("curate-vibe", {
-    body: {
-      action: "generateDateIdeas",
-      budget,
-      people,
-      stops,
-      venueBlocks,
-    },
-  });
-
-  if (error) {
-    warnPlannerOnce(
-      "date-ideas-edge-failed",
-      "[ai-planner] date ideas edge function failed",
-      error,
-    );
-    throw new Error("AI service error. Try again.");
-  }
-
-  const parsed = data?.data as { ideas: DateIdea[] };
-
-  if (
-    !parsed ||
-    !parsed.ideas ||
-    !Array.isArray(parsed.ideas) ||
-    parsed.ideas.length === 0
-  ) {
-    throw new Error(
-      "No date ideas generated. Try a higher budget or wider radius.",
-    );
-  }
-
-  return parsed.ideas;
 }

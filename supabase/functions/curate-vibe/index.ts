@@ -557,86 +557,6 @@ ${menuContext}
 ${preselectedItems && preselectedItems.length > 0 ? `\nIf possible, include these items the guest wants: ${preselectedItems.join(", ")}` : ""}${usedDishes.length > 0 ? `\nALREADY SUGGESTED in earlier rounds — do NOT reuse any of these dishes; choose different menu items so the guest gets fresh options: ${usedDishes.join(", ")}` : ""}
 
 Respond ONLY with the JSON object specified above — no prose before or after it.`;
-    } else if (action === "generateDateIdeas") {
-      const { budget, people, stops, venueBlocks } = body;
-      if (!budget || !people || !venueBlocks) {
-        throw new Error(
-          "Missing required parameters: budget, people, or venueBlocks.",
-        );
-      }
-
-      systemPrompt = `You are an expert date and dining planner for Harare, Zimbabwe.
-Create 3 distinct date ideas for ${people} people using ONLY the venues listed below.
-Total Budget for the entire outing: $${budget}
-Number of stops per date: ${stops || 2}
-
-Available Venues and Menus:
-${venueBlocks}
-
-${MEAL_COMPOSITION_RULES}
-
-━━━ CRITICAL RULES (never break these) ━━━
-
-1. FOOD VENUES ONLY: Every stop must be at a restaurant, café, bar, grill, or similar
-   food/drink establishment. Do NOT plan stops at pottery studios, gyms, shops, galleries,
-   or any venue that does not primarily serve food or drinks.
-   If a venue in the list above has no food menu items, SKIP it.
-
-2. FOOD ITEMS ONLY: Every "dish" in every meal_option MUST be an actual food or beverage.
-   NEVER list non-food products (pottery supplies, class fees, merchandise, etc.) as dishes.
-   Use only items visible in that venue's menu section above.
-
-3. SENSIBLE MEAL COMBOS: Each combo must be a complete, satisfying meal — not just random
-   cheap items. At minimum: one main dish, OR a food item + a drink.
-   NEVER: combos of only drinks, only sides, or items that don't go together.
-
-4. GEOGRAPHIC FLOW: Order stops so the date flows geographically — nearby venues grouped
-   together. Use the addresses provided to judge proximity.
-
-5. STAY ON MENU: Every dish must come from that venue's menu listed above. Do not invent
-   dish names or prices.
-
-6. BUDGET: The total spend across all stops should not exceed $${budget}.
-   Distribute the budget sensibly across stops.
-
-7. VARIETY: The 3 date ideas must feel meaningfully different in vibe, venue choices,
-   and overall experience.
-
-Respond ONLY with valid JSON exactly matching this structure:
-{
-  "ideas": [
-    {
-      "idea_title": "String (creative date name)",
-      "tagline": "String (one punchy line)",
-      "vibe": "String (e.g. romantic, lively, casual)",
-      "total_estimated_spend": Number,
-      "pro_tip": "String (practical local tip)",
-      "stops": [
-        {
-          "venue": "String (exact venue name from the list above)",
-          "activity": "String (what you'll do/eat there)",
-          "estimated_cost_usd": Number,
-          "meal_options": [
-            {
-              "combo_name": "String",
-              "combo_total": Number,
-              "items": [
-                { "dish": "String (real food/drink item)", "price": Number, "is_extra": false }
-              ]
-            },
-            {
-              "combo_name": "String",
-              "combo_total": Number,
-              "items": [
-                { "dish": "String", "price": Number, "is_extra": false }
-              ]
-            }
-          ]
-        }
-      ]
-    }
-  ]
-}`;
     } else if (action === "conciergeChat") {
       const { message, history, preferences, locationHint, timeContext, venueContext, currentUnderstanding } =
         body;
@@ -1068,7 +988,7 @@ Respond ONLY with valid JSON structure representing the plan.`;
     // Recompute every combo_total from its items (unit price × qty) — the model
     // routinely fumbles the arithmetic. The app recomputes client-side too, but
     // the edge output should be self-consistent for any consumer.
-    if (action === "composeItineraries" || action === "generateRestaurantCombos" || action === "generateDateIdeas") {
+    if (action === "composeItineraries" || action === "generateRestaurantCombos") {
       recomputeComboTotals(resultJson);
     }
 
