@@ -89,6 +89,10 @@ export interface ItineraryItem {
   /** Activity stops only: why there's no price ("Free with your visit" /
    *  "Price at door"). Shown instead of a dollar figure. */
   cost_note?: string;
+  /** The venue's own cuisine (or activity) tags — the same keys the chips are
+   *  scored against. Shown on the plan cards so a pick can be read as an answer
+   *  to what was tapped, instead of a name the user has to look up. */
+  venue_tags?: string[];
 }
 
 export interface AIPlan {

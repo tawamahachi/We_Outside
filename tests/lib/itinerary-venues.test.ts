@@ -10,6 +10,7 @@ vi.mock("../../lib/supabase", () => ({ supabase: {} }));
 
 import {
   assignItineraryVenues,
+  coverageNotes,
   slugsWithinRadius,
   type RestaurantListItem,
 } from "../../lib/restaurants";
@@ -432,5 +433,60 @@ describe("assignItineraryVenues · restaurant-first activity venues", () => {
     for (const p of plans) {
       expect(p.stops.filter((s) => s.isActivity).map((s) => s.restaurant.id)).toEqual([bowling.id]);
     }
+  });
+});
+
+describe("coverageNotes", () => {
+  // The report that produced this: "chinese" + "movies" inside a 3 km radius,
+  // where the pool holds neither. The picks were pizza and fried chicken and the
+  // screen said nothing about why.
+  const near = { lat: -17.83, lng: 31.05, radiusKm: 3 };
+
+  it("says when the requested activity has no venue in range, and offers to widen", () => {
+    const pool = Array.from({ length: 8 }, () => venue({ mealTypes: ["dinner"] }));
+    const plans = assignItineraryVenues(pool, { budget: 60, stops: 2, activities: ["movies"] }, () => 0);
+
+    const notes = coverageNotes(pool, { budget: 60, stops: 2, activities: ["movies"], near }, plans);
+
+    expect(notes.some((n) => /Movies/.test(n.text) && n.fix === "widen")).toBe(true);
+  });
+
+  it("stays quiet about the activity once a route actually got one", () => {
+    const cinema = venue({ menuItemCount: 0, activities: ["movies"] });
+    const pool = [cinema, ...Array.from({ length: 8 }, () => venue())];
+    const criteria = { budget: 60, stops: 2, activities: ["movies"] };
+
+    const notes = coverageNotes(pool, criteria, assignItineraryVenues(pool, criteria, () => 0));
+
+    expect(notes.some((n) => /Movies/.test(n.text))).toBe(false);
+  });
+
+  it("counts how many stops missed the cuisine, and how many kitchens existed", () => {
+    const pool = [
+      venue({ name: "Kow Lee", cuisines: ["chinese"] }),
+      ...Array.from({ length: 8 }, () => venue({ cuisines: ["italian"] })),
+    ];
+    const criteria = { budget: 60, stops: 2, cuisines: ["chinese"] };
+
+    const notes = coverageNotes(pool, criteria, assignItineraryVenues(pool, criteria, () => 0));
+
+    // 6 food stops across 3 variants, 1 of them Chinese → 5 misses, 1 kitchen.
+    expect(notes.some((n) => /Only 1 Chinese kitchen/.test(n.text) && /5 of 6 stops/.test(n.text))).toBe(true);
+  });
+
+  it("names the per-stop budget when the party total is spread thin", () => {
+    const pool = Array.from({ length: 8 }, () => venue());
+    const criteria = { budget: 15, stops: 2, people: 1 };
+
+    const notes = coverageNotes(pool, criteria, assignItineraryVenues(pool, criteria, () => 0));
+
+    expect(notes.some((n) => /\$8 a stop/.test(n.text))).toBe(true);
+  });
+
+  it("has nothing to say when everything asked for was delivered", () => {
+    const pool = Array.from({ length: 8 }, () => venue({ cuisines: ["italian"] }));
+    const criteria = { budget: 80, stops: 2, cuisines: ["italian"] };
+
+    expect(coverageNotes(pool, criteria, assignItineraryVenues(pool, criteria, () => 0))).toEqual([]);
   });
 });

@@ -44,6 +44,7 @@ import { RouteTimeline, SoftCard, PressableScale, DesktopContainer } from "@/com
 import { WebSafeSlider } from "@/components/WebSafeSlider";
 import { serif, sans, RADIUS, SOFT_SHADOW, SOFT_SHADOW_SM, DESKTOP_BREAKPOINT } from "@/lib/design";
 import { inferCurrentArea, loadStoredPrefs } from "@/lib/concierge";
+import { getPlanTagCounts, type PlanTagCounts } from "@/lib/restaurants";
 import { HOME_VIBE_LABELS } from "@/lib/vibes";
 import { Image } from "expo-image";
 import { brandMedia } from "@/lib/brand-assets";
@@ -200,6 +201,16 @@ export default function PlanScreen() {
   const [setupMealType, setSetupMealType] = useState("dinner");
   const [showCreditsModal, setShowCreditsModal] = useState(false);
   const [showSignInPrompt, setShowSignInPrompt] = useState(false);
+  // A radius drawn on the map rides in on the route params and then sticks — the
+  // plan tab stays mounted, so a circle drawn once silently bounded every later
+  // generation (that's how "Chinese + a cinema" came back as pizza and chicken:
+  // neither exists inside 3 km of town). Show it, and let it be switched off.
+  const [useRadius, setUseRadius] = useState(true);
+  const activeNear = useRadius ? near : undefined;
+  // How many venues sit behind each chip in the pool this generation would draw
+  // from. Null until loaded (and on failure) — chips fail OPEN, never blocked by
+  // a slow fetch.
+  const [tagCounts, setTagCounts] = useState<PlanTagCounts | null>(null);
 
   // Keyed off the param VALUES, not mount: the plan tab stays mounted once
   // visited, so a mount-only effect ignored every later hand-off from the map
@@ -241,10 +252,38 @@ export default function PlanScreen() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paramKey, authLoading]);
 
+  // Re-counted when the radius is toggled: "Movies" is real city-wide (2 cinemas)
+  // and empty inside 3 km of town, and the chip has to say which one it is.
+  useEffect(() => {
+    if (!showSetup) return;
+    let alive = true;
+    getPlanTagCounts(activeNear)
+      .then((counts) => { if (alive) setTagCounts(counts); })
+      .catch(() => {});
+    return () => { alive = false; };
+  // Fields, not the object: `activeNear` is rebuilt every render, so depending on
+  // it would refetch the whole pool on each keystroke-sized state change.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showSetup, activeNear?.lat, activeNear?.lng, activeNear?.radiusKm]);
+
+  // Drop selections the current pool can't serve — leaving a chip lit while the
+  // planner ignores it is the exact silence this screen is meant to end.
+  useEffect(() => {
+    if (!tagCounts) return;
+    const keep = (bucket: Record<string, number>) => (label: string) =>
+      (bucket[label.toLowerCase()] ?? 0) > 0;
+    setSetupCuisines((prev) => prev.filter(keep(tagCounts.cuisines)));
+    setSetupActivities((prev) => prev.filter(keep(tagCounts.activities)));
+    setSetupVibes((prev) => prev.filter(keep(tagCounts.vibes)));
+  }, [tagCounts]);
+
   const selectedPlan = useMemo(
     () => (selectedIndex == null ? null : (plans[selectedIndex] ?? null)),
     [plans, selectedIndex],
   );
+
+  // Generation-wide, so any skeleton carries the same list.
+  const planNotes = skeletons[0]?.notes ?? [];
 
   useEffect(() => {
     if (screenState !== "viewing" || !selectedPlan || selectedIndex == null) {
@@ -475,7 +514,7 @@ export default function PlanScreen() {
       cuisine: setupCuisines.map(titleCase).join(","),
       activity: setupActivities.join(",").toLowerCase(),
       mealType: setupMealType,
-      near,
+      near: activeNear,
     };
     setShowSetup(false);
     generate(p);
@@ -515,9 +554,10 @@ export default function PlanScreen() {
   );
 
   if (showSetup) {
-    const Chip = ({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) => (
+    const Chip = ({ label, active, onPress, disabled }: { label: string; active: boolean; onPress: () => void; disabled?: boolean }) => (
       <PressableScale
         onPress={onPress}
+        disabled={disabled}
         style={{
           paddingHorizontal: 15,
           paddingVertical: 9,
@@ -525,6 +565,7 @@ export default function PlanScreen() {
           borderWidth: 1,
           borderColor: active ? colors.textPrimary : colors.border,
           backgroundColor: active ? colors.textPrimary : colors.surface,
+          opacity: disabled ? 0.32 : 1,
         }}
       >
         <Text style={{ fontFamily: sans, fontSize: 12.5, fontWeight: "600", color: active ? colors.background : colors.textPrimary }}>
@@ -532,6 +573,18 @@ export default function PlanScreen() {
         </Text>
       </PressableScale>
     );
+
+    /** Nothing behind this chip in the pool the planner would use. Unknown counts
+     *  (still loading, or the fetch failed) leave every chip tappable. */
+    const empty = (bucket: keyof PlanTagCounts, label: string) =>
+      !!tagCounts && (tagCounts[bucket][label.toLowerCase()] ?? 0) === 0;
+    const anyEmpty =
+      !!tagCounts &&
+      [
+        ...CUISINE_CHIPS.map((c) => empty("cuisines", c)),
+        ...ACTIVITY_CHIPS.map((a) => empty("activities", a)),
+        ...HOME_VIBE_LABELS.map((v) => empty("vibes", v)),
+      ].some(Boolean);
 
     return (
       <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -551,6 +604,35 @@ export default function PlanScreen() {
               <Text style={{ fontStyle: "italic", color: colors.accent }}>your evening.</Text>
             </Text>
           </View>
+
+          {anyEmpty ? (
+            <View style={{ paddingHorizontal: 20, marginTop: 18 }}>
+              <Text style={{ fontFamily: sans, fontSize: 12, color: colors.textSecondary, lineHeight: 18 }}>
+                Dimmed chips have no venues {activeNear ? `within ${activeNear.radiusKm} km` : "in the guide"} yet.
+              </Text>
+            </View>
+          ) : null}
+
+          {/* Active map radius — the one filter the user didn't set on this screen */}
+          {near ? (
+            <View style={{ paddingHorizontal: 20, marginTop: 20 }}>
+              <SoftCard
+                flat
+                fill={useRadius ? "rgba(201,110,63,0.1)" : colors.surface}
+                onPress={() => setUseRadius((v) => !v)}
+                contentStyle={{ padding: 14, flexDirection: "row", alignItems: "center", gap: 10 }}
+              >
+                <Text style={{ fontFamily: sans, fontSize: 12.5, color: colors.textPrimary, flex: 1 }}>
+                  {useRadius
+                    ? `Only searching within ${near.radiusKm} km of your map pin`
+                    : "Searching all of Harare"}
+                </Text>
+                <Text style={{ fontFamily: sans, fontSize: 12, fontWeight: "700", color: colors.accent }}>
+                  {useRadius ? "SEARCH EVERYWHERE" : "USE MY RADIUS"}
+                </Text>
+              </SoftCard>
+            </View>
+          ) : null}
 
           {/* Meal type */}
             <Animated.View entering={FadeInDown.duration(220).springify()} style={{ paddingHorizontal: 20, marginTop: 28 }}>
@@ -638,6 +720,7 @@ export default function PlanScreen() {
                   <Chip
                     key={v}
                     label={titleCase(v)}
+                    disabled={empty("vibes", v)}
                     active={setupVibes.includes(v)}
                     onPress={() =>
                       setSetupVibes((prev) =>
@@ -659,6 +742,7 @@ export default function PlanScreen() {
                 <Chip
                   key={c}
                   label={titleCase(c)}
+                  disabled={empty("cuisines", c)}
                   active={setupCuisines.includes(c)}
                   onPress={() =>
                     setSetupCuisines((prev) =>
@@ -741,6 +825,7 @@ export default function PlanScreen() {
                   <Chip
                     key={a}
                     label={titleCase(a)}
+                    disabled={empty("activities", a)}
                     active={setupActivities.includes(a)}
                     onPress={() =>
                       setSetupActivities((prev) =>
@@ -906,6 +991,31 @@ export default function PlanScreen() {
             </View>
           ) : null}
 
+          {/* What the picks couldn't honour. The selector is best-effort by
+              design; saying so is what turns "random results" into an answer. */}
+          {planNotes.length ? (
+            <View style={{ marginHorizontal: 20, marginBottom: 16, borderRadius: RADIUS.soft, backgroundColor: colors.surface, padding: 14, gap: 6, ...SOFT_SHADOW_SM }}>
+              {planNotes.map((note, i) => (
+                <Text key={i} style={{ fontFamily: sans, fontSize: 12.5, color: colors.textSecondary, lineHeight: 18 }}>
+                  {note.text}
+                </Text>
+              ))}
+              {planNotes.some((n) => n.fix === "widen") ? (
+                <Pressable
+                  onPress={() => {
+                    setUseRadius(false);
+                    generate({ ...lastGenParamsRef.current, near: undefined });
+                  }}
+                  style={{ alignSelf: "flex-start", marginTop: 4 }}
+                >
+                  <Text style={{ fontFamily: sans, fontSize: 12.5, fontWeight: "700", color: colors.accent }}>
+                    Search all of Harare instead →
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
+
           {plans.map((plan, index) => (
             <AnimatedPressable
               // Index, not title: the polish pass rewrites plan_title, and a
@@ -946,11 +1056,22 @@ export default function PlanScreen() {
                   </Text>
                 </View>
 
-                <View style={{ padding: 16, gap: 7 }}>
+                <View style={{ padding: 16, gap: 10 }}>
                   {plan.itinerary.map((item, itemIndex) => (
-                    <View key={`${item.location}-${itemIndex}`} style={{ flexDirection: "row", alignItems: "center" }}>
-                      <Text style={{ fontFamily: sans, fontSize: 12.5, color: colors.textSecondary, flex: 1 }} numberOfLines={1}>
+                    <View key={`${item.location}-${itemIndex}`}>
+                      <Text style={{ fontFamily: sans, fontSize: 12.5, color: colors.textSecondary }} numberOfLines={1}>
                         {itemIndex + 1}. {item.location}
+                      </Text>
+                      {/* Why this venue: the same tags the chips are scored on,
+                          plus what the stop costs. Without it a pick is just a
+                          name the user has to go and look up. */}
+                      <Text style={{ fontFamily: sans, fontSize: 11, color: colors.accent, marginTop: 2 }} numberOfLines={1}>
+                        {[
+                          ...(item.venue_tags ?? []).map(titleCase),
+                          item.is_activity ? item.cost_note ?? `$${item.estimated_cost_usd}` : `~$${item.estimated_cost_usd}`,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </Text>
                     </View>
                   ))}

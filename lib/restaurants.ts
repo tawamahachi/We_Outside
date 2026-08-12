@@ -1430,6 +1430,16 @@ export interface ItineraryPlanSkeleton {
   title: string;
   tagline: string;
   stops: ItineraryStopPlan[];
+  /** Constraints this generation could NOT honour (see `coverageNotes`). Same
+   *  array on every variant — it describes the round, not the route. */
+  notes?: PlanNote[];
+}
+
+export interface PlanNote {
+  /** One user-facing sentence. */
+  text: string;
+  /** The only repair on offer: drop the map radius and search city-wide. */
+  fix?: "widen";
 }
 
 export interface ItineraryCriteria {
@@ -2005,6 +2015,129 @@ export function assignItineraryVenues(
   return plans;
 }
 
+export interface PlanTagCounts {
+  /** Food venues per cuisine key — a cuisine on a menuless venue can't feed a stop. */
+  cuisines: Record<string, number>;
+  /** Venues per activity key, menuless included (a cinema is the normal case). */
+  activities: Record<string, number>;
+  vibes: Record<string, number>;
+}
+
+/**
+ * How many venues actually sit behind each chip, in the pool the planner would
+ * draw from — so the setup screen can grey out what it cannot deliver rather
+ * than accepting the tap and quietly ignoring it.
+ *
+ * `near` matters: the same "Movies" chip is real city-wide (2 cinemas) and empty
+ * inside a 3 km circle, which is exactly the mismatch that made the picks read
+ * as random. Counted the same way `assignItineraryVenues` pools venues.
+ */
+export async function getPlanTagCounts(
+  near?: { lat: number; lng: number; radiusKm: number },
+): Promise<PlanTagCounts> {
+  const [pool0, mapRows] = await Promise.all([
+    getAllRestaurants({ includeMenuless: true }),
+    near ? getMapFeed() : Promise.resolve([] as MapLocationViewRow[]),
+  ]);
+  let pool = pool0;
+  if (near) {
+    const inRange = slugsWithinRadius(mapRows, near);
+    pool = pool.filter((r) => inRange.has(r.slug));
+  }
+
+  const counts: PlanTagCounts = { cuisines: {}, activities: {}, vibes: {} };
+  const bump = (bucket: Record<string, number>, keys: string[]) => {
+    for (const key of keys) bucket[key] = (bucket[key] ?? 0) + 1;
+  };
+  for (const r of pool) {
+    bump(counts.activities, r.activities);
+    if (!isFoodVenue(r)) continue;
+    bump(counts.cuisines, r.cuisines);
+    bump(counts.vibes, r.vibes);
+  }
+  return counts;
+}
+
+/** "chinese", "roller skating" → "Chinese", "Roller skating". */
+function tagLabel(tag: string): string {
+  return tag.charAt(0).toUpperCase() + tag.slice(1);
+}
+
+/** ["chinese","thai"] → "Chinese or Thai". */
+function tagPhrase(tags: string[]): string {
+  const labels = tags.map(tagLabel);
+  return labels.length <= 1
+    ? (labels[0] ?? "")
+    : `${labels.slice(0, -1).join(", ")} or ${labels[labels.length - 1]}`;
+}
+
+/**
+ * What the guest asked for that this pool could not deliver.
+ *
+ * Selection is best-effort by design — an off-cuisine venue beats no plan at all
+ * — but silently answering "Chinese + a cinema" with pizza and fried chicken is
+ * exactly what makes the results read as random. The scoring is fine; the
+ * *silence* is the bug. Say what got dropped, and (inside a drawn radius, the
+ * usual culprit) offer the one repair that helps.
+ *
+ * Pure — takes the pool the selector actually drew from, so "in range" means the
+ * same thing here as it did there.
+ */
+export function coverageNotes(
+  pool: RestaurantListItem[],
+  criteria: ItineraryCriteria,
+  plans: RawItineraryPlan[],
+): PlanNote[] {
+  const notes: PlanNote[] = [];
+  if (!plans.length) return notes;
+  const fix = criteria.near ? ("widen" as const) : undefined;
+  const where = criteria.near ? `within ${criteria.near.radiusKm} km` : "in the pool";
+
+  // Activities: one stop max per route by design, so the only honest complaint
+  // is "not a single route got one".
+  const activities = criteria.activities ?? [];
+  if (activities.length && !plans.some((p) => p.stops.some((s) => s.isActivity))) {
+    notes.push({
+      text: `No ${tagPhrase(activities)} venue ${where} — these routes are food only.`,
+      fix,
+    });
+  }
+
+  const cuisines = criteria.cuisines ?? [];
+  if (cuisines.length) {
+    const foodStops = plans.flatMap((p) => p.stops.filter((s) => !s.isActivity));
+    const missed = foodStops.filter(
+      (s) => !s.restaurant.cuisines.some((c) => cuisines.includes(c)),
+    ).length;
+    if (foodStops.length && missed) {
+      const available = pool.filter(
+        (r) => isFoodVenue(r) && r.cuisines.some((c) => cuisines.includes(c)),
+      ).length;
+      notes.push({
+        text: available
+          ? `Only ${available} ${tagPhrase(cuisines)} ${available === 1 ? "kitchen" : "kitchens"} ${where}, so ${missed} of ${foodStops.length} stops are the nearest thing.`
+          : `No ${tagPhrase(cuisines)} kitchen ${where} — showing the closest matches instead.`,
+        fix,
+      });
+    }
+  }
+
+  // Budget realism: the slider is a PARTY total split across stops, so $15 over
+  // two stops is $8 a stop — worth saying before the combos disappoint.
+  const foodStopCount = Math.max(
+    ...plans.map((p) => p.stops.filter((s) => !s.isActivity).length),
+  );
+  const perStop = Math.round(criteria.budget / Math.max(foodStopCount, 1));
+  if (foodStopCount > 0 && perStop < 12) {
+    const party = Math.max(1, criteria.people ?? 2);
+    notes.push({
+      text: `$${criteria.budget} across ${foodStopCount} ${foodStopCount === 1 ? "stop" : "stops"} is about $${perStop} a stop for ${party === 1 ? "1 person" : `${party} people`} — expect quick bites, not sit-down mains.`,
+    });
+  }
+
+  return notes;
+}
+
 /**
  * Select venues for 3 distinct plan options, then fetch menus and build combos.
  * Wraps the pure `assignItineraryVenues` with DB I/O.
@@ -2150,11 +2283,15 @@ export async function selectItineraryVenues(
   const usedItemsByVenue = new Map<string, Set<string>>();
   const eveningMeal = /^(dinner|supper)$/.test(criteria.mealType?.trim().toLowerCase() ?? "");
   const tags = criteria.cuisines ?? [];
+  // Computed against the same `pool` the picks came from, after the feedability
+  // retry — so it describes the venues the user is actually being shown.
+  const notes = coverageNotes(pool, criteria, rawByVariant);
 
   return rawByVariant.map(({ variant, stops: rawStops }) => ({
     variant,
     title: VARIANT_COPY[variant].title,
     tagline: VARIANT_COPY[variant].tagline,
+    notes,
     stops: rawStops.map((s): ItineraryStopPlan => {
       // Sanitised here, once, so no downstream consumer (prompt, timeline chip)
       // has to remember that this string was written by venue staff.

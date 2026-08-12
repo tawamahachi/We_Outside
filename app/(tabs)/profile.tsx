@@ -10,21 +10,17 @@ import {
 import { useFocusEffect, useRouter } from "expo-router";
 import {
   Settings,
-  Brain,
   LogIn,
   Share2,
   RefreshCw,
   CheckCircle2,
   LogOut,
-  Store,
 } from "lucide-react-native";
 import { useState, useEffect, useCallback } from "react";
 import { Image } from "expo-image";
 import { venueImageSource, getVenueFeed } from "@/lib/restaurants";
-import Svg, { Polygon, Circle, Line, G, Text as SvgText } from "react-native-svg";
 import { useAuth } from "@/context/AuthContext";
 import { getSaved } from "@/lib/favourites";
-import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/context/ThemeContext";
 import {
   buildShareUrl,
@@ -49,33 +45,6 @@ interface SavedEntry {
   slug: string;
   name: string;
   savedAt: string;
-}
-
-const TASTE_AXES: { label: string; vibeKeys: string[] }[] = [
-  { label: "Chill",  vibeKeys: ["chill", "cozy", "intimate", "rustic", "minimalist", "indoor"] },
-  { label: "Party",  vibeKeys: ["lively", "chaotic", "buzzing", "late night", "group hangout", "cocktails"] },
-  { label: "Dining", vibeKeys: ["fine dining", "date night", "romantic", "upscale", "business", "brunch"] },
-  { label: "Views",  vibeKeys: ["outdoor", "rooftop", "garden", "waterfront"] },
-  { label: "Street", vibeKeys: ["quick grab", "casual", "family", "hidden gem", "artsy", "trendy"] },
-];
-
-// Floor keeps zero-score axes off the exact center; otherwise a profile that
-// only hits one axis renders as a bare line instead of a polygon.
-const RADAR_MIN = 0.12;
-
-function radarCoord(score: number, i: number): { x: number; y: number } {
-  const angle = ((-90 + 72 * i) * Math.PI) / 180;
-  const r = (RADAR_MIN + (1 - RADAR_MIN) * Math.max(score, 0)) * 80;
-  return { x: 100 + r * Math.cos(angle), y: 100 + r * Math.sin(angle) };
-}
-
-function radarPoints(scores: number[]): string {
-  return scores
-    .map((s, i) => {
-      const { x, y } = radarCoord(s, i);
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(" ");
 }
 
 function SectionTitle({ children }: { children: string }) {
@@ -110,9 +79,6 @@ export default function ProfileScreen() {
   const [summary, setSummary] = useState<GamificationSummary | null>(null);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [refreshing, setRefreshing] = useState(false);
-  const [vibeScores, setVibeScores] = useState<number[] | null>(null);
-  const [vibeVisitCount, setVibeVisitCount] = useState(0);
-  const [vibeLoading, setVibeLoading] = useState(false);
 
   const loadSaved = useCallback(async () => {
     try { setSaved(await getSaved()); } catch { setSaved([]); }
@@ -133,77 +99,12 @@ export default function ProfileScreen() {
     try { setLeaderboard(await getMonthlyLeaderboard(8)); } catch { setLeaderboard([]); }
   }, []);
 
-  const loadVibeScores = useCallback(async () => {
-    if (!user) { setVibeScores(null); return; }
-    setVibeLoading(true);
-    try {
-      // Try actual visits first
-      const { data: visitRows } = await supabase
-        .from("user_visits")
-        .select("restaurant_id")
-        .eq("user_id", user.id)
-        .limit(200);
-
-      let restaurantIds = [...new Set(
-        (visitRows ?? []).map((v) => v.restaurant_id).filter((id): id is string => !!id),
-      )];
-      let dataCount = restaurantIds.length;
-
-      // Fall back to saved spots if no visit history
-      if (restaurantIds.length === 0) {
-        const { data: savedRows } = await supabase
-          .from("user_saved_spots")
-          .select("restaurant_id")
-          .eq("user_id", user.id)
-          .limit(100);
-        restaurantIds = [...new Set(
-          (savedRows ?? []).map((r) => r.restaurant_id).filter((id): id is string => !!id),
-        )];
-        dataCount = restaurantIds.length;
-      }
-
-      if (restaurantIds.length === 0) {
-        setVibeScores(null);
-        setVibeVisitCount(0);
-        return;
-      }
-
-      // vibes column added by migration; not in generated types, cast the result
-      const { data: rData } = await supabase
-        .from("restaurants")
-        .select("id, vibes" as "id")
-        .in("id", restaurantIds);
-
-      const withVibes = (rData ?? []) as { id: string; vibes?: string[] | null }[];
-
-      const counts = TASTE_AXES.map(() => 0);
-      for (const r of withVibes) {
-        const vibes = Array.isArray(r.vibes) ? r.vibes : [];
-        for (let i = 0; i < TASTE_AXES.length; i++) {
-          if (vibes.some((v) => TASTE_AXES[i].vibeKeys.includes(v))) counts[i]++;
-        }
-      }
-
-      const total = counts.reduce((a, b) => a + b, 0);
-      if (total === 0) { setVibeScores(null); return; }
-
-      const max = Math.max(...counts);
-      setVibeScores(counts.map((c) => c / max));
-      setVibeVisitCount(dataCount);
-    } catch {
-      setVibeScores(null);
-    } finally {
-      setVibeLoading(false);
-    }
-  }, [user]);
-
   useEffect(() => {
     loadSaved();
     loadPlans();
     loadSummary();
     loadLeaderboard();
-    loadVibeScores();
-  }, [loadLeaderboard, loadPlans, loadSaved, loadSummary, loadVibeScores]);
+  }, [loadLeaderboard, loadPlans, loadSaved, loadSummary]);
 
   useFocusEffect(
     useCallback(() => {
@@ -232,8 +133,8 @@ export default function ProfileScreen() {
 
   const refreshProfile = useCallback(async () => {
     setRefreshing(true);
-    try { await Promise.all([loadSaved(), loadPlans(), loadSummary(), loadLeaderboard(), loadVibeScores(), refreshCredits()]); } finally { setRefreshing(false); }
-  }, [loadLeaderboard, loadPlans, loadSaved, loadSummary, loadVibeScores, refreshCredits]);
+    try { await Promise.all([loadSaved(), loadPlans(), loadSummary(), loadLeaderboard(), refreshCredits()]); } finally { setRefreshing(false); }
+  }, [loadLeaderboard, loadPlans, loadSaved, loadSummary, refreshCredits]);
 
   function asRouteParams(input: SavedPlanRecord["input_params"]) {
     return {
@@ -318,7 +219,7 @@ export default function ProfileScreen() {
                   {user.user_metadata?.full_name ?? "User"}
                 </Text>
                 <Text style={{ fontFamily: sans, fontSize: 12, color: colors.textSecondary, marginTop: 2 }}>
-                  Member since {memberSince} · {eveningsOut} evenings out
+                  Member since {memberSince} Â· {eveningsOut} evenings out
                 </Text>
               </View>
             </View>
@@ -347,7 +248,7 @@ export default function ProfileScreen() {
                 />
               </View>
               <Text style={{ fontFamily: sans, fontSize: 11, color: "#9B8E87", marginTop: 12, lineHeight: 16 }}>
-                1 credit = 1 instant plan · refills at midnight
+                1 credit = 1 instant plan Â· refills at midnight
               </Text>
               <Text style={{ fontFamily: sans, fontSize: 11, color: "#6B5E57", marginTop: 2 }}>
                 This week: {credits.usedWeek} of {credits.weeklyLimit} used
@@ -397,73 +298,6 @@ export default function ProfileScreen() {
               )}
             </View>
 
-            {/* Vibe insights */}
-            <View>
-              <SectionTitle>Vibe insights</SectionTitle>
-              <SoftCard contentStyle={{ padding: 0, overflow: "hidden" }}>
-                {vibeLoading ? (
-                  <View style={{ padding: 24, alignItems: "center" }}>
-                    <ShimmerSkeleton width={220} height={220} radius={12} />
-                  </View>
-                ) : vibeScores === null ? (
-                  <View style={{ padding: 32, alignItems: "center" }}>
-                    <Brain size={28} color={colors.border} style={{ marginBottom: 10 }} />
-                    <Text style={{ fontFamily: serif, fontSize: 15, fontWeight: "600", color: colors.textSecondary, marginBottom: 6 }}>
-                      No taste map yet
-                    </Text>
-                    <Text style={{ fontFamily: sans, fontSize: 12, color: colors.textSecondary, textAlign: "center", lineHeight: 18 }}>
-                      Log visits or save spots to see your vibe profile.
-                    </Text>
-                  </View>
-                ) : (
-                  <View style={{ padding: 24, alignItems: "center" }}>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 18, alignSelf: "flex-start" }}>
-                      <Brain size={15} color={colors.textSecondary} />
-                      <Text style={{ fontFamily: sans, fontSize: 11, fontWeight: "700", color: colors.textSecondary, letterSpacing: 0.5 }}>
-                        Taste map ({vibeVisitCount} {vibeVisitCount === 1 ? "venue" : "venues"})
-                      </Text>
-                    </View>
-                    <Svg width={220} height={220} viewBox="0 0 200 200">
-                      <G opacity={0.2}>
-                        <Polygon points="100,20 176,75 147,164 53,164 24,75" fill="none" stroke={colors.textPrimary} strokeWidth="0.5" />
-                        <Polygon points="100,60 138,87.5 123.5,132 76.5,132 62,87.5" fill="none" stroke={colors.textPrimary} strokeWidth="0.5" />
-                        <Polygon points="100,80 119,93.75 111.75,116 88.25,116 81,93.75" fill="none" stroke={colors.textPrimary} strokeWidth="0.5" />
-                        <Line x1="100" y1="100" x2="100" y2="20" stroke={colors.textPrimary} strokeWidth="0.5" strokeDasharray="3,3" />
-                        <Line x1="100" y1="100" x2="176" y2="75" stroke={colors.textPrimary} strokeWidth="0.5" strokeDasharray="3,3" />
-                        <Line x1="100" y1="100" x2="147" y2="164" stroke={colors.textPrimary} strokeWidth="0.5" strokeDasharray="3,3" />
-                        <Line x1="100" y1="100" x2="53" y2="164" stroke={colors.textPrimary} strokeWidth="0.5" strokeDasharray="3,3" />
-                        <Line x1="100" y1="100" x2="24" y2="75" stroke={colors.textPrimary} strokeWidth="0.5" strokeDasharray="3,3" />
-                      </G>
-                      <Polygon
-                        points={radarPoints(vibeScores)}
-                        fill={`${colors.accent}18`}
-                        stroke={colors.accent}
-                        strokeWidth="1.5"
-                        strokeLinejoin="round"
-                      />
-                      {vibeScores.map((score, i) => {
-                        const { x, y } = radarCoord(score, i);
-                        return (
-                          <Circle
-                            key={i}
-                            cx={x}
-                            cy={y}
-                            r={score > 0.05 ? 4 : 2}
-                            fill={colors.accent}
-                          />
-                        );
-                      })}
-                      <SvgText x="100" y="12" textAnchor="middle" fontSize="7" fill={colors.textSecondary}>Chill</SvgText>
-                      <SvgText x="182" y="74" textAnchor="start" fontSize="7" fill={colors.textSecondary}>Party</SvgText>
-                      <SvgText x="148" y="178" textAnchor="middle" fontSize="7" fill={colors.textSecondary}>Dining</SvgText>
-                      <SvgText x="52" y="178" textAnchor="middle" fontSize="7" fill={colors.textSecondary}>Views</SvgText>
-                      <SvgText x="4" y="74" textAnchor="start" fontSize="7" fill={colors.textSecondary}>Street</SvgText>
-                    </Svg>
-                  </View>
-                )}
-              </SoftCard>
-            </View>
-
             {/* My plans */}
             <View>
               <SectionTitle>My plans</SectionTitle>
@@ -496,7 +330,7 @@ export default function ProfileScreen() {
                             {plan.title}
                           </Text>
                           <Text style={{ fontFamily: sans, fontSize: 12, color: colors.textSecondary, marginTop: 5 }}>
-                            ${plan.total_estimated_spend.toFixed(2)} · {plan.people === 1 ? "1 person" : `${plan.people} people`} · {plan.stops} stop{plan.stops === 1 ? "" : "s"}
+                            ${plan.total_estimated_spend.toFixed(2)} Â· {plan.people === 1 ? "1 person" : `${plan.people} people`} Â· {plan.stops} stop{plan.stops === 1 ? "" : "s"}
                           </Text>
                         </View>
                         <View style={{
@@ -554,21 +388,6 @@ export default function ProfileScreen() {
                 </View>
               )}
             </View>
-
-            {/* Venue portal. Shown to everyone, not just confirmed owners: this
-                is the only in-app door to the claim flow, so gating it on
-                already having a claim would hide it from exactly the people who
-                need it. Nothing leaks — /venue lists only venues owns_venue()
-                grants, so a diner who taps through sees an empty state. */}
-            <Pressable
-              onPress={() => { tapHaptic().catch(() => {}); router.push("/venue" as any); }}
-              style={{ borderRadius: RADIUS.soft, borderWidth: 1, borderColor: colors.border, paddingVertical: 12, alignItems: "center", flexDirection: "row", justifyContent: "center", gap: 8 }}
-            >
-              <Store size={14} color={colors.textSecondary} />
-              <Text style={{ fontFamily: sans, fontSize: 12, fontWeight: "600", color: colors.textSecondary }}>
-                Own a venue? Manage it here
-              </Text>
-            </Pressable>
 
             {/* Sign out */}
             <Pressable
