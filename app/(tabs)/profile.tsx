@@ -347,7 +347,7 @@ export default function ProfileScreen() {
                 />
               </View>
               <Text style={{ fontFamily: sans, fontSize: 11, color: "#9B8E87", marginTop: 12, lineHeight: 16 }}>
-                1 credit = 1 instant plan or concierge chat · refills at midnight
+                1 credit = 1 instant plan · refills at midnight
               </Text>
               <Text style={{ fontFamily: sans, fontSize: 11, color: "#6B5E57", marginTop: 2 }}>
                 This week: {credits.usedWeek} of {credits.weeklyLimit} used

@@ -157,7 +157,7 @@ export function CreditsModal({ visible, onDismiss }: CreditsModalProps) {
                 }}
               >
                 This week: {credits.usedWeek}/{credits.weeklyLimit} used • 1
-                credit = 1 instant plan or 1 concierge chat
+                credit = 1 instant plan
               </Text>
             </View>
           </View>

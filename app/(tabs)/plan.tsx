@@ -9,7 +9,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { ArrowLeft, MessageCircleMore, RefreshCw } from "lucide-react-native";
+import { ArrowLeft, RefreshCw } from "lucide-react-native"; // + MessageCircleMore when concierge returns
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   FadeIn,
@@ -481,18 +481,19 @@ export default function PlanScreen() {
     generate(p);
   }
 
+  // ponytail: concierge is off — handoff disabled with its CTA below.
   // Bigger nights (3+ stops) are the concierge's job — hand over the current
   // selections as a seed message so Tari starts with full context.
-  function handleBigNight() {
-    const parts = [
-      `Plan me a night out for ${setupPeople} ${setupPeople === 1 ? "person" : "people"} with a total budget of $${setupBudget}`,
-    ];
-    if (setupVibes.length) parts.push(`${setupVibes.join(", ").toLowerCase()} vibe`);
-    if (setupCuisines.length) parts.push(`cuisines: ${setupCuisines.map(titleCase).join(", ")}`);
-    if (setupActivities.length) parts.push(`activities: ${setupActivities.join(", ").toLowerCase()}`);
-    const seed = `${parts.join(", ")} — I want to hit at least 3 different spots.`;
-    router.push({ pathname: "/concierge", params: { seed } });
-  }
+  // function handleBigNight() {
+  //   const parts = [
+  //     `Plan me a night out for ${setupPeople} ${setupPeople === 1 ? "person" : "people"} with a total budget of $${setupBudget}`,
+  //   ];
+  //   if (setupVibes.length) parts.push(`${setupVibes.join(", ").toLowerCase()} vibe`);
+  //   if (setupCuisines.length) parts.push(`cuisines: ${setupCuisines.map(titleCase).join(", ")}`);
+  //   if (setupActivities.length) parts.push(`activities: ${setupActivities.join(", ").toLowerCase()}`);
+  //   const seed = `${parts.join(", ")} — I want to hit at least 3 different spots.`;
+  //   router.push({ pathname: "/concierge", params: { seed } });
+  // }
 
   // ── Circular icon button ──
   const circleBtn = {
@@ -751,7 +752,7 @@ export default function PlanScreen() {
               </View>
             </Animated.View>
 
-          {/* Bigger night? → concierge */}
+          {/* Bigger night? → concierge (ponytail: hidden while concierge is off)
           <View style={{ paddingHorizontal: 20, marginTop: 32 }}>
             <SoftCard fill={colors.surface} onPress={handleBigNight} contentStyle={{ padding: 18 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
@@ -770,6 +771,7 @@ export default function PlanScreen() {
               </View>
             </SoftCard>
           </View>
+          */}
           </DesktopContainer>
         </ScrollView>
 

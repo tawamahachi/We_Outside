@@ -17,6 +17,7 @@ import { comboTotal, foldDuplicateItems, itemLineTotal, itemQty, portionCount } 
 import {
   selectItineraryVenues,
   buildStopCombos,
+  dishesMatchingTags,
   shuffled,
   looksLikeDrinkName,
   isAnchorDish,
@@ -927,6 +928,9 @@ export function reshuffleSkeleton(
   skeleton: ItineraryPlanSkeleton,
   people: number,
   mealType?: string | null,
+  /** Cuisine/craving chips — same dish bias the first generation applied, so a
+   *  reshuffle doesn't quietly drop back to an un-filtered menu. */
+  tags: string[] = [],
 ): ItineraryPlanSkeleton {
   const evening = /^(dinner|supper)$/.test(String(mealType ?? "").trim().toLowerCase());
   return {
@@ -937,6 +941,7 @@ export function reshuffleSkeleton(
       const excludeHot = evening && s.role !== "dessert" && s.role !== "cafe";
       const fallbackMealOptions = buildStopCombos(
         items, s.stopBudget, new Set<string>(), Math.random, people, excludeHot,
+        dishesMatchingTags(items, tags),
       );
       // A menu too thin to rebuild keeps the original sets rather than none.
       return { ...s, menuItems: items, fallbackMealOptions: fallbackMealOptions.length ? fallbackMealOptions : s.fallbackMealOptions };
@@ -976,7 +981,9 @@ export async function reshufflePlanMeals(
       )
     : [];
 
-  const rerolled = reshuffleSkeleton(skeleton, params.people, params.context?.mealType);
+  const rerolled = reshuffleSkeleton(
+    skeleton, params.people, params.context?.mealType, parseTagCsv(params.cuisine),
+  );
   const base = skeletonToPlan(rerolled, params.context?.mealType);
   // Pure-algorithm mode: `reshuffleSkeleton` already re-rolled the menu order
   // and rebuilt every combo off it, so `base` IS the new shuffle. Return it

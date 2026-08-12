@@ -19,6 +19,7 @@ import {
 import { getExcludedRestaurantSlugs } from "./user-settings";
 import { supabase } from "./supabase";
 import {
+  CUISINE_REGEXES,
   classifyActivities,
   classifyCuisines,
   classifyMealTypes,
@@ -1666,6 +1667,39 @@ export function buildStopCombos(
 }
 
 /**
+ * Dish names on this menu that read as one of the tags the guest tapped
+ * (cuisine chips, and the craving keys the browse rail uses) — fed to
+ * `buildStopCombos` as `preferNames`, so picking "Italian" biases the sets
+ * toward the pasta rather than the T-bone. A bias, not a filter: the venue was
+ * already chosen for those tags (`rankFoodCandidates` +100), and a menu with no
+ * matching line still gets a proper meal.
+ *
+ * Both taxonomies, because the chips straddle them: CUISINE_REGEXES knows
+ * "tikka" is Indian, FOOD_CATEGORY_KEYWORDS knows a brownie is a dessert (the
+ * cuisine regex only matches the literal word "dessert").
+ */
+export function dishesMatchingTags(
+  items: PlanMenuItem[],
+  tags: string[],
+): Set<string> {
+  const tests: Array<(name: string) => boolean> = [];
+  for (const raw of tags) {
+    const key = raw.trim().toLowerCase();
+    const re = CUISINE_REGEXES[key];
+    if (re) tests.push((n) => re.test(n));
+    const words = FOOD_CATEGORY_KEYWORDS[key];
+    if (words) tests.push((n) => words.some((w) => n.includes(w)));
+  }
+  const out = new Set<string>();
+  if (!tests.length) return out;
+  for (const item of items) {
+    const name = item.name.trim().toLowerCase();
+    if (tests.some((t) => t(name))) out.add(name);
+  }
+  return out;
+}
+
+/**
  * How far below the best score a venue may still be sampled. Kept below the
  * cuisine-match bonus (100) so randomised variety never crosses a category gap:
  * an on-cuisine spot is never swapped for an off-cuisine one while matches
@@ -2115,6 +2149,7 @@ export async function selectItineraryVenues(
 
   const usedItemsByVenue = new Map<string, Set<string>>();
   const eveningMeal = /^(dinner|supper)$/.test(criteria.mealType?.trim().toLowerCase() ?? "");
+  const tags = criteria.cuisines ?? [];
 
   return rawByVariant.map(({ variant, stops: rawStops }) => ({
     variant,
@@ -2143,7 +2178,10 @@ export async function selectItineraryVenues(
         ...s,
         promo,
         menuItems: items,
-        fallbackMealOptions: buildStopCombos(items, s.stopBudget, usedItems, Math.random, people, excludeHot),
+        fallbackMealOptions: buildStopCombos(
+          items, s.stopBudget, usedItems, Math.random, people, excludeHot,
+          dishesMatchingTags(items, tags),
+        ),
       };
     }),
   }));

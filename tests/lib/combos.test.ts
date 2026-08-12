@@ -11,6 +11,7 @@ vi.mock("../../lib/supabase", () => ({ supabase: {} }));
 import {
   buildStopCombos,
   canMenuFeedParty,
+  dishesMatchingTags,
   classifyItem,
   looksLikeDrinkName,
   toMealOption,
@@ -123,6 +124,41 @@ describe("buildStopCombos · complete party meals", () => {
     for (const s of sets) {
       expect(s.items.some((i) => !looksLikeDrinkName(i.dish))).toBe(true);
     }
+  });
+});
+
+describe("chip bias · dishesMatchingTags", () => {
+  const mixedMenu: PlanMenuItem[] = [
+    { name: "T-Bone Steak", price: 18, type: "main" },
+    { name: "Beef Burger", price: 12, type: "main" },
+    { name: "Spaghetti Bolognese", price: 11, type: "main" },
+    { name: "Chocolate Brownie", price: 5, type: "dessert" },
+    { name: "Coke", price: 2, type: "drink" },
+  ];
+
+  it("reads dish names through both taxonomies", () => {
+    // cuisine regex ("spaghetti" → italian)…
+    expect(dishesMatchingTags(mixedMenu, ["ITALIAN"])).toEqual(
+      new Set(["spaghetti bolognese"]),
+    );
+    // …and the browse keywords, which know a brownie is a dessert.
+    expect(dishesMatchingTags(mixedMenu, ["desserts"])).toEqual(
+      new Set(["chocolate brownie"]),
+    );
+    expect(dishesMatchingTags(mixedMenu, []).size).toBe(0);
+    expect(dishesMatchingTags(mixedMenu, ["nonsense"]).size).toBe(0);
+  });
+
+  it("leads the first set with the chipped dish instead of the tier's family", () => {
+    // Tier 0 rotates onto "red" (steak/burger) unbiased — the chip must outrank it.
+    const unbiased = buildStopCombos(mixedMenu, 40, new Set(), () => 0, 2);
+    expect(unbiased[0].items[0].dish).toMatch(/Steak|Burger/);
+
+    const biased = buildStopCombos(
+      mixedMenu, 40, new Set(), () => 0, 2, false,
+      dishesMatchingTags(mixedMenu, ["italian"]),
+    );
+    expect(biased[0].items[0].dish).toBe("Spaghetti Bolognese");
   });
 });
 

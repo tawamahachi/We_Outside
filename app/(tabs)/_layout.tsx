@@ -1,5 +1,5 @@
 import { Tabs } from 'expo-router';
-import { Home, Map, Sparkles, MessageSquare, User } from 'lucide-react-native';
+import { Home, Map, Sparkles, User } from 'lucide-react-native'; // + MessageSquare when concierge returns
 import { Platform, useWindowDimensions } from 'react-native';
 import { useTheme } from '@/context/ThemeContext';
 import { sans, DESKTOP_BREAKPOINT } from '@/lib/design';
@@ -59,7 +59,9 @@ export default function TabLayout() {
       <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: renderIcon(Home) }} />
       <Tabs.Screen name="map" options={{ title: 'Map', tabBarIcon: renderIcon(Map) }} />
       <Tabs.Screen name="plan" options={{ title: 'Plan', tabBarIcon: renderIcon(Sparkles) }} />
-      <Tabs.Screen name="concierge" options={{ title: 'Concierge', tabBarIcon: renderIcon(MessageSquare) }} />
+      {/* ponytail: concierge hidden — route still exists, just off the tab bar.
+          Restore: <Tabs.Screen name="concierge" options={{ title: 'Concierge', tabBarIcon: renderIcon(MessageSquare) }} /> */}
+      <Tabs.Screen name="concierge" options={{ href: null }} />
       <Tabs.Screen name="profile" options={{ title: 'You', tabBarIcon: renderIcon(User) }} />
       <Tabs.Screen name="add-location" options={{ href: null }} />
     </Tabs>
