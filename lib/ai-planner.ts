@@ -1122,7 +1122,6 @@ function skeletonToPlan(skeleton: ItineraryPlanSkeleton, mealType?: string | nul
       stop_budget: s.stopBudget,
       cost_note: s.costNote,
       promo: s.promo,
-      venue_tags: ((s.isActivity ? s.restaurant.activities : s.restaurant.cuisines) ?? []).slice(0, 3),
     };
   });
   const total = itinerary.reduce((sum, it) => sum + (it.estimated_cost_usd ?? 0), 0);

@@ -1056,22 +1056,11 @@ export default function PlanScreen() {
                   </Text>
                 </View>
 
-                <View style={{ padding: 16, gap: 10 }}>
+                <View style={{ padding: 16, gap: 7 }}>
                   {plan.itinerary.map((item, itemIndex) => (
-                    <View key={`${item.location}-${itemIndex}`}>
-                      <Text style={{ fontFamily: sans, fontSize: 12.5, color: colors.textSecondary }} numberOfLines={1}>
+                    <View key={`${item.location}-${itemIndex}`} style={{ flexDirection: "row", alignItems: "center" }}>
+                      <Text style={{ fontFamily: sans, fontSize: 12.5, color: colors.textSecondary, flex: 1 }} numberOfLines={1}>
                         {itemIndex + 1}. {item.location}
-                      </Text>
-                      {/* Why this venue: the same tags the chips are scored on,
-                          plus what the stop costs. Without it a pick is just a
-                          name the user has to go and look up. */}
-                      <Text style={{ fontFamily: sans, fontSize: 11, color: colors.accent, marginTop: 2 }} numberOfLines={1}>
-                        {[
-                          ...(item.venue_tags ?? []).map(titleCase),
-                          item.is_activity ? item.cost_note ?? `$${item.estimated_cost_usd}` : `~$${item.estimated_cost_usd}`,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
                       </Text>
                     </View>
                   ))}
