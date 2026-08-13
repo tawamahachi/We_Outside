@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  isImageFile,
   MAX_PARTNER_PHOTOS,
   toPartnerSlug,
+  uploadExt,
   validatePartnerPayload,
 } from "../../lib/partner-intake";
 
@@ -144,5 +146,55 @@ describe("toPartnerSlug", () => {
     expect(toPartnerSlug("The Fat Cat")).toBe("the-fat-cat");
     expect(toPartnerSlug("  Café  &  Bar!! ")).toBe("caf-bar");
     expect(toPartnerSlug("!!!")).toBe("");
+  });
+});
+
+describe("uploadExt", () => {
+  it("takes the extension from the picker's filename", () => {
+    expect(uploadExt({ name: "Dinner Menu 2026.PDF", mimeType: "application/pdf" })).toBe("pdf");
+    expect(uploadExt({ name: "prices.csv", mimeType: "text/csv" })).toBe("csv");
+    // The Office mime subtype is a vnd.* string — only the name is usable here.
+    expect(
+      uploadExt({
+        name: "menu.xlsx",
+        mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      }),
+    ).toBe("xlsx");
+  });
+
+  it("falls back to the mime subtype when there is no filename", () => {
+    expect(uploadExt({ name: null, mimeType: "image/jpeg" })).toBe("jpeg");
+    expect(uploadExt({ mimeType: "image/png;charset=binary" })).toBe("png");
+  });
+
+  it("survives the web data: URI that broke uploads", () => {
+    // expo-image-picker on web returns this shape and no filename. The old
+    // `uri.split('.').pop()` handed the whole base64 blob to the server as the
+    // extension, which came back 400.
+    const uri = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD";
+    expect(uploadExt({ uri, mimeType: "image/jpeg" })).toBe("jpeg");
+    expect(uploadExt({ uri, name: "IMG_0042.HEIC" })).toBe("heic");
+  });
+
+  it("reads a native file:// uri when that is all there is", () => {
+    expect(uploadExt({ uri: "file:///cache/ImagePicker/a-b-c.jpeg" })).toBe("jpeg");
+    expect(uploadExt({ uri: "https://x.co/menu.pdf?token=1" })).toBe("pdf");
+  });
+
+  it("returns '' for anything not on the allow list", () => {
+    expect(uploadExt({ name: "payload.exe" })).toBe("");
+    expect(uploadExt({ name: "page.html", mimeType: "text/html" })).toBe("");
+    expect(uploadExt({})).toBe("");
+  });
+});
+
+describe("isImageFile", () => {
+  it("splits gallery photos from menu documents", () => {
+    expect(isImageFile("partner-intake/abc/1.jpg")).toBe(true);
+    expect(isImageFile("partner-intake/abc/1.HEIC")).toBe(true);
+    // These must never reach restaurant_photos — they render as a broken image.
+    expect(isImageFile("partner-intake/abc/menu.pdf")).toBe(false);
+    expect(isImageFile("partner-intake/abc/prices.csv")).toBe(false);
+    expect(isImageFile("partner-intake/abc/noext")).toBe(false);
   });
 });

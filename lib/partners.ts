@@ -15,7 +15,12 @@ import { Platform } from "react-native";
 import { supabase } from "./supabase";
 import { getStorageImageUrl } from "./image";
 import { buildShareUrl } from "./plans";
-import { toPartnerSlug, type PartnerPayload } from "./partner-intake";
+import {
+  isImageFile,
+  toPartnerSlug,
+  uploadExt,
+  type PartnerPayload,
+} from "./partner-intake";
 
 const PHOTO_BUCKET = "restaurant-photos";
 
@@ -97,26 +102,48 @@ export function submitPartnerInvite(
   return callIntake<{ ok: true }>({ action: "submit", token, payload });
 }
 
+export interface PartnerUpload {
+  uri: string;
+  /** Original filename from the picker — the only reliable source of the type. */
+  name?: string | null;
+  mimeType?: string | null;
+}
+
 /**
- * Upload one photo straight to storage using a short-lived signed URL minted by
- * the edge function. Deliberately not base64-through-the-function: a menu photo
+ * Upload one file straight to storage using a short-lived signed URL minted by
+ * the edge function. Deliberately not base64-through-the-function: a menu PDF
  * runs to several MB and base64 adds a third on top.
+ *
+ * The extension comes from `uploadExt`, not from the uri: on web the picker
+ * hands back a `data:` URI, and the old `uri.split(".").pop()` turned the whole
+ * base64 blob into the "extension" — which the server then rejected. That was
+ * the upload failure.
  */
 export async function uploadPartnerPhoto(
   token: string,
-  uri: string,
+  file: PartnerUpload,
 ): Promise<string> {
-  const ext = (uri.split(".").pop() ?? "jpg").split("?")[0].toLowerCase();
+  const ext = uploadExt(file);
+  if (!ext) {
+    throw new Error(
+      `We can't read that file type. Send a photo, PDF, CSV or Word/Excel file.`,
+    );
+  }
+
   const signed = await callIntake<{ path: string; token: string }>({
     action: "uploadUrl",
     token,
     ext,
   });
 
-  const blob = await (await fetch(uri)).blob();
+  const blob = await (await fetch(file.uri)).blob();
   const { error } = await supabase.storage
     .from(PHOTO_BUCKET)
-    .uploadToSignedUrl(signed.path, signed.token, blob);
+    .uploadToSignedUrl(signed.path, signed.token, blob, {
+      // Without this a PDF is stored as application/octet-stream and the admin
+      // gets a download prompt instead of the file opening in a tab.
+      contentType: file.mimeType || blob.type || undefined,
+    });
 
   if (error) throw new Error(error.message ?? "Upload failed.");
   return signed.path;
@@ -259,12 +286,17 @@ export async function approvePartnerInvite(invite: PartnerInvite): Promise<strin
     if (error) throw new Error(error.message ?? "Failed to create the branch.");
   }
 
-  if (payload.photos.length) {
+  // Only images become restaurant_photos rows — a menu PDF or CSV in there is a
+  // broken <Image> in every gallery that reads the table. The documents stay in
+  // the invite payload, where app/admin/partners.tsx links them for download.
+  const imagePhotos = payload.photos.filter((photo) => isImageFile(photo.path));
+
+  if (imagePhotos.length) {
     // user_id is NOT NULL and the partner has no account — attribute the photos
     // to the approving admin, which is who actually vouched for them. Status is
     // 'approved' for the same reason: this call IS the moderation step.
     const { error } = await (supabase as any).from("restaurant_photos").insert(
-      payload.photos.map((photo) => ({
+      imagePhotos.map((photo) => ({
         restaurant_id: restaurantId,
         user_id: user.id,
         storage_path: photo.path,

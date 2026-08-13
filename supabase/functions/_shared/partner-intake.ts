@@ -31,7 +31,61 @@ export const ZW_BOUNDS = {
 } as const;
 
 /** Enough for a cover, a few ambiance shots and a multi-page menu. */
-export const MAX_PARTNER_PHOTOS = 12;
+export const MAX_PARTNER_PHOTOS = 20;
+
+/**
+ * What a partner may upload.
+ *
+ * Photos of the room have to be images; a MENU is whatever the venue already
+ * has — a PDF from their designer, a spreadsheet, a Word doc, or eight phone
+ * photos of a laminated card. We take all of it and type it up, so the allow
+ * list is a safety rail (no .exe, no .html) rather than a format preference.
+ */
+export const IMAGE_EXTS = ["jpg", "jpeg", "png", "webp", "heic", "heif", "gif"];
+export const DOC_EXTS = [
+  "pdf", "csv", "tsv", "txt", "rtf",
+  "doc", "docx", "odt", "pages",
+  "xls", "xlsx", "ods", "numbers",
+];
+export const ALLOWED_UPLOAD_EXTS = [...IMAGE_EXTS, ...DOC_EXTS];
+
+/** Lowercase extension of a filename, path or URL — "" when there isn't one. */
+export function fileExt(nameOrPath: string): string {
+  const base = String(nameOrPath).split(/[?#]/)[0].split("/").pop() ?? "";
+  const dot = base.lastIndexOf(".");
+  return dot > 0 ? base.slice(dot + 1).toLowerCase() : "";
+}
+
+export function isImageFile(nameOrPath: string): boolean {
+  return IMAGE_EXTS.includes(fileExt(nameOrPath));
+}
+
+/**
+ * The extension to store a picked file under.
+ *
+ * Order matters. The picker's `name` is the only reliable source: on web
+ * expo-image-picker hands back a `data:` URI with no extension at all (this is
+ * why photo upload failed there), and an Office mime type is a 60-character
+ * `vnd.openxmlformats-…` string whose subtype is useless. Returns "" when we
+ * can't place the file, so the caller can say which formats it takes instead
+ * of letting the server answer with a bare 400.
+ */
+export function uploadExt(file: {
+  name?: string | null;
+  mimeType?: string | null;
+  uri?: string | null;
+}): string {
+  const fromName = fileExt(file.name ?? "");
+  if (ALLOWED_UPLOAD_EXTS.includes(fromName)) return fromName;
+
+  const subtype = (file.mimeType ?? "").split("/")[1]?.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (ALLOWED_UPLOAD_EXTS.includes(subtype)) return subtype;
+
+  const fromUri = fileExt(file.uri ?? "");
+  if (ALLOWED_UPLOAD_EXTS.includes(fromUri)) return fromUri;
+
+  return "";
+}
 
 const MAX_NAME = 120;
 const MAX_DESCRIPTION = 1000;

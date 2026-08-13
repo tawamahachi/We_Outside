@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Platform, ScrollView, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import { Check, ChevronLeft, ChevronRight, ImagePlus, PartyPopper, X } from 'lucide-react-native';
+import * as DocumentPicker from 'expo-document-picker';
+import { Check, ChevronLeft, ChevronRight, FileText, ImagePlus, PartyPopper, Upload, X } from 'lucide-react-native';
 import { serif, sans, RADIUS } from '@/lib/design';
 import {
   AdminCard,
@@ -19,6 +20,8 @@ import { LocationPicker } from '@/components/LocationPicker';
 import { CUISINE_COUNTRY, ACTIVITY_KEYS } from '@/lib/venue-tags';
 import { VIBE_CATEGORIES, VIBES_BY_CATEGORY } from '@/lib/vibes';
 import {
+  fileExt,
+  isImageFile,
   MAX_PARTNER_PHOTOS,
   PARTNER_PRICE_RANGES,
   validatePartnerPayload,
@@ -29,6 +32,7 @@ import {
   partnerPhotoUrl,
   submitPartnerInvite,
   uploadPartnerPhoto,
+  type PartnerUpload,
 } from '@/lib/partners';
 
 /**
@@ -55,6 +59,24 @@ const CATEGORIES = [
   'Hotel Restaurant',
 ];
 
+/**
+ * What the OS file picker offers for a menu. Deliberately broader than images:
+ * mirrors DOC_EXTS in lib/partner-intake.ts, which is what the server accepts.
+ */
+const MENU_FILE_TYPES = [
+  'image/*',
+  'application/pdf',
+  'text/csv',
+  'text/plain',
+  'application/rtf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.oasis.opendocument.text',
+  'application/vnd.oasis.opendocument.spreadsheet',
+];
+
 const CUISINE_KEYS = Object.keys(CUISINE_COUNTRY);
 const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
 
@@ -77,7 +99,8 @@ export default function PartnerIntakeScreen() {
   const [venueLabel, setVenueLabel] = useState('');
   const [step, setStep] = useState(0);
   const [submitting, setSubmitting] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  /** Null when idle, otherwise the label to show on the button ("Uploading 2 of 5…"). */
+  const [uploading, setUploading] = useState<string | null>(null);
   const [done, setDone] = useState(false);
 
   const [name, setName] = useState('');
@@ -150,27 +173,68 @@ export default function PartnerIntakeScreen() {
     [],
   );
 
-  async function pickPhoto(kind: PartnerPhotoKind) {
-    if (photos.length >= MAX_PARTNER_PHOTOS) {
-      showAlert('Enough photos', `You can upload up to ${MAX_PARTNER_PHOTOS}.`);
+  /**
+   * Upload a batch one at a time, committing each path as it lands, so a
+   * failure on file four keeps the three already uploaded.
+   */
+  async function addFiles(kind: PartnerPhotoKind, files: PartnerUpload[]) {
+    const room = MAX_PARTNER_PHOTOS - photos.length;
+    if (room <= 0) {
+      showAlert("That's plenty", `You can upload up to ${MAX_PARTNER_PHOTOS} files.`);
       return;
     }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      quality: 0.8,
-    });
-    if (result.canceled || !result.assets?.[0]) return;
+    const batch = files.slice(0, room);
 
-    setUploading(true);
     try {
-      const path = await uploadPartnerPhoto(token!, result.assets[0].uri);
-      // One hero only — a second cover pick replaces the first.
-      setPhotos((prev) => [...(kind === 'hero' ? prev.filter((p) => p.kind !== 'hero') : prev), { path, kind }]);
+      for (let i = 0; i < batch.length; i++) {
+        setUploading(batch.length > 1 ? `Uploading ${i + 1} of ${batch.length}…` : 'Uploading…');
+        const path = await uploadPartnerPhoto(token!, batch[i]);
+        // One hero only — a second cover pick replaces the first.
+        setPhotos((prev) => [
+          ...(kind === 'hero' ? prev.filter((p) => p.kind !== 'hero') : prev),
+          { path, kind },
+        ]);
+      }
+      if (files.length > batch.length) {
+        showAlert('Some were skipped', `We took the first ${room} — that's the ${MAX_PARTNER_PHOTOS}-file limit.`);
+      }
     } catch (err: any) {
       showAlert('Upload failed', err.message ?? 'Try again.');
     } finally {
-      setUploading(false);
+      setUploading(null);
     }
+  }
+
+  async function pickPhoto(kind: 'hero' | 'ambiance') {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.8,
+      allowsMultipleSelection: kind !== 'hero',
+      selectionLimit: kind === 'hero' ? 1 : Math.max(1, MAX_PARTNER_PHOTOS - photos.length),
+    });
+    if (result.canceled || !result.assets?.length) return;
+    await addFiles(
+      kind,
+      result.assets.map((a) => ({ uri: a.uri, name: a.fileName, mimeType: a.mimeType })),
+    );
+  }
+
+  /**
+   * Menus come as whatever the venue already has — a designer's PDF, a price
+   * spreadsheet, a Word doc, or photos of the printed card. The document picker
+   * covers all of it; the image picker can't see a PDF at all.
+   */
+  async function pickMenuFiles() {
+    const result = await DocumentPicker.getDocumentAsync({
+      type: MENU_FILE_TYPES,
+      multiple: true,
+      copyToCacheDirectory: true,
+    });
+    if (result.canceled || !result.assets?.length) return;
+    await addFiles(
+      'menu',
+      result.assets.map((a) => ({ uri: a.uri, name: a.name, mimeType: a.mimeType })),
+    );
   }
 
   async function submit() {
@@ -384,9 +448,10 @@ export default function PartnerIntakeScreen() {
           />
           <PhotoRow
             title="Your menu"
-            hint="Photograph every page — straight on, in good light, so the prices are readable. We type it up for you."
+            hint="Whatever you already have — a PDF, a spreadsheet, a Word doc, or photos of every page (straight on, good light, prices readable). Pick several at once. We type it up for you."
+            addLabel="Add menu files"
             photos={photos.filter((p) => p.kind === 'menu')}
-            onAdd={() => pickPhoto('menu')}
+            onAdd={pickMenuFiles}
             onRemove={(path) => setPhotos((prev) => prev.filter((p) => p.path !== path))}
             busy={uploading}
             colors={colors}
@@ -416,7 +481,7 @@ export default function PartnerIntakeScreen() {
             <Summary colors={colors} label="Tags" value={`${cuisines.length + vibes.length + activities.length} selected`} />
             <Summary
               colors={colors}
-              label="Photos"
+              label="Files"
               value={`${photos.length} (${photos.filter((p) => p.kind === 'menu').length} menu)`}
             />
           </View>
@@ -444,7 +509,7 @@ export default function PartnerIntakeScreen() {
             label="Send it in"
             onPress={submit}
             loading={submitting}
-            disabled={submitting || uploading || !validation.ok}
+            disabled={submitting || !!uploading || !validation.ok}
             icon={<Check size={15} color="#0B100D" />}
             style={{ flex: 2, borderRadius: RADIUS.soft }}
           />
@@ -492,16 +557,18 @@ function Summary({ label, value, colors }: { label: string; value: string; color
 }
 
 function PhotoRow({
-  title, hint, photos, onAdd, onRemove, busy, colors, multiple,
+  title, hint, photos, onAdd, onRemove, busy, colors, multiple, addLabel = 'Add photo',
 }: {
   title: string;
   hint: string;
   photos: Photo[];
   onAdd: () => void;
   onRemove: (path: string) => void;
-  busy: boolean;
+  /** Null when idle, otherwise the progress label. */
+  busy: string | null;
   colors: any;
   multiple?: boolean;
+  addLabel?: string;
 }) {
   return (
     <View>
@@ -512,20 +579,40 @@ function PhotoRow({
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
         {photos.map((photo) => (
           <View key={photo.path}>
-            <Image
-              source={{ uri: partnerPhotoUrl(photo.path) }}
-              style={{ width: 84, height: 84, borderRadius: RADIUS.soft, backgroundColor: colors.surface }}
-            />
+            {isImageFile(photo.path) ? (
+              <Image
+                source={{ uri: partnerPhotoUrl(photo.path) }}
+                style={{ width: 84, height: 84, borderRadius: RADIUS.soft, backgroundColor: colors.surface }}
+              />
+            ) : (
+              // A PDF or spreadsheet has no thumbnail — show what it is instead
+              // of an <Image> that renders as an empty grey square.
+              <View
+                style={{
+                  width: 84, height: 84, borderRadius: RADIUS.soft, backgroundColor: colors.surface,
+                  borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', gap: 6,
+                }}
+              >
+                <FileText size={22} color={colors.textSemi} />
+                <Text style={{ fontFamily: sans, color: colors.textSecondary, fontSize: 10, fontWeight: '800', letterSpacing: 0.6 }}>
+                  {fileExt(photo.path).toUpperCase() || 'FILE'}
+                </Text>
+              </View>
+            )}
             <Btn label="Remove" kind="ghost" small onPress={() => onRemove(photo.path)} style={{ marginTop: 4 }} />
           </View>
         ))}
         {multiple || photos.length === 0 ? (
           <Btn
-            label={busy ? 'Uploading…' : 'Add photo'}
+            label={busy ?? addLabel}
             kind="ghost"
             onPress={onAdd}
-            disabled={busy}
-            icon={busy ? <ActivityIndicator size="small" color={colors.textPrimary} /> : <ImagePlus size={15} color={colors.textPrimary} />}
+            disabled={!!busy}
+            icon={busy
+              ? <ActivityIndicator size="small" color={colors.textPrimary} />
+              : addLabel === 'Add photo'
+                ? <ImagePlus size={15} color={colors.textPrimary} />
+                : <Upload size={15} color={colors.textPrimary} />}
             style={{ borderRadius: RADIUS.soft }}
           />
         ) : null}

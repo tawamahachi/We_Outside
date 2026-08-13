@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Image, Platform, ScrollView, Text, View } from 'react-native';
+import { Alert, Image, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
-import { Check, Copy, Link2, Store, X } from 'lucide-react-native';
+import { Check, Copy, FileText, Link2, Store, X } from 'lucide-react-native';
 import { serif, sans, mono, RADIUS } from '@/lib/design';
 import {
   AdminCard,
@@ -17,6 +17,7 @@ import {
   useAdminTheme,
 } from '@/components/admin/ui';
 import { supabase } from '@/lib/supabase';
+import { fileExt, isImageFile } from '@/lib/partner-intake';
 import {
   approvePartnerInvite,
   createPartnerInvite,
@@ -289,7 +290,7 @@ export default function AdminPartnersScreen() {
                       <Row colors={colors} label="Phone" value={p.phone || '—'} />
                       <Row colors={colors} label="Web" value={p.website || '—'} />
                       <Row colors={colors} label="Tags" value={[...p.cuisines, ...p.vibes, ...p.activities].join(', ') || '—'} />
-                      <Row colors={colors} label="Menu" value={menuCount ? `${menuCount} photo(s) — type these in after approving` : 'none sent'} />
+                      <Row colors={colors} label="Menu" value={menuCount ? `${menuCount} file(s) — tap a tile to open, then type them in` : 'none sent'} />
 
                       {p.description ? (
                         <Text style={{ fontFamily: sans, color: colors.textSecondary, fontSize: 13, marginTop: 6, lineHeight: 20 }}>
@@ -301,11 +302,33 @@ export default function AdminPartnersScreen() {
                         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginTop: 10 }}>
                           <View style={{ flexDirection: 'row', gap: 8 }}>
                             {p.photos.map((photo) => (
-                              <Image
+                              <Pressable
                                 key={photo.path}
-                                source={{ uri: partnerPhotoUrl(photo.path) }}
-                                style={{ width: 96, height: 96, borderRadius: RADIUS.soft, backgroundColor: colors.surface }}
-                              />
+                                onPress={() => Linking.openURL(partnerPhotoUrl(photo.path))}
+                              >
+                                {isImageFile(photo.path) ? (
+                                  <Image
+                                    source={{ uri: partnerPhotoUrl(photo.path) }}
+                                    style={{ width: 96, height: 96, borderRadius: RADIUS.soft, backgroundColor: colors.surface }}
+                                  />
+                                ) : (
+                                  // Menu PDFs/spreadsheets never become
+                                  // restaurant_photos rows (see approvePartnerInvite)
+                                  // — this tile is where you open them to type up.
+                                  <View
+                                    style={{
+                                      width: 96, height: 96, borderRadius: RADIUS.soft, backgroundColor: colors.surface,
+                                      borderWidth: 1, borderColor: colors.border,
+                                      alignItems: 'center', justifyContent: 'center', gap: 6,
+                                    }}
+                                  >
+                                    <FileText size={24} color={colors.textSemi} />
+                                    <Text style={{ fontFamily: mono, color: colors.textSecondary, fontSize: 11, fontWeight: '700' }}>
+                                      {fileExt(photo.path).toUpperCase() || 'FILE'}
+                                    </Text>
+                                  </View>
+                                )}
+                              </Pressable>
                             ))}
                           </View>
                         </ScrollView>

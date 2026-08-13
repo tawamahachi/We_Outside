@@ -20,6 +20,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 import {
+  ALLOWED_UPLOAD_EXTS,
   MAX_PARTNER_PHOTOS,
   validatePartnerPayload,
 } from "../_shared/partner-intake.ts";
@@ -33,7 +34,6 @@ const corsHeaders = {
 const PHOTO_BUCKET = "restaurant-photos";
 /** Every object this function hands out a URL for lives under this prefix. */
 const PHOTO_PREFIX = "partner-intake";
-const ALLOWED_EXT = ["jpg", "jpeg", "png", "webp", "heic"];
 /** A submitted payload is text only — photos are uploaded out of band. */
 const MAX_PAYLOAD_BYTES = 64 * 1024;
 
@@ -131,8 +131,8 @@ Deno.serve(async (req) => {
     // the write, so the bucket keeps its authenticated-only INSERT policy.
     if (action === "uploadUrl") {
       const ext = String(body?.ext ?? "jpg").toLowerCase().replace(/[^a-z0-9]/g, "");
-      if (!ALLOWED_EXT.includes(ext)) {
-        return json({ error: "Unsupported image type." }, 400);
+      if (!ALLOWED_UPLOAD_EXTS.includes(ext)) {
+        return json({ error: `We can't take .${ext || "?"} files.` }, 400);
       }
 
       const path = `${PHOTO_PREFIX}/${invite.token}/${Date.now()}-${crypto.randomUUID()}.${ext}`;
