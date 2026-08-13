@@ -19,7 +19,6 @@ import {
 import {
   Building2,
   Image as ImageIcon,
-  CreditCard,
   Shield,
   LogIn,
   Users,
@@ -594,14 +593,6 @@ export default function AdminLayout() {
       />
       {/* ponytail: hidden from nav (href: null) — routes still work if linked directly.
           Restore by swapping href back to `adminOnly` / removing it. */}
-      <Tabs.Screen
-        name="payments"
-        options={{
-          href: null,
-          title: "Payments",
-          tabBarIcon: ({ color, size }) => <CreditCard size={size} color={color} />,
-        }}
-      />
       <Tabs.Screen
         name="photos"
         options={{

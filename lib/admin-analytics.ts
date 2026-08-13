@@ -74,7 +74,6 @@ export interface TopVenue {
 }
 
 export interface PendingMetrics {
-  payments: number;
   photos: number;
 }
 
@@ -91,15 +90,6 @@ export interface CatalogMetrics {
 export interface RevenueDailyPoint {
   day: string; // "YYYY-MM-DD"
   amount: number;
-}
-
-export interface RecentPayment {
-  id: string;
-  user_email: string | null;
-  tier: string | null;
-  amount_usd: number | null;
-  status: string;
-  created_at: string;
 }
 
 export interface DashboardMetrics {
@@ -120,8 +110,6 @@ export interface DashboardMetrics {
   active_users_daily?: SignupDailyPoint[];
   /** Saved itineraries created per day, last 14 days, zero-filled. */
   saved_plans_daily?: SignupDailyPoint[];
-  /** Admins only — stripped for editors. */
-  recent_payments?: RecentPayment[];
 }
 
 /**

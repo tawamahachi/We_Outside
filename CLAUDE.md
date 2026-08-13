@@ -24,14 +24,14 @@ npm run test              # run once
 npm run test:watch        # watch mode
 
 # Deploy Supabase Edge Functions
-npm run deploy:edge       # syncs _shared, then deploys ALL 12 functions
+npm run deploy:edge       # syncs _shared, then deploys ALL 9 functions
 npx supabase functions deploy curate-vibe   # deploy just one (usually what you want)
 ```
 
 ## Architecture Overview
 
 ### Stack
-React Native + Expo (SDK 54), TypeScript, Supabase (Postgres + Edge Functions + Auth), NativeWind/Tailwind for styling, `expo-router` for file-based navigation.
+React Native + Expo (SDK 54), TypeScript, Supabase (Postgres + Edge Functions + Auth), React Native `StyleSheet` + the `lib/design.ts` tokens for styling, `expo-router` for file-based navigation.
 
 ### Navigation (`app/`)
 File-based routing via expo-router:
@@ -41,7 +41,7 @@ File-based routing via expo-router:
 - `app/restaurant/[slug].tsx` — venue detail page with AI combo generation and photo uploads
 - `app/plan.tsx` — AI date plan builder
 - `app/concierge.tsx` — AI concierge chat
-- `app/admin/` — admin panel (venues, menus, locations, photos, payments, popularity); gated behind admin role. Sign-in is the **same email OTP as the app** (no admin password/username); admin rights are granted by a full admin from the Team tab, which calls the `admin-invite` edge function. Two roles (`app_admins.role`): `admin` = everything; `editor` = content only (venues, menus, photos, promos, dashboard) — the Users/Payments/Claims/Team tabs are hidden **and** refused server-side by `is_full_admin()` (migration `20260805010000`). `is_app_admin()` still means "may use the portal at all" and gates all the content RLS both roles need
+- `app/admin/` — admin panel (venues, menus, locations, photos, popularity); gated behind admin role. Sign-in is the **same email OTP as the app** (no admin password/username); admin rights are granted by a full admin from the Team tab, which calls the `admin-invite` edge function. Two roles (`app_admins.role`): `admin` = everything; `editor` = content only (venues, menus, photos, promos, dashboard) — the Users/Claims/Team tabs are hidden **and** refused server-side by `is_full_admin()` (migration `20260805010000`). `is_app_admin()` still means "may use the portal at all" and gates all the content RLS both roles need
 
 ### Design System — "Elevated Brutalist" (`components/ui/`, `lib/design.ts`)
 The app's visual identity is a terminal / monospace "WE OUTSIDE" system. The revamp keeps that DNA (mono type, hard borders, uppercase, `[01]` section indices) but layers on depth + motion. Reuse these primitives instead of re-implementing bordered boxes:
@@ -90,7 +90,7 @@ The app is free. Every signed-in user gets **5 AI credits/day, 20/week** (1 cred
 - All formerly tier-gated features (menus, live pulse, XP, favourites, reviews, concierge) are free for everyone.
 
 ### Legacy paid model
-The subscription/paywall version (3 paid tiers, manual payment approval) is archived on the **`legacy/paid-subscriptions`** branch. The payment tables (`user_subscriptions`, `credit_packs`, payment submissions), the EcoCash ingestion pipeline (`sms-ingest`, `verify-proof`), and `app/admin/payments.tsx` remain deployed but dormant.
+The subscription/paywall version (3 paid tiers, manual payment approval) is archived on the **`legacy/paid-subscriptions`** branch. The client and edge code for it is gone from `main` (payment approval screen, `sms-ingest` / `verify-proof` / `notify-telegram`, the EcoCash SMS parser). What remains deployed is **database-side only** — the payment tables (`user_subscriptions`, `credit_packs`, `payment_submissions`, `payment_exceptions`), their pg_net triggers, and the revenue/tier keys still returned by `admin_dashboard_metrics`. The dashboard's revenue + tier sections and the users tab's tier controls still read those; they are dormant too and are the next thing to cut if the free model sticks.
 
 ### Platform Differences
 - `components/MapView.tsx` vs `components/MapView.web.tsx` — native uses `react-native-maps`, web uses Leaflet

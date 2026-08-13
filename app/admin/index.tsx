@@ -14,7 +14,7 @@ import {
 import { PressableScale } from '@/components/ui';
 import { useAdminRole } from '@/lib/admin';
 import {
-  RefreshCw, CreditCard, DollarSign, Users, TrendingUp,
+  RefreshCw, DollarSign, Users, TrendingUp,
   Activity, Building2, ChevronRight, Image as ImageIcon,
   Sparkles, CalendarClock, Trophy, Filter,
   Archive, ChevronDown, ChevronUp,
@@ -234,26 +234,6 @@ export default function AdminDashboard() {
           <Reveal index={2}>
             <SectionHeading icon={<Activity size={15} color={admin.warn} />}>Needs attention</SectionHeading>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-              {fullAdmin && (
-              <AdminCard
-                onPress={() => router.push('/admin/payments' as any)}
-                stripe={pending.payments > 0 ? admin.warn : undefined}
-                style={{ flex: 1, minWidth: '30%' }}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <CreditCard size={17} color={pending.payments > 0 ? admin.warn : colors.textSecondary} />
-                  <ChevronRight size={15} color={colors.textSemi} />
-                </View>
-                <Text style={{ fontFamily: mono, color: pending.payments > 0 ? admin.warn : colors.textPrimary, fontSize: 24, fontWeight: '700', marginTop: 8 }}>
-                  {pending.payments}
-                </Text>
-                <Text style={{ fontFamily: sans, color: colors.textSecondary, fontSize: 12, fontWeight: '600' }}>Payments to review</Text>
-                {revenue.pending_value > 0 && (
-                  <Text style={{ fontFamily: sans, color: colors.textSemi, fontSize: 10, marginTop: 2 }}>{money(revenue.pending_value)} pending value</Text>
-                )}
-              </AdminCard>
-              )}
-
               <AdminCard
                 onPress={() => router.push('/admin/photos' as any)}
                 stripe={pending.photos > 0 ? admin.warn : undefined}
@@ -563,34 +543,6 @@ export default function AdminDashboard() {
                   </>
                 )}
 
-                {/* Recent payments */}
-                {(metrics.recent_payments ?? []).length > 0 && (
-                  <>
-                    <SectionHeading icon={<CreditCard size={15} color={colors.textSecondary} />}>Recent payments</SectionHeading>
-                    <AdminCard style={{ gap: 12 }}>
-                      {(metrics.recent_payments ?? []).map((p) => (
-                        <View key={p.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                          <View style={{ flex: 1 }}>
-                            <Text style={{ fontFamily: sans, color: colors.textPrimary, fontSize: 13, fontWeight: '700' }} numberOfLines={1}>
-                              {p.user_email ?? 'Unknown user'}
-                            </Text>
-                            <Text style={{ fontFamily: sans, color: colors.textSemi, fontSize: 11, marginTop: 1 }}>
-                              {TIER_LABEL[p.tier ?? ''] ?? p.tier ?? '—'} · {new Date(p.created_at).toLocaleDateString()}
-                            </Text>
-                          </View>
-                          <Text style={{ fontFamily: mono, color: admin.gold, fontSize: 14, fontWeight: '700' }}>
-                            {money(p.amount_usd)}
-                          </Text>
-                          <Badge
-                            label={p.status}
-                            tone={p.status === 'approved' ? 'ok' : p.status === 'pending' ? 'warn' : 'danger'}
-                          />
-                        </View>
-                      ))}
-                      <Btn label="Review payments" kind="ghost" small onPress={() => router.push('/admin/payments' as any)} />
-                    </AdminCard>
-                  </>
-                )}
               </>
             )}
           </Reveal>

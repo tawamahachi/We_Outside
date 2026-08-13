@@ -10,7 +10,6 @@ import { CreditsProvider } from "@/context/CreditsContext";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { isPublicRoute } from "@/lib/auth-validation";
 import { ONBOARDING_KEY } from "@/app/onboarding";
-import "../global.css";
 
 function RootNavigator() {
   const router = useRouter();

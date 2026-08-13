@@ -41,12 +41,12 @@ Full diagram: [`docs/ai4i/architecture.svg`](docs/ai4i/architecture.svg). Archit
 
 | Layer | Technology |
 |---|---|
-| Client | React Native + Expo SDK 54, expo-router, NativeWind (iOS · Android · PWA) |
+| Client | React Native + Expo SDK 54, expo-router (iOS · Android · PWA) |
 | API / logic | 11 Supabase Edge Functions (Deno) |
 | Data | Supabase Postgres + **pgvector**; views `restaurant_list_view`, `map_locations_view` |
 | Generative AI | **DeepSeek** `deepseek-v4-flash` (model id overridable via `DEEPSEEK_MODEL`) |
 | Embeddings | Supabase built-in **`gte-small`** (384-dim) — runs inside Supabase, no external key |
-| Integrations | Google `popular_times`, Resend (email), EcoCash / Paynow (local payments) |
+| Integrations | Google `popular_times`, Resend (email) |
 
 ## How the AI works (and why it's justified)
 
@@ -84,7 +84,7 @@ npm run deploy:edge   # deploy all 11 Supabase edge functions
 
 ### Tests & evaluation
 
-- **Unit tests** (Vitest, `tests/`): auth validation + public-route gate, vibe taxonomy, meal-combo builder, itinerary assignment, venue-tag classifiers, EcoCash SMS parser, gamification, image utils.
+- **Unit tests** (Vitest, `tests/`): auth validation + public-route gate, vibe taxonomy, meal-combo builder, itinerary assignment, venue-tag classifiers, gamification, image utils.
 - **AI evaluation harnesses** (`scripts/`, run against live edge functions): `eval-retrieval.ts` (RAG hit@5 vs a 0.6 floor, exits non-zero below), `_planner-eval.mjs` (planner output vs prompt rules), `_concierge-eval.mjs` (multi-turn grounding).
 - **E2E:** Maestro flows in `.maestro/`.
 - **CI** (`.github/workflows/deploy.yml`): `lint → test → build` (build = typecheck + web build); edge + web deploys are hard-gated on green.

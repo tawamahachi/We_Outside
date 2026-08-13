@@ -25,15 +25,6 @@ type UserRow = {
   payment_count: number;
 };
 
-type PaymentRow = {
-  id: string;
-  amount_usd: number | null;
-  status: string;
-  payment_method: string | null;
-  created_at: string;
-  tier: string | null;
-};
-
 const ALL_TIERS: TierKey[] = ['explorer', 'weekly_pass', 'vibe_pass'];
 
 // Warm Golden Hour tier palette: neutral taupe / sage-info / terracotta.
@@ -82,8 +73,6 @@ export default function AdminUsers() {
 
   // Detail modal
   const [selectedUser, setSelectedUser] = useState<UserRow | null>(null);
-  const [payments, setPayments] = useState<PaymentRow[]>([]);
-  const [loadingPayments, setLoadingPayments] = useState(false);
   const [adjustingTier, setAdjustingTier] = useState<TierKey | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -119,21 +108,9 @@ export default function AdminUsers() {
 
   // ─── Open user detail ──────────────────────────────────────────────────────
 
-  async function openUser(user: UserRow) {
+  function openUser(user: UserRow) {
     setSelectedUser(user);
     setAdjustingTier(user.tier);
-    setPayments([]);
-    setLoadingPayments(true);
-    try {
-      const { data } = await (supabase as any)
-        .from('payment_submissions')
-        .select('id, amount_usd, status, payment_method, created_at, tier')
-        .eq('user_id', user.user_id)
-        .order('created_at', { ascending: false });
-      setPayments(data ?? []);
-    } finally {
-      setLoadingPayments(false);
-    }
   }
 
   // ─── Adjust tier ──────────────────────────────────────────────────────────
@@ -337,36 +314,6 @@ export default function AdminUsers() {
                 )}
               </TouchableOpacity>
 
-              {/* Payment history */}
-              <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: '700', marginBottom: 10 }}>PAYMENT HISTORY</Text>
-              {loadingPayments ? (
-                <ActivityIndicator color={colors.accent} style={{ marginVertical: 16 }} />
-              ) : payments.length === 0 ? (
-                <Text style={{ color: colors.textSemi, fontSize: 14, paddingVertical: 12 }}>No payment submissions yet.</Text>
-              ) : (
-                payments.map(p => (
-                  <View key={p.id} style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 12, padding: 14, marginBottom: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ color: colors.textPrimary, fontWeight: '700', fontSize: 14 }}>
-                        {p.tier ? TIER_LABELS[p.tier as TierKey] ?? p.tier : '—'}
-                      </Text>
-                      <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
-                        {p.payment_method ?? '—'} · {new Date(p.created_at).toLocaleDateString()}
-                      </Text>
-                    </View>
-                    <View style={{ alignItems: 'flex-end' }}>
-                      {p.amount_usd != null && (
-                        <Text style={{ color: colors.textPrimary, fontWeight: '800', fontSize: 14 }}>${p.amount_usd.toFixed(2)}</Text>
-                      )}
-                      <View style={{ backgroundColor: (p.status === 'approved' ? admin.ok : p.status === 'pending' ? admin.warn : admin.danger) + '20', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, marginTop: 4 }}>
-                        <Text style={{ fontFamily: sans, color: p.status === 'approved' ? admin.ok : p.status === 'pending' ? admin.warn : admin.danger, fontSize: 11, fontWeight: '700' }}>
-                          {p.status.toUpperCase()}
-                        </Text>
-                      </View>
-                    </View>
-                  </View>
-                ))
-              )}
 
             </ScrollView>
           </View>

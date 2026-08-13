@@ -16,7 +16,7 @@
     "build:web": "expo export -p web",
     "embed:venues": "npx tsx scripts/generate-embeddings.ts",
     "seo:pages": "node --dns-result-order=ipv4first scripts/generate-seo-pages.mjs",
-    "deploy:edge": "node scripts/sync-shared.mjs && supabase functions deploy curate-vibe && supabase functions deploy test-ping && supabase functions deploy account-center && supabase functions deploy send-welcome-email && supabase functions deploy admin-invite && supabase functions deploy embed-query && supabase functions deploy embed-venues && supabase functions deploy warm-combos && supabase functions deploy partner-intake && supabase functions deploy sms-ingest && supabase functions deploy notify-telegram && supabase functions deploy verify-proof"
+    "deploy:edge": "node scripts/sync-shared.mjs && supabase functions deploy curate-vibe && supabase functions deploy test-ping && supabase functions deploy account-center && supabase functions deploy send-welcome-email && supabase functions deploy admin-invite && supabase functions deploy embed-query && supabase functions deploy embed-venues && supabase functions deploy warm-combos && supabase functions deploy partner-intake"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "^2.2.0",
@@ -48,7 +48,6 @@
     "expo-web-browser": "~15.0.10",
     "leaflet": "^1.9.4",
     "lucide-react-native": "^0.475.0",
-    "nativewind": "^4.1.23",
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "react-native": "0.81.5",
@@ -69,7 +68,6 @@
     "eslint-config-expo": "^55.0.0",
     "ffmpeg-static": "^5.3.0",
     "supabase": "^2.77.1",
-    "tailwindcss": "3.4.17",
     "typescript": "~5.9.2",
     "vitest": "^4.1.2"
   },

@@ -158,13 +158,12 @@ export type AdminRole = "admin" | "editor";
 
 /**
  * Portal tabs an `editor` may not open: they hand out access (team, claims) or
- * expose personal/payment data (users, payments). The server is what actually
- * enforces this — see migration 20260805010000 — this only drives the tab bar
- * and the direct-URL redirect in `app/admin/_layout.tsx`.
+ * expose personal data (users). The server is what actually enforces this — see
+ * migration 20260805010000 — this only drives the tab bar and the direct-URL
+ * redirect in `app/admin/_layout.tsx`.
  */
 const ADMIN_ONLY_TABS = new Set([
   "users",
-  "payments",
   "owners",
   "team",
   // Generating a partner link is handing out write access to the catalogue.
