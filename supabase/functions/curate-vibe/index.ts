@@ -216,118 +216,7 @@ Deno.serve(async (req) => {
     let systemPrompt = "";
     let messages: Array<Record<string, unknown>> = [];
 
-    if (action === "generateAIPlans") {
-      const {
-        budget,
-        vibe,
-        location,
-        transport,
-        people,
-        stops,
-        cuisine,
-        activity,
-        venueContext,
-      } = body;
-      if (!budget || !vibe || !people) {
-        throw new Error("Missing required parameters: budget, vibe, people.");
-      }
-      systemPrompt = `You are an expert dining and lifestyle curator for Harare, Zimbabwe.
-Your job is to plan a curated going-out itinerary using ONLY the real venues and menus provided.
-
-PLAN PARAMETERS:
-- Budget Per Stop: $${budget} (this is per stop, not the total)
-- Number of people: ${people}
-- Vibe/Mood: ${vibe}
-- Location preference: ${location || "Anywhere in Harare"}
-- Transport: ${transport || "Any"}
-- Number of stops: ${stops || 2}
-- Cuisine preference: ${cuisine || "Any"}
-- Activity preference: ${activity || "Any"}
-
-AVAILABLE VENUES (use ONLY these — do NOT invent new ones):
-${venueContext || "No venue data available."}
-
-━━━ CRITICAL FOOD & QUALITY RULES (never break these) ━━━
-
-1. FOOD ITEMS ONLY: Every "dish" field in every combo MUST be an actual food or beverage.
-   - NEVER include non-food items such as pottery classes, art workshops, craft sessions,
-     merchandise, tools, equipment, booking fees, entry fees, or any non-edible service.
-   - If you see a non-food item in a menu category, IGNORE it entirely.
-
-2. SENSIBLE MEAL COMBOS: Every combo MUST contain a main dish AND a drink — both are
-   required in every single combo without exception. Add a starter or side if budget allows.
-   Valid examples:
-   - Main course + drink ✓
-   - Burger + fries + soda ✓
-   - Coffee + pastry/cake + juice ✓
-   INVALID examples (never do these):
-   - Only drinks ✗
-   - Only side dishes ✗
-   - Main course with NO drink ✗
-   - Random cheap items bundled just to fit a budget ✗
-   - A single item that is a condiment or garnish ✗
-
-3. MENU-ACCURATE ITEMS: Every dish must be from that venue's actual menu listed above.
-   Do NOT invent dish names. If a venue's menu is empty or contains only non-food items,
-   SKIP that venue and pick another.
-
-4. FOOD VENUES ONLY: Every stop in the itinerary must be a restaurant, café, bar, grill,
-   or similar food/drink establishment. Do not plan stops at pottery studios, gyms, shops,
-   art galleries, or any non-food venue.
-
-5. GEOGRAPHIC LOGIC: Order the stops so they flow geographically — nearby venues should
-   follow each other to minimise travel time. Prefer venues in or near: ${location || "central Harare"}.
-
-6. VARIETY: The 3 plan options (Balanced, Experience, Budget-Smart) should each feel
-   meaningfully different — different venues, different vibes, different price points.
-
-━━━ OUTPUT FORMAT ━━━
-Respond ONLY with valid JSON exactly matching this structure:
-{
-  "options": [
-    {
-      "plan_title": "String (e.g. The Romantic Evening)",
-      "tagline": "String (one punchy line about the vibe)",
-      "total_estimated_spend": Number,
-      "pro_tip": "String (a practical local tip)",
-      "itinerary": [
-        {
-          "time": "String (e.g. 12:00)",
-          "activity": "String (describe the experience, not just the venue name)",
-          "location": "String (venue name + suburb)",
-          "estimated_cost_usd": Number,
-          "meal_options": [
-            {
-              "combo_name": "String (e.g. Combo 1 — The Feast)",
-              "combo_total": Number,
-              "items": [
-                { "dish": "String (real food/drink item from menu)", "price": Number, "is_extra": false }
-              ]
-            },
-            {
-              "combo_name": "String (e.g. Combo 2 — Light & Fresh)",
-              "combo_total": Number,
-              "items": [
-                { "dish": "String", "price": Number, "is_extra": false }
-              ]
-            },
-            {
-              "combo_name": "String (e.g. Combo 3 — The Middle Ground)",
-              "combo_total": Number,
-              "items": [
-                { "dish": "String", "price": Number, "is_extra": false }
-              ]
-            }
-          ]
-        }
-      ]
-    }
-  ]
-}
-
-Generate exactly 3 plan options and exactly ${stops || 2} stops per plan.
-For each stop generate exactly 3 meal_options. Each option must be distinct.`;
-    } else if (action === "composeItineraries") {
+    if (action === "composeItineraries") {
       // The venues, stop order and budgets are ALREADY decided by the app's
       // deterministic selector. The model only writes meal combos + copy.
       const {
@@ -788,63 +677,10 @@ If they ask for "another route", "something else", or more options, this is a HA
         { role: "system", content: liveState },
         ...turns,
       ];
-    } else if (action === "analyzeMenuImage") {
-      const { imageBase64, mimeType } = body;
-      if (!imageBase64) {
-        throw new Error("Missing required parameter: imageBase64.");
-      }
-
-      systemPrompt = `You are a menu OCR assistant for a Harare, Zimbabwe restaurant guide app.
-Analyze the supplied menu image and extract every item with its price.
-
-Return ONLY valid JSON with this exact structure:
-{
-  "restaurant": "Restaurant name if visible, or 'Unknown'",
-  "items": [
-    { "name": "Item Name", "price": 12.5, "category": "Main|Starter|Side|Drink|Dessert" }
-  ]
-}
-
-Rules:
-- Prices are in USD. If you see ZWL prices, estimate the USD equivalent conservatively.
-- If a price is unclear, use 0.
-- Categorize each item as Main, Starter, Side, Drink, or Dessert.
-- Include all menu items you can read, even if partial.`;
-
-      messages = [
-        { role: "system", content: systemPrompt },
-        {
-          role: "user",
-          content: [
-            {
-              type: "text",
-              text: "Extract the restaurant name and all visible menu items from this image.",
-            },
-            {
-              type: "image_url",
-              image_url: {
-                url: `data:${mimeType || "image/jpeg"};base64,${imageBase64}`,
-              },
-            },
-          ],
-        },
-      ];
     } else {
-      // Legacy fallback: original budget/heads/vibe interface
-      const { budget, heads, vibe } = body;
-      if (!budget || !heads || !vibe) {
-        throw new Error(
-          "Missing required parameters. Provide a valid 'action' or 'budget, heads, vibe'.",
-        );
-      }
-      systemPrompt = `You are an expert event curator for Harare, Zimbabwe.
-Please create a curated itinerary/plan.
-Parameters:
-- Budget: ${budget}
-- Number of people: ${heads}
-- Vibe/Mood: ${vibe}
-
-Respond ONLY with valid JSON structure representing the plan.`;
+      throw new Error(
+        "Unsupported 'action'. Expected one of: composeItineraries, generateRestaurantCombos, conciergeChat.",
+      );
     }
 
     if (messages.length === 0) {
