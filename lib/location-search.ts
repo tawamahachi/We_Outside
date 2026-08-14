@@ -1,9 +1,45 @@
+import { DEFAULT_MAP_REGION } from "./location-config";
+
 export interface LocationSearchResult {
   id: string;
   address: string;
   latitude: number;
   longitude: number;
-  provider: "google" | "osm";
+  provider: "google" | "photon" | "osm";
+}
+
+/**
+ * Photon feature properties we care about. Photon is Komoot's OSM geocoder and
+ * is the one in this file built for TYPE-AHEAD — Nominatim's usage policy
+ * explicitly forbids autocomplete, so it stays the fallback for whole-address
+ * lookups and reverse geocoding only.
+ */
+export interface PhotonProperties {
+  name?: string;
+  housenumber?: string;
+  street?: string;
+  district?: string;
+  city?: string;
+  state?: string;
+  country?: string;
+}
+
+/**
+ * "12" + "Samora Machel Ave" + "Harare" -> "12 Samora Machel Ave, Harare".
+ * Photon returns the street in `street` only when a housenumber is present;
+ * otherwise the street itself is the `name`. Duplicate parts are dropped
+ * because Photon repeats the city as `name` for city-level hits.
+ */
+export function photonLabel(props: PhotonProperties): string {
+  const line = [props.housenumber, props.street ?? props.name]
+    .filter(Boolean)
+    .join(" ");
+
+  const parts = [line, props.district, props.city, props.state, props.country]
+    .map((part) => String(part ?? "").trim())
+    .filter(Boolean);
+
+  return parts.filter((part, i) => parts.indexOf(part) === i).join(", ");
 }
 
 function getGoogleMapsApiKey(): string | null {
@@ -100,6 +136,54 @@ async function searchOsmLocations(
   });
 }
 
+/**
+ * ponytail: bbox is Zimbabwe (lon 25.2..33.1, lat -22.5..-15.6) — every venue
+ * we onboard is in-country, and it kills the Samora Machel streets in
+ * Mozambique/South Africa that otherwise crowd the list. Widen it if we expand.
+ */
+async function searchPhotonLocations(
+  query: string,
+  signal?: AbortSignal,
+): Promise<LocationSearchResult[]> {
+  const params = new URLSearchParams({
+    q: query,
+    limit: "6",
+    lang: "en",
+    bbox: "25.2,-22.5,33.1,-15.6",
+    lat: String(DEFAULT_MAP_REGION.latitude),
+    lon: String(DEFAULT_MAP_REGION.longitude),
+  });
+
+  const response = await fetch(
+    `https://photon.komoot.io/api/?${params.toString()}`,
+    { signal },
+  );
+
+  if (!response.ok) return [];
+
+  const json = await response.json();
+  if (!Array.isArray(json?.features)) return [];
+
+  return json.features.flatMap((feature: any) => {
+    const [longitude, latitude] = feature?.geometry?.coordinates ?? [];
+    const address = photonLabel(feature?.properties ?? {});
+
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || !address) {
+      return [];
+    }
+
+    return [
+      {
+        id: String(feature?.properties?.osm_id ?? `${latitude},${longitude}`),
+        address,
+        latitude: Number(latitude),
+        longitude: Number(longitude),
+        provider: "photon" as const,
+      },
+    ];
+  });
+}
+
 async function reverseGoogleGeocode(
   latitude: number,
   longitude: number,
@@ -161,6 +245,13 @@ export async function searchLocations(
     if (googleResults && googleResults.length > 0) return googleResults;
   } catch {
     // Fall back to OSM when Google is unavailable or not configured.
+  }
+
+  try {
+    const photonResults = await searchPhotonLocations(trimmedQuery, signal);
+    if (photonResults.length > 0) return photonResults;
+  } catch {
+    // Fall back to Nominatim when Photon is down.
   }
 
   try {

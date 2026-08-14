@@ -17,6 +17,7 @@ import {
   useAdminTheme,
 } from '@/components/admin/ui';
 import { LocationPicker } from '@/components/LocationPicker';
+import { AddressField } from '@/components/AddressField';
 import { CUISINE_COUNTRY, ACTIVITY_KEYS } from '@/lib/venue-tags';
 import { VIBE_CATEGORIES, VIBES_BY_CATEGORY } from '@/lib/vibes';
 import {
@@ -113,6 +114,8 @@ export default function PartnerIntakeScreen() {
   const [address, setAddress] = useState('');
   const [latitude, setLatitude] = useState<number | null>(null);
   const [longitude, setLongitude] = useState<number | null>(null);
+  // Bumped when an address suggestion is picked, to remount LocationPicker on it.
+  const [pinKey, setPinKey] = useState(0);
   const [phone, setPhone] = useState('');
   const [website, setWebsite] = useState('');
   const [contactName, setContactName] = useState('');
@@ -406,15 +409,24 @@ export default function PartnerIntakeScreen() {
 
       {step === 2 ? (
         <AdminCard style={{ gap: 14 }}>
-          <Field
+          <AddressField
             label="Street address"
             placeholder="e.g. 12 Sam Nujoma St, Harare"
             value={address}
             onChangeText={setAddress}
+            onPick={({ latitude: lat, longitude: lng }) => {
+              setLatitude(lat);
+              setLongitude(lng);
+              // LocationPicker reads its region once on mount (re-centring on
+              // every tap would yank the map mid-adjustment), so remounting is
+              // how a picked address gets centred.
+              setPinKey((k) => k + 1);
+            }}
           />
           <View>
             <SectionLabel colors={colors}>Drop a pin on your venue</SectionLabel>
             <LocationPicker
+              key={pinKey}
               latitude={latitude}
               longitude={longitude}
               onChange={({ latitude: lat, longitude: lng }) => { setLatitude(lat); setLongitude(lng); }}

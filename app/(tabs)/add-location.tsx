@@ -20,6 +20,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { serif, sans, RADIUS, SOFT_SHADOW_SM } from "@/lib/design";
 import { tapHaptic } from "@/lib/haptics";
+import { AddressSuggestions, useAddressSuggestions } from "@/components/AddressField";
 
 export default function AddLocationScreen() {
   const { colors } = useTheme();
@@ -28,6 +29,11 @@ export default function AddLocationScreen() {
   const [showSignInPrompt, setShowSignInPrompt] = useState(false);
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
+  // Only set by picking a suggestion. Editing the text by hand drops them again
+  // rather than pinning the venue to whatever was picked before the edit.
+  const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+  const changeAddress = (next: string) => { setAddress(next); setCoords(null); };
+  const addressHints = useAddressSuggestions(address, changeAddress);
   const [category, setCategory] = useState("");
   const [image, setImage] = useState<string | null>(null);
   const [imageBase64, setImageBase64] = useState<string | null>(null);
@@ -83,6 +89,8 @@ export default function AddLocationScreen() {
       const { error } = await supabase.from("submissions").insert({
         name: name.trim(),
         address: address.trim() || null,
+        latitude: coords?.latitude ?? null,
+        longitude: coords?.longitude ?? null,
         category: category.trim() || null,
         image_url: imageUrl,
         source: "app_form",
@@ -220,10 +228,19 @@ export default function AddLocationScreen() {
               style={{ flex: 1, color: colors.textPrimary, fontFamily: sans, fontSize: 14, paddingVertical: 13 }}
               placeholder="Enter address…"
               placeholderTextColor={colors.textSecondary}
+              autoCorrect={false}
               value={address}
-              onChangeText={setAddress}
+              onChangeText={changeAddress}
             />
           </View>
+          <AddressSuggestions
+            results={addressHints.results}
+            searching={addressHints.searching}
+            colors={colors}
+            onPick={(result) => addressHints.accept(result, ({ latitude, longitude }) => {
+              setCoords({ latitude, longitude });
+            })}
+          />
         </View>
 
         <View>

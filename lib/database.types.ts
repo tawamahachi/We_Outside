@@ -1,4 +1,4 @@
-﻿export type Json =
+export type Json =
   | string
   | number
   | boolean
@@ -39,6 +39,33 @@ export type Database = {
   }
   public: {
     Tables: {
+      ai_content_reports: {
+        Row: {
+          content: string
+          created_at: string
+          id: string
+          reason: string | null
+          surface: string
+          user_id: string
+        }
+        Insert: {
+          content: string
+          created_at?: string
+          id?: string
+          reason?: string | null
+          surface: string
+          user_id?: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: string
+          reason?: string | null
+          surface?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       ai_plan_usage: {
         Row: {
           created_at: string | null
@@ -480,6 +507,66 @@ export type Database = {
             columns: ["location_id"]
             isOneToOne: false
             referencedRelation: "map_locations_view"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      partner_invites: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          expires_at: string
+          id: string
+          moderated_at: string | null
+          moderated_by: string | null
+          payload: Json | null
+          restaurant_id: string | null
+          status: string
+          submitted_at: string | null
+          token: string
+          venue_label: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string
+          id?: string
+          moderated_at?: string | null
+          moderated_by?: string | null
+          payload?: Json | null
+          restaurant_id?: string | null
+          status?: string
+          submitted_at?: string | null
+          token?: string
+          venue_label: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string
+          id?: string
+          moderated_at?: string | null
+          moderated_by?: string | null
+          payload?: Json | null
+          restaurant_id?: string | null
+          status?: string
+          submitted_at?: string | null
+          token?: string
+          venue_label?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "partner_invites_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurant_list_view"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "partner_invites_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants"
             referencedColumns: ["id"]
           },
         ]
@@ -1073,6 +1160,8 @@ export type Database = {
           category: string | null
           id: string
           image_url: string | null
+          latitude: number | null
+          longitude: number | null
           menu_data: Json | null
           name: string
           reviewed_at: string | null
@@ -1085,6 +1174,8 @@ export type Database = {
           category?: string | null
           id?: string
           image_url?: string | null
+          latitude?: number | null
+          longitude?: number | null
           menu_data?: Json | null
           name: string
           reviewed_at?: string | null
@@ -1097,6 +1188,8 @@ export type Database = {
           category?: string | null
           id?: string
           image_url?: string | null
+          latitude?: number | null
+          longitude?: number | null
           menu_data?: Json | null
           name?: string
           reviewed_at?: string | null

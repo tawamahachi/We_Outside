@@ -11,6 +11,7 @@ import { useAdminTheme } from '@/components/admin/ui';
 import { TagPicker } from '@/components/admin/TagPicker';
 import { fetchCustomTags, type CustomTag } from '@/lib/custom-tags';
 import { X, Download, Upload, Trash2 } from 'lucide-react-native';
+import { AddressSuggestions, useAddressSuggestions } from '@/components/AddressField';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -341,6 +342,7 @@ function Step3Branch({
   branchStatus, setBranchStatus,
   colors,
 }: any) {
+  const addressHints = useAddressSuggestions(branchAddress, setBranchAddress);
   const fieldStyle = {
     backgroundColor: colors.surface, color: colors.textPrimary,
     borderColor: colors.border, borderWidth: 1, borderRadius: 12,
@@ -363,12 +365,26 @@ function Step3Branch({
 
       <FieldLabel colors={colors}>Address</FieldLabel>
       <TextInput
-        style={fieldStyle}
+        style={{ ...fieldStyle, marginBottom: 0 }}
         placeholder="Full street address"
         placeholderTextColor={colors.textSecondary}
+        autoCorrect={false}
         value={branchAddress}
         onChangeText={setBranchAddress}
       />
+      <View style={{ marginBottom: 14 }}>
+        <AddressSuggestions
+          results={addressHints.results}
+          searching={addressHints.searching}
+          colors={colors}
+          // Picking an address fills the coordinate boxes below too — they take
+          // strings, and typing them by hand is what this screen was doing.
+          onPick={(result) => addressHints.accept(result, ({ latitude, longitude }) => {
+            setBranchLat(String(latitude));
+            setBranchLng(String(longitude));
+          })}
+        />
+      </View>
 
       <FieldLabel colors={colors}>Coordinates (optional)</FieldLabel>
       <View style={{ flexDirection: 'row', gap: 10, marginBottom: 14 }}>
